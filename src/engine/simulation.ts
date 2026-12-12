@@ -19,6 +19,7 @@ import {
   MFLAG_WIRE_CONDUCTOR,
   STATE_GAS,
   STATE_POWDER,
+  STATE_SOLID,
   celsiusToHeatQ,
   heatQToCelsius,
 } from './materialsTable';
@@ -360,6 +361,20 @@ export class SandboxSimulation {
           } else {
             if (radius > 2 && (st === STATE_POWDER || st === STATE_GAS) && this.rng.chance(0.3)) {
               continue;
+            }
+            // Flames, liquids, powders and gases never delete what is already there.
+            // A flame heats (and so ignites or melts) the material it touches instead.
+            if (existing !== MAT.EMPTY && existing !== toolId && st !== STATE_SOLID) {
+              const exState = MAT_STATE[existing];
+              if (exState !== STATE_GAS) {
+                if (toolId === MAT.FIRE || toolId === MAT.BLUE_FIRE) {
+                  const ei = ny * w + nx;
+                  const flameQ = celsiusToHeatQ(toolId === MAT.FIRE ? 720 : 1500);
+                  if (this.grid.heat[ei] < flameQ) this.grid.heat[ei] = flameQ;
+                  this.grid.wakeCell(nx, ny);
+                }
+                continue;
+              }
             }
             if (placeSeed) {
               this.setCell(nx, ny, MAT.SEED);
