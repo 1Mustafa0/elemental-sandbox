@@ -1,0 +1,294 @@
+export type GameState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED';
+
+export type ViewMode = 'normal' | 'infrared' | 'circuit';
+
+export type WorldSize = 'small' | 'medium' | 'large';
+
+export type MaterialState = 'Solid' | 'Powder' | 'Liquid' | 'Gas' | 'Wave' | 'Entity' | 'Tool';
+
+export type MaterialProperty =
+  | 'acid resistant'
+  | 'strong'
+  | 'conduct heat'
+  | 'conduct electricity'
+  | 'flammable'
+  | 'explosive'
+  | 'melt-able'
+  | 'freezable'
+  | 'plants/edible'
+  | 'transparent'
+  | 'reflective'
+  | 'toxic';
+
+export type ToolboxCategory =
+  | 'system'
+  | 'solid'
+  | 'liquid'
+  | 'powder'
+  | 'flammable'
+  | 'energy'
+  | 'plant'
+  | 'creature'
+  | 'special'
+  | 'analogue'
+  | 'digital'
+  | 'advanced';
+
+export const MAT = {
+  EMPTY: 0,
+  // Solids & Mechanics
+  WALL: 1,
+  INDESTRUCTIBLE: 2,
+  METAL: 3,
+  COPPER: 4,
+  GLASS: 5,
+  DIAMOND: 6,
+  STONE: 7,
+  AEROGEL: 8,
+  CONCRETE_SOLID: 9,
+  CONVEYOR_R: 10,
+  CONVEYOR_L: 11,
+  FILTER: 12,
+  // Liquids & Cryogenics
+  WATER: 13,
+  ICE: 14,
+  SNOW: 15,
+  SALT_WATER: 16,
+  MERCURY: 17,
+  GALLIUM: 18,
+  LIQUID_GALLIUM: 19,
+  ACID: 20,
+  LIQUID_NITROGEN: 21,
+  NITROGEN_GAS: 22,
+  STEAM: 23,
+  PUMP: 24,
+  DRAIN: 25,
+  // Powders & Minerals
+  SAND: 26,
+  SALT: 27,
+  GRAVEL: 28,
+  CONCRETE: 29,
+  ASH: 30,
+  RUST: 31,
+  SILICON: 32,
+  URANIUM: 33,
+  MOLTEN_GLASS: 34,
+  MOLTEN_METAL: 116,
+  MOLTEN_COPPER: 117,
+  // Flammables, Fuels & Explosives
+  WOOD: 35,
+  SAWDUST: 36,
+  COAL: 37,
+  OIL: 38,
+  PETROL: 39,
+  WAX: 40,
+  LIQUID_WAX: 41,
+  WICK: 42,
+  PARAFFIN: 43,
+  FUSE: 44,
+  GUNPOWDER: 45,
+  C4: 46,
+  MAGNESIUM: 47,
+  THERMITE: 48,
+  PROPANE: 49,
+  HYDROGEN: 50,
+  FIRE: 51,
+  BLUE_FIRE: 52,
+  LAVA: 53,
+  VOLCANO: 54,
+  SMOKE: 55,
+  // Plants & Ecology
+  SOIL: 56,
+  WET_SOIL: 57,
+  GRASS: 58,
+  VINE: 59,
+  BAMBOO: 60,
+  FLOWER: 61,
+  MOSS: 62,
+  SEED: 63,
+  ALGAE: 64,
+  LOTUS: 65,
+  LILYPAD: 66,
+  LOTUS_FLOWER: 67,
+  TERMITE: 68,
+  FROGSPAWN: 69,
+  TADPOLE: 70,
+  // Special & Exotic
+  LIGHTNING: 71,
+  MIMIC: 72,
+  VIRUS: 73,
+  PORTAL_A: 74,
+  PORTAL_B: 75,
+  TAP: 76,
+  RANDOM_TAP: 77,
+  NEON: 78,
+  NANOBOTS: 79,
+  GOL: 80,
+  GOO: 81,
+  SILK_WEB: 82,
+  // Analogue Electronics
+  WIRE: 83,
+  JUNCTION: 84,
+  BATTERY_12V: 85,
+  BATTERY_24V: 86,
+  SWITCH: 87,
+  STEAM_ENGINE: 88,
+  RELAY: 89,
+  LASER: 90,
+  TESLA_COIL: 91,
+  HEATING_WIRE: 92,
+  DISABLER: 93,
+  SLIDING_DOOR: 94,
+  // Digital & Advanced Electronics
+  BATTERY_5V: 95,
+  REGULATOR: 96,
+  OSCILLATOR: 97,
+  LED: 98,
+  LCD: 99,
+  GATE_AND: 100,
+  GATE_OR: 101,
+  GATE_NOT: 102,
+  GATE_XOR: 103,
+  BUS_WIRE: 104,
+  BUS_ENCODER: 105,
+  BUS_DECODER: 106,
+  RGB_LED: 107,
+  SHIFT_LEFT: 108,
+  SHIFT_RIGHT: 109,
+  D_LATCH: 110,
+  ADC: 111,
+  REPLICATOR: 112,
+  SAMPLE_SCANNER: 113,
+  TEMP_SENSOR: 114,
+  E_INK: 115,
+  // Special tools / Entity spawners (IDs >= 200 are tools or entity spawners)
+  TOOL_ERASER: 200,
+  TOOL_PROBE: 201,
+  TOOL_CHARGE: 202,
+  ENT_BALL: 210,
+  ENT_CRATE: 211,
+  ENT_BOMB: 212,
+  ENT_WALKER: 213,
+  ENT_FROG: 214,
+  ENT_FIREFLY: 215,
+  ENT_SPIDER: 216,
+  ENT_FISH: 217,
+  ENT_CRAB: 218,
+} as const;
+
+export type MatId = number;
+
+export interface MaterialDef {
+  id: MatId;
+  key: string;
+  name: string;
+  category: ToolboxCategory;
+  state: MaterialState;
+  properties: MaterialProperty[];
+  color: [number, number, number];
+  variance?: number;
+  density: number; // higher sinks beneath lower
+  conductHeat: number; // 0..1
+  conductElec: number; // 0..1
+  flammable?: boolean;
+  explosive?: boolean;
+  acidResistant?: boolean;
+  strong?: boolean;
+  transparent?: boolean;
+  reflective?: boolean;
+  toxic?: boolean;
+  meltTemp?: number;
+  meltInto?: MatId;
+  meltChance?: number;
+  freezeTemp?: number;
+  freezeInto?: MatId;
+  freezeChance?: number;
+  boilTemp?: number;
+  boilInto?: MatId;
+  boilChance?: number;
+  igniteTemp?: number;
+  igniteChance?: number;
+  defaultTemp?: number;
+  canTap?: boolean;
+  hasSeedBadge?: boolean;
+  tileBgOverride?: string;
+  hiddenInToolbox?: boolean;
+  description: string;
+}
+
+export interface BodyPoint {
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  /** inverse mass */
+  w: number;
+  /** ground grip 0..1 (higher = more friction) */
+  grip: number;
+  /** ticks since this point last touched ground-like surface */
+  gt?: number;
+}
+
+export interface BodyLink {
+  a: number;
+  b: number;
+  min: number;
+  max: number;
+  /** stiffness 0..1 */
+  k: number;
+}
+
+export interface BodyState {
+  kind: 'human' | 'crate';
+  pts: BodyPoint[];
+  links: BodyLink[];
+  /** relative to water = 10 (see MAT_DENSITY) */
+  density: number;
+  health: number;
+  alive: boolean;
+  groundTimer: number;
+  swing: number;
+  swingT: number;
+  burn: number;
+  hop: number;
+  submerged: number;
+}
+
+export interface Entity {
+  id: number;
+  kind: 'ball' | 'crate' | 'bomb' | 'walker' | 'frog' | 'firefly' | 'spider' | 'fish' | 'crab';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  angle: number;
+  timer: number;
+  dir: number;
+  glow: number;
+  held?: boolean;
+  body?: BodyState;
+}
+
+export interface SaveSlot {
+  id: string;
+  name: string;
+  savedAt: string;
+  width: number;
+  height: number;
+  typeB64: string;
+  tempB64: string;
+  lifeB64: string;
+  busB64: string;
+  tapMatB64: string;
+  entities: Entity[];
+}
+
+export interface SandboxSettings {
+  worldSize: WorldSize;
+  brushSize: number;
+  ambientTemp: number;
+  rotationEnabled: boolean;
+  gravityAngle: number; // degrees, 0 = down
+  muted: boolean;
+}

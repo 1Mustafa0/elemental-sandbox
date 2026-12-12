@@ -1,0 +1,344 @@
+import { MAT, MatId } from '../types/sandbox';
+
+export interface PresetDefinition {
+  id: string;
+  name: string;
+  subtitle: string;
+  build: (
+    w: number,
+    h: number,
+    setCell: (x: number, y: number, id: MatId, temp?: number, tapMat?: MatId) => void,
+    spawnEntity: (kind: 'ball' | 'crate' | 'bomb' | 'walker' | 'frog' | 'firefly' | 'spider' | 'fish', x: number, y: number) => void
+  ) => void;
+}
+
+export const PRESETS: PresetDefinition[] = [
+  {
+    id: 'ecosystem',
+    name: 'Frog Pond & Fireflies',
+    subtitle: 'Living pond with lotus flowers, algae, frogs, fish, and glowing fireflies',
+    build: (w, h, setCell, spawnEntity) => {
+      const groundY = Math.floor(h * 0.72);
+      const pondLeft = Math.floor(w * 0.25);
+      const pondRight = Math.floor(w * 0.75);
+      const pondBottom = Math.floor(h * 0.88);
+
+      spawnEntity('walker', Math.floor(w * 0.12), groundY - 8);
+      spawnEntity('crate', Math.floor(w * 0.2), groundY - 8);
+
+      // Base stone & soil terrain
+      for (let x = 0; x < w; x++) {
+        for (let y = groundY; y < h; y++) {
+          const inPond = x > pondLeft && x < pondRight && y < pondBottom;
+          if (y > h - 6) {
+            setCell(x, y, MAT.INDESTRUCTIBLE);
+          } else if (inPond) {
+            if (y > groundY + 2) setCell(x, y, MAT.WATER, 20);
+          } else {
+            if (y < groundY + 8) {
+              setCell(x, y, MAT.SOIL, 22);
+            } else {
+              setCell(x, y, MAT.STONE, 20);
+            }
+          }
+        }
+      }
+
+      // Grass, flowers & bamboo on the banks
+      for (let x = 6; x < pondLeft - 2; x += 2) {
+        setCell(x, groundY - 1, MAT.GRASS, 22);
+        if (x % 8 === 0) setCell(x, groundY - 2, MAT.FLOWER, 22);
+      }
+      for (let x = pondRight + 3; x < w - 6; x += 2) {
+        setCell(x, groundY - 1, MAT.GRASS, 22);
+        if (x % 10 === 0) {
+          for (let by = 1; by <= 14; by++) setCell(x, groundY - by, MAT.BAMBOO, 22);
+        }
+      }
+
+      // Algae & lotus & frogspawn in pond
+      for (let x = pondLeft + 6; x < pondRight - 6; x += 6) {
+        setCell(x, pondBottom - 3, MAT.ALGAE, 20);
+        if (x % 18 === 0) {
+          setCell(x, groundY + 3, MAT.LOTUS, 20);
+        }
+      }
+      setCell(Math.floor(w * 0.42), groundY + 4, MAT.FROGSPAWN, 20);
+      setCell(Math.floor(w * 0.56), groundY + 4, MAT.FROGSPAWN, 20);
+
+      // Wooden bridge/dock & termites on far left tree
+      for (let y = groundY - 18; y < groundY; y++) {
+        setCell(14, y, MAT.WOOD, 22);
+        setCell(15, y, MAT.WOOD, 22);
+      }
+      setCell(14, groundY - 19, MAT.TERMITE, 22);
+
+      // Entities
+      spawnEntity('frog', Math.floor(w * 0.3), groundY - 6);
+      spawnEntity('frog', Math.floor(w * 0.7), groundY - 6);
+      spawnEntity('fish', Math.floor(w * 0.45), Math.floor(h * 0.8));
+      spawnEntity('fish', Math.floor(w * 0.58), Math.floor(h * 0.82));
+      for (let i = 0; i < 6; i++) {
+        spawnEntity('firefly', Math.floor(w * (0.2 + i * 0.12)), Math.floor(h * 0.45));
+      }
+    },
+  },
+  {
+    id: 'steam_tesla',
+    name: 'Steam Engine & Tesla Lab',
+    subtitle: 'Boil water into steam to power a Steam Engine, Neon tubes, and a Tesla Coil',
+    build: (w, h, setCell) => {
+      const cx = Math.floor(w * 0.35);
+      const cy = Math.floor(h * 0.68);
+
+      // Boiler chamber (brick + copper bottom)
+      for (let x = cx - 18; x <= cx + 18; x++) {
+        setCell(x, cy + 10, MAT.COPPER, 140);
+        setCell(x, cy + 11, MAT.HEATING_WIRE, 140);
+        if (Math.abs(x - cx) > 3) setCell(x, cy - 12, MAT.GLASS, 22);
+      }
+      for (let y = cy - 12; y <= cy + 10; y++) {
+        setCell(cx - 18, y, MAT.WALL, 22);
+        setCell(cx + 18, y, MAT.WALL, 22);
+      }
+
+      // Water inside boiler + battery powering heater
+      for (let x = cx - 15; x <= cx + 15; x++) {
+        for (let y = cy + 2; y <= cy + 9; y++) {
+          setCell(x, y, MAT.WATER, 95);
+        }
+      }
+      setCell(cx - 22, cy + 11, MAT.BATTERY_24V, 22);
+      for (let x = cx - 21; x <= cx - 19; x++) {
+        setCell(x, cy + 11, MAT.WIRE, 22);
+      }
+
+      // Steam Engine at chimney top
+      setCell(cx, cy - 14, MAT.STEAM_ENGINE, 80);
+      setCell(cx + 1, cy - 14, MAT.STEAM_ENGINE, 80);
+
+      // Wire from Steam Engine to Tesla Coil & Neon chamber
+      for (let x = cx + 2; x <= cx + 38; x++) {
+        setCell(x, cy - 14, MAT.WIRE, 22);
+      }
+      setCell(cx + 39, cy - 14, MAT.TESLA_COIL, 22);
+      setCell(cx + 39, cy - 15, MAT.TESLA_COIL, 22);
+
+      // Neon glass bulb chamber above Tesla coil
+      const nx = cx + 48;
+      const ny = cy - 20;
+      for (let x = nx - 8; x <= nx + 8; x++) {
+        setCell(x, ny - 8, MAT.GLASS, 22);
+        setCell(x, ny + 8, MAT.GLASS, 22);
+      }
+      for (let y = ny - 8; y <= ny + 8; y++) {
+        setCell(nx - 8, y, MAT.GLASS, 22);
+        setCell(nx + 8, y, MAT.GLASS, 22);
+      }
+      for (let x = nx - 6; x <= nx + 6; x++) {
+        for (let y = ny - 6; y <= ny + 6; y++) {
+          setCell(x, y, MAT.NEON, 22);
+        }
+      }
+    },
+  },
+  {
+    id: 'digital_bus',
+    name: '8-Bit Bus & RGB Lab',
+    subtitle: 'Oscillator clock, Bus Encoders, RGB LEDs, Temperature Sensor & Replicator',
+    build: (w, h, setCell) => {
+      const x0 = Math.floor(w * 0.2);
+      const y0 = Math.floor(h * 0.42);
+
+      // Clock + Bus Encoder -> Bus Wire -> RGB LED + Bus Decoder + E-Ink
+      setCell(x0, y0, MAT.OSCILLATOR, 22);
+      setCell(x0 + 1, y0, MAT.WIRE, 22);
+      setCell(x0 + 2, y0, MAT.WIRE, 22);
+      setCell(x0 + 3, y0, MAT.BUS_ENCODER, 22);
+
+      // Static 5V bit on second pin for cyan/yellow cycling
+      setCell(x0, y0 + 2, MAT.BATTERY_5V, 22);
+      setCell(x0 + 1, y0 + 2, MAT.WIRE, 22);
+      setCell(x0 + 2, y0 + 2, MAT.WIRE, 22);
+      setCell(x0 + 3, y0 + 2, MAT.BUS_ENCODER, 22);
+
+      for (let y = y0; y <= y0 + 2; y++) {
+        setCell(x0 + 4, y, MAT.BUS_WIRE, 22);
+      }
+      for (let x = x0 + 4; x <= x0 + 36; x++) {
+        setCell(x, y0 + 1, MAT.BUS_WIRE, 22);
+      }
+
+      // RGB LED bank along the bus
+      for (let x = x0 + 10; x <= x0 + 14; x++) {
+        setCell(x, y0, MAT.RGB_LED, 22);
+      }
+
+      // Bus Decoder -> LEDs
+      setCell(x0 + 22, y0, MAT.BUS_DECODER, 22);
+      setCell(x0 + 22, y0 - 1, MAT.WIRE, 22);
+      setCell(x0 + 22, y0 - 2, MAT.LED, 22);
+
+      setCell(x0 + 26, y0, MAT.BUS_DECODER, 22);
+      setCell(x0 + 26, y0 - 1, MAT.WIRE, 22);
+      setCell(x0 + 26, y0 - 2, MAT.LED, 22);
+
+      // Sample Scanner + Replicator setup below
+      const ry = y0 + 22;
+      setCell(x0, ry, MAT.SAND, 22);
+      setCell(x0 + 1, ry, MAT.SAMPLE_SCANNER, 22);
+      for (let x = x0 + 2; x <= x0 + 18; x++) {
+        setCell(x, ry, MAT.BUS_WIRE, 22);
+      }
+      setCell(x0 + 19, ry, MAT.REPLICATOR, 22);
+
+      // Catch basin for replicated sand
+      for (let x = x0 + 14; x <= x0 + 24; x++) {
+        setCell(x, ry + 18, MAT.GLASS, 22);
+      }
+      for (let y = ry + 10; y <= ry + 18; y++) {
+        setCell(x0 + 14, y, MAT.GLASS, 22);
+        setCell(x0 + 24, y, MAT.GLASS, 22);
+      }
+    },
+  },
+  {
+    id: 'thermite_cryo',
+    name: 'Thermite, Magnesium & Cryo',
+    subtitle: 'Ignite Thermite with Magnesium over Steel plates, or freeze with Liquid Nitrogen',
+    build: (w, h, setCell) => {
+      const cx = Math.floor(w * 0.5);
+      const cy = Math.floor(h * 0.52);
+
+      // Steel plate bridge
+      for (let x = cx - 22; x <= cx + 22; x++) {
+        setCell(x, cy + 4, MAT.METAL, 22);
+        setCell(x, cy + 5, MAT.METAL, 22);
+      }
+      // Brick supports
+      for (let y = cy + 6; y <= cy + 28; y++) {
+        setCell(cx - 22, y, MAT.WALL, 22);
+        setCell(cx + 22, y, MAT.WALL, 22);
+      }
+      // Aerogel chamber with liquid nitrogen below left
+      for (let x = cx - 20; x <= cx - 4; x++) {
+        setCell(x, cy + 28, MAT.AEROGEL, 22);
+        for (let y = cy + 18; y <= cy + 27; y++) {
+          setCell(x, y, MAT.LIQUID_NITROGEN, -196);
+        }
+      }
+      // Thermite pile & magnesium fuse on top
+      for (let x = cx - 8; x <= cx + 8; x++) {
+        for (let y = cy - 2; y <= cy + 3; y++) {
+          setCell(x, y, MAT.THERMITE, 22);
+        }
+      }
+      for (let x = cx - 2; x <= cx + 2; x++) {
+        setCell(x, cy - 3, MAT.MAGNESIUM, 22);
+        setCell(x, cy - 4, MAT.MAGNESIUM, 22);
+      }
+      // Candle with wax & wick on right
+      for (let x = cx + 32; x <= cx + 36; x++) {
+        for (let y = cy + 8; y <= cy + 22; y++) {
+          setCell(x, y, MAT.WAX, 22);
+        }
+      }
+      for (let y = cy + 5; y <= cy + 16; y++) {
+        setCell(cx + 34, y, MAT.WICK, 22);
+      }
+      setCell(cx + 34, cy + 4, MAT.FIRE, 700);
+    },
+  },
+  {
+    id: 'portal_laser',
+    name: 'Portals, Lasers & Switches',
+    subtitle: 'Interactive Walker toggling Switches, Laser cutting beams, and Portal A/B loop',
+    build: (w, h, setCell, spawnEntity) => {
+      const groundY = Math.floor(h * 0.78);
+      for (let x = 8; x < w - 8; x++) {
+        setCell(x, groundY, MAT.WALL, 22);
+        setCell(x, groundY + 1, MAT.WALL, 22);
+      }
+
+      // Portal B high on left, Portal A on floor right
+      const pxL = Math.floor(w * 0.25);
+      const pxR = Math.floor(w * 0.75);
+      for (let x = pxL - 4; x <= pxL + 4; x++) {
+        setCell(x, Math.floor(h * 0.25), MAT.PORTAL_B, 22);
+      }
+      for (let x = pxR - 4; x <= pxR + 4; x++) {
+        setCell(x, groundY - 1, MAT.PORTAL_A, 22);
+      }
+
+      // Sand Tap above Portal B feeding continuous loop
+      setCell(pxL, Math.floor(h * 0.14), MAT.TAP, 22, MAT.SAND);
+      // Conveyor belt guiding sand into Portal A
+      for (let x = pxL - 5; x < pxR - 4; x++) {
+        setCell(x, groundY - 1, MAT.CONVEYOR_R, 22);
+      }
+
+      // Laser + Switch + Battery + Glass shield + Sliding Door
+      const lx = Math.floor(w * 0.42);
+      const ly = Math.floor(h * 0.46);
+      setCell(lx - 8, ly, MAT.BATTERY_12V, 22);
+      setCell(lx - 7, ly, MAT.WIRE, 22);
+      setCell(lx - 6, ly, MAT.SWITCH, 22);
+      setCell(lx - 5, ly, MAT.WIRE, 22);
+      setCell(lx - 4, ly, MAT.LASER, 22);
+      // Glass lens in front of laser
+      for (let y = ly - 3; y <= ly + 3; y++) {
+        setCell(lx + 4, y, MAT.GLASS, 22);
+      }
+      // Target wood blocks
+      for (let x = lx + 16; x <= lx + 20; x++) {
+        for (let y = ly - 3; y <= ly + 3; y++) {
+          setCell(x, y, MAT.WOOD, 22);
+        }
+      }
+
+      spawnEntity('ball', pxL, Math.floor(h * 0.32));
+      spawnEntity('walker', Math.floor(w * 0.36), groundY - 6);
+    },
+  },
+];
+
+export const FAQ_SECTIONS = [
+  {
+    title: 'Tips & Controls',
+    items: [
+      { label: 'Faster Sim', text: 'Make the world size smaller in Settings so the engine runs faster on your device.' },
+      { label: 'Material Tap', text: 'Tap or click a material tile twice to convert your brush into a continuous Tap (material source).' },
+      { label: 'View Mode', text: 'Cycle between Normal View, Infra-Red Thermal View, and Circuit / Bus View.' },
+      { label: 'Large Toolbox', text: 'Scroll the bottom toolbox horizontally (mouse wheel or drag) to reach all 115+ materials and electronics.' },
+      { label: 'Rotation & Gravity', text: 'Rotate gravity direction in Settings or tilt your device if rotation is enabled.' },
+    ],
+  },
+  {
+    title: 'Material States & Properties',
+    items: [
+      { label: 'States', text: 'Solid · Powder · Liquid · Gas · Wave · Entity.' },
+      { label: 'Properties', text: 'Acid resistant, strong, conduct heat, conduct electricity, flammable, explosive, melt-able, freezable, plants/edible, transparent, reflective, and toxic.' },
+    ],
+  },
+  {
+    title: 'Special & Exotic Materials',
+    items: [
+      { label: 'Candle Wick & Wax', text: 'Candle wick draws in nearby wax or paraffin so it burns cleanly for a long time.' },
+      { label: 'Magnesium & Thermite', text: 'Magnesium ribbon burns above 2000°C—hot enough to ignite Thermite, which melts through metal and brick.' },
+      { label: 'Frogs & Ecosystems', text: 'Frog-spawn hatches in water into tadpoles, which eat algae to transform into frogs that lay frog-spawn.' },
+      { label: 'Uranium', text: 'Generates constant heat. Keep it cooled with water or liquid nitrogen or it goes critical above 600°C!' },
+      { label: 'Game of Life & Nanobots', text: 'Conway’s Game of Life spreads through empty space; Nanobots consume metals and melt at high heat.' },
+    ],
+  },
+  {
+    title: 'Analogue, Digital & 8-Bit Bus Electronics',
+    items: [
+      { label: 'Single-Wire Grounding', text: 'All devices share negative ground, so they only need one wire connected to a power source.' },
+      { label: 'Junctions', text: 'Cross normal wires or 8-bit bus wires horizontally and vertically without shorting.' },
+      { label: 'Bus En/Decoders', text: 'Chained encoders or decoders on one bus continue their bit pin count and wrap after 8 bits.' },
+      { label: 'D-Latch Registers', text: 'Stores input wire/bus value when the side Clock pin is HIGH, and passes clock signals straight through.' },
+      { label: 'E-Ink Display', text: 'Left and top edges are inputs. Bus 1–3 = light grey / grey / black, 4 = clear, 8 = invert. Normal wire 5V = black, 12V = clear.' },
+      { label: 'Temp Sensor', text: 'Outputs -64°C to 192°C onto an 8-bit Bus; negative temperatures count down from 255.' },
+    ],
+  },
+];

@@ -1,0 +1,6 @@
+{
+  "name": "Elemental Particle Sandbox",
+  "description": "A relaxing 2D particle physics and electronics sandbox with 115+ interactive materials, ecosystems, thermal simulation, and 8-bit digital circuits.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

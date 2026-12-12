@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom thin horizontal scrollbar for the material toolbox */
+.toolbox-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+.toolbox-scroll::-webkit-scrollbar-track {
+  background: #1a1633;
+}
+.toolbox-scroll::-webkit-scrollbar-thumb {
+  background: #4b437a;
+  border-radius: 3px;
+}
+.toolbox-scroll::-webkit-scrollbar-thumb:hover {
+  background: #6a60a6;
+}
+
+canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Interaction polish: consistent 150ms easing and visible keyboard focus */
+button {
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+button:focus-visible {
+  outline: 2px solid #ffc83d;
+  outline-offset: -2px;
+}
+.chip:active {
+  transform: scale(0.96);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,1071 @@
+import { drawCreature } from './creatureRender';
+import { drawBody } from './bodyRender';
+import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
+import { MATERIAL_BY_ID } from '../data/materials';
+import { Entity, MAT, MatId, SaveSlot, ViewMode, WorldSize } from '../types/sandbox';
+import { sandboxAudio } from './audio';
+import { EffectsSystem } from './effects';
+import { ElectronicsSolver, LaserRay, TeslaArc } from './electronics';
+import { Grid } from './grid';
+import {
+  HEAT_Q_TO_C,
+  MAT_COLOR_B,
+  MAT_COLOR_G,
+  MAT_COLOR_R,
+  MAT_FLAGS,
+  MAT_STATE,
+  MAT_VARIANCE,
+  MFLAG_ELECTRONIC,
+  MFLAG_WIRE_CONDUCTOR,
+  STATE_GAS,
+  STATE_POWDER,
+  celsiusToHeatQ,
+  heatQToCelsius,
+} from './materialsTable';
+import { explodeGrid } from './reactions';
+import { WebGL2SandboxRenderer } from './rendererWebGL2';
+import { XorShift32 } from './rng';
+import { StepHooks, executeSimulationTick } from './step';
+import {
+  CELL_FLAG_PULSE,
+  CHUNK_SHIFT,
+  CHUNK_SIZE,
+  CHUNK_SLEEP_TICKS,
+  DEFAULT_SEED,
+  MAX_ENTITIES,
+  THERMAL_GLOW_START_C,
+  WORLD_DIMS,
+} from './tuning';
+
+export { WORLD_DIMS };
+export type { LaserRay, TeslaArc };
+
+export interface CellInspectInfo {
+  x: number;
+  y: number;
+  matId: MatId;
+  temp: number;
+  volt: number;
+  bus: number;
+  tapMat: MatId;
+  life: number;
+}
+
+export class SandboxSimulation {
+  public readonly rng: XorShift32;
+  public readonly grid: Grid;
+  public readonly electronics: ElectronicsSolver;
+  public readonly effects: EffectsSystem = new EffectsSystem();
+
+  public entities: Entity[] = [];
+  private nextEntityId = 1;
+
+  public tickCount = 0;
+  public gravityAngle = 0;
+  public imgData: ImageData | null = null;
+  public renderPackBuffer: Uint8Array = new Uint8Array(0);
+
+  private readonly stepHooks: StepHooks;
+
+  constructor(worldSize: WorldSize = 'medium', ambientTemp = 22, seed = DEFAULT_SEED) {
+    this.rng = new XorShift32(seed);
+    this.grid = new Grid(worldSize, ambientTemp, this.rng);
+    this.electronics = new ElectronicsSolver(this.grid.size);
+    this.renderPackBuffer = new Uint8Array(this.grid.size * 4);
+
+    this.stepHooks = {
+      entities: this.entities,
+      spawnEntity: this.spawnEntity,
+      toggleSwitchAt: (cx, cy, radius) => {
+        const res = this.grid.toggleSwitchAt(cx, cy, radius);
+        if (res.toggled) sandboxAudio.playSwitch(res.on);
+      },
+      onBoom: (power) => sandboxAudio.playBoom(power),
+      onSpark: () => sandboxAudio.playSpark(),
+      spawnSpark: (x, y, vx, vy, life, r, g, b) =>
+        this.effects.spawnSpark(x, y, vx, vy, life, r, g, b),
+      spawnEmber: (x, y, vx, vy, life, r, g, b) =>
+        this.effects.spawnEmber(x, y, vx, vy, life, r, g, b),
+      spawnFlash: (x, y, maxR, life, r, g, b) =>
+        this.effects.spawnFlash(x, y, maxR, life, r, g, b),
+      spawnTracer: (x1, y1, x2, y2, life, r, g, b) =>
+        this.effects.spawnTracer(x1, y1, x2, y2, life, r, g, b),
+    };
+  }
+
+  public get width(): number {
+    return this.grid.width;
+  }
+
+  public get height(): number {
+    return this.grid.height;
+  }
+
+  public get size(): number {
+    return this.grid.size;
+  }
+
+  public get type(): Uint8Array {
+    return this.grid.type;
+  }
+
+  public get data(): Uint8Array {
+    return this.grid.data;
+  }
+
+  public get flags(): Uint8Array {
+    return this.grid.flags;
+  }
+
+  public get heat(): Uint8Array {
+    return this.grid.heat;
+  }
+
+  public get ambientTemp(): number {
+    return this.grid.ambientTemp;
+  }
+
+  public set ambientTemp(val: number) {
+    this.grid.setAmbientTemp(val);
+  }
+
+  public get laserRays(): LaserRay[] {
+    return this.electronics.laserRays;
+  }
+
+  public get teslaArcs(): TeslaArc[] {
+    return this.electronics.teslaArcs;
+  }
+
+  public getRngSeed(): number {
+    return this.rng.getSeed();
+  }
+
+  public setRngSeed(seed: number): void {
+    this.rng.setSeed(seed);
+  }
+
+  public resize(worldSize: WorldSize): void {
+    this.grid.resize(worldSize, this.rng);
+    this.electronics.resize(this.grid.size);
+    this.renderPackBuffer = new Uint8Array(this.grid.size * 4);
+    this.imgData = null;
+    this.entities.length = 0;
+    this.electronics.clearOverlays();
+    this.effects.clear();
+    this.tickCount = 0;
+    this.nextEntityId = 1;
+  }
+
+  public resizeDims(w: number, h: number): void {
+    this.grid.resizeDims(w, h, this.rng);
+    this.electronics.resize(this.grid.size);
+    this.renderPackBuffer = new Uint8Array(this.grid.size * 4);
+    this.imgData = null;
+    this.entities.length = 0;
+    this.electronics.clearOverlays();
+    this.effects.clear();
+    this.tickCount = 0;
+    this.nextEntityId = 1;
+  }
+
+  public clear(): void {
+    this.grid.clear(this.rng);
+    this.grid.mayHavePortals = false;
+    this.entities.length = 0;
+    this.electronics.clearOverlays();
+    this.effects.clear();
+    this.tickCount = 0;
+    this.nextEntityId = 1;
+  }
+
+  public inBounds(x: number, y: number): boolean {
+    return this.grid.inBounds(x, y);
+  }
+
+  public idx(x: number, y: number): number {
+    return this.grid.idx(x, y);
+  }
+
+  public setCell = (
+    x: number,
+    y: number,
+    id: MatId,
+    customTemp?: number,
+    tapSourceId?: MatId
+  ): void => {
+    if (id === MAT.PORTAL_A || id === MAT.PORTAL_B) {
+      this.grid.mayHavePortals = true;
+    }
+    this.grid.setCell(x, y, id, this.rng, customTemp, tapSourceId);
+  };
+
+  public spawnEntity = (
+    kind: Entity['kind'],
+    x: number,
+    y: number,
+    vx = 0,
+    vy = 0
+  ): Entity | null => {
+    if (!this.grid.inBounds(Math.round(x), Math.round(y))) return null;
+    if (this.entities.length > MAX_ENTITIES) {
+      this.entities.shift();
+    }
+    const radiusMap: Record<Entity['kind'], number> = {
+      ball: 3.2,
+      crate: 3.6,
+      bomb: 3.2,
+      walker: 3.5,
+      frog: 2.6,
+      firefly: 1.6,
+      spider: 2.6,
+      fish: 2.4,
+      crab: 2.8,
+    };
+    const ent: Entity = {
+      id: this.nextEntityId++,
+      kind,
+      x,
+      y,
+      vx: vx || (kind === 'firefly' || kind === 'fish' ? (this.rng.nextFloat() - 0.5) * 0.6 : 0),
+      vy,
+      radius: radiusMap[kind],
+      angle: 0,
+      timer: kind === 'bomb' ? 180 : this.rng.nextInt(100),
+      dir: this.rng.chance(0.5) ? -1 : 1,
+      glow: this.rng.nextFloat() * Math.PI * 2,
+    };
+    if (kind === 'walker') {
+      ent.body = createHuman(x, y, this.gravityAngle, ent.dir);
+      ent.radius = 5;
+    } else if (kind === 'crate') {
+      ent.body = createCrate(x, y, this.gravityAngle);
+      ent.radius = 4;
+    }
+    if (ent.body && (vx || vy)) impulseBody(ent.body, vx, vy);
+    this.entities.push(ent);
+    return ent;
+  };
+
+  public paintBrush(
+    cx: number,
+    cy: number,
+    radius: number,
+    toolId: MatId,
+    isTapMode: boolean
+  ): void {
+    const w = this.grid.width;
+    if (toolId === MAT.TOOL_ERASER) {
+      const r2 = radius * radius;
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (dx * dx + dy * dy <= r2) {
+            this.grid.eraseCell(cx + dx, cy + dy);
+          }
+        }
+      }
+      const killR = Math.max(4, radius + 1.5);
+      const killR2 = killR * killR;
+      for (let k = this.entities.length - 1; k >= 0; k--) {
+        const e = this.entities[k];
+        const ex = e.x - cx;
+        const ey = e.y - cy;
+        if (ex * ex + ey * ey <= killR2) {
+          this.entities.splice(k, 1);
+        }
+      }
+      return;
+    }
+
+    if (toolId === MAT.TOOL_CHARGE) {
+      const r2 = Math.max(4, radius * radius);
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (dx * dx + dy * dy <= r2) {
+            const nx = cx + dx;
+            const ny = cy + dy;
+            if (!this.grid.inBounds(nx, ny)) continue;
+            const i = ny * w + nx;
+            const id = this.grid.type[i];
+            if ((MAT_FLAGS[id] & MFLAG_WIRE_CONDUCTOR) !== 0) {
+              this.grid.setVolt(i, 12);
+              this.grid.flags[i] |= CELL_FLAG_PULSE;
+              this.grid.wakeCell(nx, ny);
+            }
+            if (id === MAT.NEON || id === MAT.NITROGEN_GAS) {
+              this.grid.setVolt(i, 18);
+              this.grid.wakeCell(nx, ny);
+            }
+            if (id === MAT.C4 || id === MAT.GUNPOWDER) {
+              this.grid.heat[i] = celsiusToHeatQ(450);
+              this.grid.wakeCell(nx, ny);
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    if (toolId === MAT.LIGHTNING) {
+      this.electronics.spawnLightningBolt(this.grid, this.rng, cx, cy, 55, 24, this.stepHooks);
+      return;
+    }
+
+    if (toolId >= MAT.ENT_BALL && toolId <= MAT.ENT_CRAB) {
+      if (isTapMode && (toolId === MAT.ENT_FROG || toolId === MAT.ENT_FIREFLY)) {
+        this.setCell(cx, cy, MAT.TAP, this.ambientTemp, toolId);
+        return;
+      }
+      const kindMap: Record<number, Entity['kind']> = {
+        [MAT.ENT_BALL]: 'ball',
+        [MAT.ENT_CRATE]: 'crate',
+        [MAT.ENT_BOMB]: 'bomb',
+        [MAT.ENT_WALKER]: 'walker',
+        [MAT.ENT_FROG]: 'frog',
+        [MAT.ENT_FIREFLY]: 'firefly',
+        [MAT.ENT_SPIDER]: 'spider',
+        [MAT.ENT_FISH]: 'fish',
+        [MAT.ENT_CRAB]: 'crab',
+      };
+      const kind = kindMap[toolId];
+      if (kind) {
+        this.spawnEntity(kind, cx, cy);
+      }
+      return;
+    }
+
+    const r2 = radius * radius;
+    // Plant tiles drop seeds of that species instead of finished plants
+    const SPECIES: Record<number, number> = {
+      [MAT.GRASS]: 1,
+      [MAT.FLOWER]: 2,
+      [MAT.BAMBOO]: 3,
+      [MAT.VINE]: 4,
+      [MAT.MOSS]: 5,
+    };
+    const seedSpecies = SPECIES[toolId] ?? 0;
+    const placeSeed = seedSpecies !== 0;
+    const st = placeSeed ? STATE_POWDER : MAT_STATE[toolId];
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (dx * dx + dy * dy <= r2) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (!this.grid.inBounds(nx, ny)) continue;
+          const existing = this.grid.type[ny * w + nx];
+          if (existing === MAT.INDESTRUCTIBLE && toolId !== MAT.INDESTRUCTIBLE) continue;
+
+          if (isTapMode) {
+            this.setCell(nx, ny, MAT.TAP, this.ambientTemp, placeSeed ? MAT.SEED : toolId);
+          } else {
+            if (radius > 2 && (st === STATE_POWDER || st === STATE_GAS) && this.rng.chance(0.3)) {
+              continue;
+            }
+            if (placeSeed) {
+              this.setCell(nx, ny, MAT.SEED);
+              this.grid.data[ny * w + nx] = seedSpecies;
+            } else {
+              this.setCell(nx, ny, toolId);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  public toggleSwitchAt(cx: number, cy: number, radius = 3): boolean {
+    const res = this.grid.toggleSwitchAt(cx, cy, radius);
+    if (res.toggled) {
+      sandboxAudio.playSwitch(res.on);
+    }
+    return res.toggled;
+  }
+
+  public inspectCell(x: number, y: number): CellInspectInfo | null {
+    if (!this.grid.inBounds(x, y)) return null;
+    const i = this.grid.idx(x, y);
+    return {
+      x,
+      y,
+      matId: this.grid.type[i],
+      temp: heatQToCelsius(this.grid.heat[i]),
+      volt: this.grid.getVolt(i),
+      bus: this.grid.getBus(i),
+      tapMat: this.grid.getTapMat(i),
+      life: this.grid.data[i],
+    };
+  }
+
+  public explode(cx: number, cy: number, radius: number, heat: number, leaveFire = true): void {
+    explodeGrid(this.grid, this.rng, cx, cy, radius, heat, leaveFire, this.stepHooks);
+  }
+
+  public step(): void {
+    this.tickCount++;
+    executeSimulationTick(
+      this.grid,
+      this.rng,
+      this.electronics,
+      this.tickCount,
+      this.gravityAngle,
+      this.stepHooks
+    );
+    this.effects.step(this.rng);
+  }
+
+  /**
+   * Packs dirty 32-row chunk bands into persistent RGBA8 renderPackBuffer with zero allocations
+   * and uploads contiguous dirty spans via gl.texSubImage2D. Returns number of uploaded rows.
+   */
+  public syncWebGLGrid(
+    renderer: { uploadCellRows(packedCells: Uint8Array, startY: number, rowCount: number): void },
+    forceFull = false
+  ): number {
+    const w = this.grid.width;
+    const h = this.grid.height;
+    const neededLen = w * h * 4;
+    if (this.renderPackBuffer.length !== neededLen) {
+      this.renderPackBuffer = new Uint8Array(neededLen);
+      forceFull = true;
+    }
+
+    const buf = this.renderPackBuffer;
+    const typeArr = this.grid.type;
+    const dataArr = this.grid.data;
+    const heatArr = this.grid.heat;
+    const cellToSlot = this.grid.cellToSlot;
+    const slotVolt = this.grid.slotVolt;
+    const slotBus = this.grid.slotBus;
+    const hasSlots = this.grid.slotCount > 0;
+
+    const chunksX = this.grid.chunksX;
+    const chunksY = this.grid.chunksY;
+    const rowDirty = this.grid.renderRowBandDirty;
+    const chunkIdle = this.grid.chunkIdleTicks;
+    const chunkTherm = this.grid.chunkThermalActive;
+
+    let uploadedRows = 0;
+    let spanStartY = -1;
+
+    for (let cy = 0; cy < chunksY; cy++) {
+      let bandDirty = forceFull || rowDirty[cy] !== 0;
+      if (!bandDirty) {
+        const chunkRow = cy * chunksX;
+        for (let cx = 0; cx < chunksX; cx++) {
+          const cIdx = chunkRow + cx;
+          if (chunkIdle[cIdx] < CHUNK_SLEEP_TICKS || chunkTherm[cIdx] !== 0) {
+            bandDirty = true;
+            break;
+          }
+        }
+      }
+
+      const y0 = cy << CHUNK_SHIFT;
+      const y1 = Math.min(h, y0 + CHUNK_SIZE);
+
+      if (bandDirty) {
+        rowDirty[cy] = 0;
+        for (let y = y0; y < y1; y++) {
+          const row = y * w;
+          for (let x = 0; x < w; x++) {
+            const i = row + x;
+            const p = i << 2;
+            buf[p] = typeArr[i];
+            buf[p + 1] = dataArr[i];
+            buf[p + 2] = heatArr[i];
+            if (hasSlots) {
+              const s = cellToSlot[i];
+              if (s !== -1) {
+                const vq = Math.min(31, Math.max(0, Math.round(slotVolt[s] * 2)));
+                buf[p + 3] = (slotBus[s] & 7) | (vq << 3);
+              } else {
+                buf[p + 3] = 0;
+              }
+            } else {
+              buf[p + 3] = 0;
+            }
+          }
+        }
+        if (spanStartY === -1) spanStartY = y0;
+        uploadedRows += y1 - y0;
+      } else if (spanStartY !== -1) {
+        renderer.uploadCellRows(buf, spanStartY, y0 - spanStartY);
+        spanStartY = -1;
+      }
+    }
+
+    if (spanStartY !== -1) {
+      renderer.uploadCellRows(buf, spanStartY, h - spanStartY);
+    }
+
+    return uploadedRows;
+  }
+
+  public getActiveChunkCount(): number {
+    return this.grid.getActiveChunkCount();
+  }
+
+  public getTotalChunkCount(): number {
+    return this.grid.numChunks;
+  }
+
+  public hashState(): number {
+    return this.grid.hashState(this.entities, this.rng.getSeed());
+  }
+
+  public renderToContext(ctx: CanvasRenderingContext2D, viewMode: ViewMode): void {
+    const w = this.grid.width;
+    const h = this.grid.height;
+    if (!this.imgData || this.imgData.width !== w || this.imgData.height !== h) {
+      this.imgData = ctx.createImageData(w, h);
+    }
+
+    const data = this.imgData.data;
+    const tTick = this.tickCount;
+    const typeArr = this.grid.type;
+    const heatArr = this.grid.heat;
+    const dataArr = this.grid.data;
+    const seedArr = this.grid.seed;
+
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        const i = row + x;
+        const p = i << 2;
+        const id = typeArr[i];
+
+        if (viewMode === 'infrared') {
+          let t = heatQToCelsius(heatArr[i]) * 2;
+          let count = 2;
+          if (x > 0) {
+            t += heatQToCelsius(heatArr[i - 1]);
+            count++;
+          }
+          if (x < w - 1) {
+            t += heatQToCelsius(heatArr[i + 1]);
+            count++;
+          }
+          if (y > 0) {
+            t += heatQToCelsius(heatArr[i - w]);
+            count++;
+          }
+          if (y < h - 1) {
+            t += heatQToCelsius(heatArr[i + w]);
+            count++;
+          }
+          const avgT = t / count;
+
+          let r = 18;
+          let g = 4;
+          let b = 10;
+
+          if (avgT < -10) {
+            const c = Math.min(1, (-avgT - 10) / 180);
+            r = 8;
+            g = Math.round(24 + c * 110);
+            b = Math.round(70 + c * 185);
+          } else if (avgT < 40) {
+            const c = Math.max(0, (avgT - 10) / 30);
+            r = Math.round(22 + c * 65);
+            g = 4;
+            b = 10;
+          } else if (avgT < 250) {
+            const c = (avgT - 40) / 210;
+            r = Math.round(87 + c * 168);
+            g = Math.round(6 + c * 32);
+            b = 4;
+          } else if (avgT < 850) {
+            const c = (avgT - 250) / 600;
+            r = 255;
+            g = Math.round(38 + c * 155);
+            b = Math.round(c * 12);
+          } else {
+            const c = Math.min(1, (avgT - 850) / 900);
+            r = 255;
+            g = Math.round(193 + c * 60);
+            b = Math.round(12 + c * 175);
+          }
+
+          if (id !== MAT.EMPTY) {
+            r = Math.max(0, r - 22);
+            g = Math.max(0, g - 16);
+          }
+
+          data[p] = r;
+          data[p + 1] = g;
+          data[p + 2] = b;
+          data[p + 3] = 255;
+          continue;
+        }
+
+        if (id === MAT.EMPTY) {
+          const vy = (y / h - 0.5) * 2;
+          const vx = (x / w - 0.5) * 2;
+          const dist = Math.min(1, Math.sqrt(vx * vx + vy * vy) * 0.72);
+          if (viewMode === 'circuit') {
+            data[p] = Math.round(24 - dist * 8);
+            data[p + 1] = Math.round(22 - dist * 7);
+            data[p + 2] = Math.round(52 - dist * 16);
+          } else {
+            data[p] = Math.round(56 - dist * 16);
+            data[p + 1] = Math.round(48 - dist * 14);
+            data[p + 2] = Math.round(108 - dist * 24);
+          }
+          data[p + 3] = 255;
+          continue;
+        }
+
+        let r = MAT_COLOR_R[id];
+        let g = MAT_COLOR_G[id];
+        let b = MAT_COLOR_B[id];
+        const vSeed = (seedArr[i] % 31) - 15;
+        const varAmt = MAT_VARIANCE[id];
+
+        if (varAmt > 0) {
+          const delta = Math.round((vSeed / 15) * varAmt);
+          r = Math.max(0, Math.min(255, r + delta));
+          g = Math.max(0, Math.min(255, g + delta));
+          b = Math.max(0, Math.min(255, b + delta));
+        }
+
+        const cellVolt = this.grid.getVolt(i);
+        const cellBus = this.grid.getBus(i);
+
+        if (id === MAT.FIRE) {
+          const flick = Math.sin(tTick * 0.4 + i) * 25;
+          r = 255;
+          g = Math.max(60, Math.min(240, 145 + flick));
+          b = Math.max(10, Math.min(90, 28 + flick * 0.5));
+        } else if (id === MAT.BLUE_FIRE) {
+          const flick = Math.sin(tTick * 0.5 + i) * 25;
+          r = Math.max(40, 85 + flick);
+          g = Math.min(255, 190 + flick);
+          b = 255;
+        } else if (id === MAT.NEON && cellVolt > 1) {
+          r = 255;
+          g = 72;
+          b = 138;
+        } else if (id === MAT.NITROGEN_GAS && cellVolt > 1) {
+          r = 188;
+          g = 112;
+          b = 255;
+        } else if (id === MAT.LED) {
+          if (cellVolt >= 3) {
+            r = 255;
+            g = 72;
+            b = 64;
+          } else {
+            r = 108;
+            g = 38;
+            b = 44;
+          }
+        } else if (id === MAT.LCD) {
+          if (cellVolt >= 3) {
+            r = 16;
+            g = 18;
+            b = 24;
+          } else {
+            r = 178;
+            g = 202;
+            b = 220;
+          }
+        } else if (id === MAT.RGB_LED) {
+          const c = cellBus & 7;
+          if (c === 0) {
+            r = 56;
+            g = 58;
+            b = 72;
+          } else {
+            r = c & 1 ? 255 : 28;
+            g = c & 2 ? 255 : 28;
+            b = c & 4 ? 255 : 28;
+          }
+        } else if (id === MAT.E_INK) {
+          const shade = dataArr[i];
+          if (shade === 0) {
+            r = 242;
+            g = 240;
+            b = 232;
+          } else if (shade === 1) {
+            r = 178;
+            g = 176;
+            b = 170;
+          } else if (shade === 2) {
+            r = 98;
+            g = 98;
+            b = 96;
+          } else {
+            r = 24;
+            g = 24;
+            b = 28;
+          }
+        } else if (id === MAT.SWITCH) {
+          if (dataArr[i] > 0) {
+            r = 74;
+            g = 222;
+            b = 128;
+          } else {
+            r = 132;
+            g = 140;
+            b = 158;
+          }
+        } else if (id === MAT.SLIDING_DOOR) {
+          if (dataArr[i] === 1) {
+            r = 54;
+            g = 62;
+            b = 88;
+          }
+        } else if (id === MAT.WIRE || id === MAT.HEATING_WIRE) {
+          if (cellVolt >= 1) {
+            const boost = Math.min(1, cellVolt / 12);
+            r = Math.round(r + (255 - r) * boost);
+            g = Math.round(g + (218 - g) * boost);
+            b = Math.round(b + (88 - b) * boost);
+          }
+          const tc = heatQToCelsius(heatArr[i]);
+          if (id === MAT.HEATING_WIRE && tc > 120) {
+            r = 255;
+            g = Math.min(200, Math.round(60 + tc * 0.1));
+            b = 30;
+          }
+        } else if (id === MAT.BUS_WIRE) {
+          if (cellBus > 0) {
+            r = 124;
+            g = 224;
+            b = 255;
+          }
+        } else if (id === MAT.PORTAL_A || id === MAT.PORTAL_B) {
+          const pulse = Math.sin(tTick * 0.25 + x + y) * 28;
+          r = Math.max(0, Math.min(255, r + pulse));
+          g = Math.max(0, Math.min(255, g + pulse));
+        }
+
+        if (id !== MAT.FIRE && id !== MAT.BLUE_FIRE) {
+          const tc = HEAT_Q_TO_C[heatArr[i]];
+          if (tc >= THERMAL_GLOW_START_C) {
+            const t = Math.min(1, (tc - THERMAL_GLOW_START_C) / 1400);
+            let gr: number;
+            let gg: number;
+            let gb: number;
+            if (t < 0.35) {
+              const u = t / 0.35;
+              gr = 180 + 75 * u;
+              gg = 18 + 90 * u;
+              gb = 8 + 14 * u;
+            } else if (t < 0.75) {
+              const u = (t - 0.35) / 0.4;
+              gr = 255;
+              gg = 108 + 115 * u;
+              gb = 22 + 80 * u;
+            } else {
+              const u = (t - 0.75) / 0.25;
+              gr = 255;
+              gg = 223 + 32 * u;
+              gb = 102 + 138 * u;
+            }
+            const mix = Math.min(0.92, 0.28 + t * 0.64);
+            r = Math.round(r + (gr - r) * mix);
+            g = Math.round(g + (gg - g) * mix);
+            b = Math.round(b + (gb - b) * mix);
+          }
+        }
+
+        if (viewMode === 'circuit' && (MAT_FLAGS[id] & MFLAG_ELECTRONIC) === 0) {
+          r = (r * 0.28) | 0;
+          g = (g * 0.28) | 0;
+          b = (b * 0.34) | 0;
+        }
+
+        data[p] = r;
+        data[p + 1] = g;
+        data[p + 2] = b;
+        data[p + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(this.imgData, 0, 0);
+  }
+
+  public renderOverlays(ctx: CanvasRenderingContext2D, scaleX: number, scaleY: number): void {
+    const rays = this.electronics.laserRays;
+    if (rays.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#ff385c';
+      ctx.lineWidth = Math.max(1.5, scaleY * 0.75);
+      ctx.shadowColor = '#ff385c';
+      ctx.shadowBlur = 8;
+      for (let i = 0; i < rays.length; i++) {
+        const ray = rays[i];
+        ctx.beginPath();
+        ctx.moveTo(ray.x1 * scaleX, ray.y1 * scaleY);
+        ctx.lineTo(ray.x2 * scaleX, ray.y2 * scaleY);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    const arcs = this.electronics.teslaArcs;
+    if (arcs.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#d4f1ff';
+      ctx.lineWidth = Math.max(1.5, scaleX * 0.65);
+      ctx.shadowColor = '#70c4ff';
+      ctx.shadowBlur = 10;
+      for (let i = 0; i < arcs.length; i++) {
+        const arc = arcs[i];
+        ctx.beginPath();
+        for (let k = 0; k < arc.pts.length; k++) {
+          const [px, py] = arc.pts[k];
+          if (k === 0) ctx.moveTo(px * scaleX, py * scaleY);
+          else ctx.lineTo(px * scaleX, py * scaleY);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    this.renderEntities(ctx, scaleX, scaleY);
+  }
+
+  public renderEntities(ctx: CanvasRenderingContext2D, scaleX: number, scaleY: number): void {
+    for (let i = 0; i < this.entities.length; i++) {
+      const ent = this.entities[i];
+      if (ent.body) {
+        drawBody(ctx, ent, scaleX, scaleY);
+        continue;
+      }
+      const ex = ent.x * scaleX;
+      const ey = ent.y * scaleY;
+      const er = ent.radius * Math.min(scaleX, scaleY);
+
+      ctx.save();
+      ctx.translate(ex, ey);
+
+      if (drawCreature(ctx, ent, er)) {
+        ctx.restore();
+        continue;
+      }
+
+      if (ent.kind === 'ball') {
+        ctx.rotate(ent.angle);
+        ctx.fillStyle = '#f25757';
+        ctx.strokeStyle = '#1f1b38';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, er, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath();
+        ctx.arc(-er * 0.3, -er * 0.3, er * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (ent.kind === 'crate') {
+        ctx.rotate(ent.angle * 0.3);
+        ctx.fillStyle = '#c48748';
+        ctx.strokeStyle = '#3c2410';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(-er, -er, er * 2, er * 2);
+        ctx.strokeRect(-er, -er, er * 2, er * 2);
+        ctx.beginPath();
+        ctx.moveTo(-er, -er);
+        ctx.lineTo(er, er);
+        ctx.stroke();
+      } else if (ent.kind === 'bomb') {
+        ctx.fillStyle = '#2d3342';
+        ctx.strokeStyle = '#11141c';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, er, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        const sparkOn = ((ent.timer >> 3) & 1) === 0;
+        ctx.fillStyle = sparkOn ? '#ffba26' : '#ff4d2e';
+        ctx.beginPath();
+        ctx.arc(er * 0.65, -er * 0.75, er * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (ent.kind === 'walker') {
+        ctx.fillStyle = '#5ac8fa';
+        ctx.strokeStyle = '#18243a';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(-er * 0.6, -er * 0.2, er * 1.2, er * 1.1);
+        ctx.strokeRect(-er * 0.6, -er * 0.2, er * 1.2, er * 1.1);
+        ctx.fillStyle = '#ffd9b3';
+        ctx.beginPath();
+        ctx.arc(0, -er * 0.65, er * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#18243a';
+        ctx.fillRect(ent.dir > 0 ? er * 0.12 : -er * 0.32, -er * 0.75, er * 0.2, er * 0.2);
+      } else if (ent.kind === 'frog') {
+        ctx.fillStyle = '#4cd94c';
+        ctx.strokeStyle = '#194a19';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, er * 1.1, er * 0.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-er * 0.4, -er * 0.55, er * 0.3, 0, Math.PI * 2);
+        ctx.arc(er * 0.4, -er * 0.55, er * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#111';
+        ctx.beginPath();
+        ctx.arc(-er * 0.4, -er * 0.55, er * 0.12, 0, Math.PI * 2);
+        ctx.arc(er * 0.4, -er * 0.55, er * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (ent.kind === 'firefly') {
+        const pulse = (Math.sin(ent.glow) + 1) * 0.5;
+        ctx.fillStyle = `rgba(252, 245, 95, ${0.35 + pulse * 0.65})`;
+        ctx.shadowColor = '#fcf55f';
+        ctx.shadowBlur = 8 + pulse * 10;
+        ctx.beginPath();
+        ctx.arc(0, 0, er * (0.9 + pulse * 0.4), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (ent.kind === 'spider') {
+        ctx.strokeStyle = '#151824';
+        ctx.fillStyle = '#2d3247';
+        ctx.lineWidth = 1.2;
+        for (let l = -1; l <= 1; l += 2) {
+          for (let a = -1; a <= 1; a++) {
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(l * er * 1.35, a * er * 0.65);
+            ctx.stroke();
+          }
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, er * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (ent.kind === 'fish') {
+        ctx.scale(ent.dir, 1);
+        ctx.fillStyle = '#ff9242';
+        ctx.strokeStyle = '#5c2608';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, er * 1.15, er * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-er * 1.0, 0);
+        ctx.lineTo(-er * 1.7, -er * 0.55);
+        ctx.lineTo(-er * 1.7, er * 0.55);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (ent.kind === 'crab') {
+        ctx.fillStyle = '#ff7b1c';
+        ctx.strokeStyle = '#181a24';
+        ctx.lineWidth = 1.2;
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(s * er * 0.5, 0);
+          ctx.lineTo(s * er * 1.2, er * 0.45);
+          ctx.moveTo(s * er * 0.4, -er * 0.2);
+          ctx.lineTo(s * er * 1.0, -er * 0.9);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(s * er * 1.0, -er * 0.95, er * 0.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.ellipse(0, 0, er * 0.85, er * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  public serialize(name: string, id: string): SaveSlot {
+    const u8ToB64 = (arr: Uint8Array) => {
+      let str = '';
+      for (let i = 0; i < arr.length; i += 8192) {
+        str += String.fromCharCode(...arr.subarray(i, i + 8192));
+      }
+      return btoa(str);
+    };
+    const u16ToB64 = (arr: Uint16Array) => u8ToB64(new Uint8Array(arr.buffer));
+    const f32ToB64 = (arr: Float32Array) => u8ToB64(new Uint8Array(arr.buffer));
+
+    const tempF32 = new Float32Array(this.grid.size);
+    const lifeU16 = new Uint16Array(this.grid.size);
+    const busArr = new Uint8Array(this.grid.size);
+    const tapArr = new Uint8Array(this.grid.size);
+
+    for (let i = 0; i < this.grid.size; i++) {
+      tempF32[i] = heatQToCelsius(this.grid.heat[i]);
+      lifeU16[i] = this.grid.data[i];
+      const s = this.grid.cellToSlot[i];
+      if (s !== -1) {
+        busArr[i] = this.grid.slotBus[s];
+        tapArr[i] = this.grid.slotTapMat[s];
+      }
+    }
+
+    return {
+      id,
+      name,
+      savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      width: this.grid.width,
+      height: this.grid.height,
+      typeB64: u8ToB64(this.grid.type),
+      tempB64: f32ToB64(tempF32),
+      lifeB64: u16ToB64(lifeU16),
+      busB64: u8ToB64(busArr),
+      tapMatB64: u8ToB64(tapArr),
+      entities: this.entities.map(cloneEntity),
+    };
+  }
+
+  public deserialize(slot: SaveSlot): void {
+    const b64ToU8 = (b64: string) => {
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return arr;
+    };
+
+    const matchingSize: WorldSize =
+      slot.width <= 165 ? 'small' : slot.width <= 250 ? 'medium' : 'large';
+    if (this.grid.width !== slot.width || this.grid.height !== slot.height) {
+      this.resize(matchingSize);
+    }
+    this.clear();
+
+    const tArr = b64ToU8(slot.typeB64);
+    const tempBytes = b64ToU8(slot.tempB64);
+    const tempF32 = new Float32Array(tempBytes.buffer);
+    const lifeBytes = b64ToU8(slot.lifeB64);
+    const lifeU16 = new Uint16Array(lifeBytes.buffer);
+    const busArr = b64ToU8(slot.busB64);
+    const tapArr = b64ToU8(slot.tapMatB64);
+
+    const len = Math.min(this.grid.size, tArr.length);
+    for (let i = 0; i < len; i++) {
+      const id = tArr[i];
+      this.grid.type[i] = id;
+      this.grid.heat[i] = celsiusToHeatQ(tempF32[i]);
+      this.grid.data[i] = Math.min(255, lifeU16[i]);
+
+      if (id === MAT.PORTAL_A || id === MAT.PORTAL_B) {
+        this.grid.mayHavePortals = true;
+      }
+
+      if (this.grid.needsPersistentSparseSlot(id) || busArr[i] > 0 || tapArr[i] > 0) {
+        const s = this.grid.ensureSparseSlot(i);
+        this.grid.slotBus[s] = busArr[i];
+        this.grid.slotTapMat[s] = tapArr[i];
+      }
+    }
+
+    this.grid.wakeAllChunks();
+    this.entities.length = 0;
+    for (const e of slot.entities) {
+      this.entities.push(cloneEntity(e));
+    }
+  }
+}

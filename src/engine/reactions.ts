@@ -1,0 +1,874 @@
+import { Entity, MAT, MatId } from '../types/sandbox';
+import { Grid } from './grid';
+import {
+  MAT_FLAGS,
+  MAT_STATE,
+  MFLAG_ACID_RESISTANT,
+  MFLAG_MOVABLE_TAP,
+  MFLAG_STRONG,
+  MOVABLE_RANDOM_POOL,
+  STATE_GAS,
+  STATE_LIQUID,
+  STATE_POWDER,
+  celsiusToHeatQ,
+  heatQToCelsius,
+} from './materialsTable';
+import { XorShift32 } from './rng';
+import {
+  CHUNK_MASK,
+  CHUNK_SHIFT,
+  CHUNK_SIZE,
+  EXPLOSION_CLEAR_RATIO,
+  EXPLOSION_STRONG_SURVIVE_RATIO,
+} from './tuning';
+
+// Preallocated 4-way cardinal offsets (avoids per-cell array literal allocations)
+const DX4 = new Int8Array([0, 0, -1, 1]);
+const DY4 = new Int8Array([-1, 1, 0, 0]);
+const DX4_ACID = new Int8Array([0, -1, 1, 0]);
+const DY4_ACID = new Int8Array([1, 0, 0, -1]);
+const DX4_RUST = new Int8Array([0, -1, 1]);
+const DY4_RUST = new Int8Array([-1, 0, 0]);
+
+const HEAT_45C_Q = celsiusToHeatQ(45);
+const HEAT_300C_Q = celsiusToHeatQ(300);
+const HEAT_380C_Q = celsiusToHeatQ(380);
+const HEAT_650C_Q = celsiusToHeatQ(650);
+const HEAT_1900C_Q = celsiusToHeatQ(1900);
+const HEAT_2000C_Q = celsiusToHeatQ(2000);
+const HEAT_2250C_Q = celsiusToHeatQ(2250);
+const HEAT_2300C_Q = celsiusToHeatQ(2300);
+const HEAT_2400C_Q = celsiusToHeatQ(2400);
+const HEAT_1320C_Q = celsiusToHeatQ(1320);
+
+export interface ReactionHooks {
+  onBoom?: (power: number) => void;
+  spawnEntity: (kind: Entity['kind'], x: number, y: number, vx?: number, vy?: number) => Entity | null;
+  entities: Entity[];
+  spawnSpark?: (x: number, y: number, vx: number, vy: number, life?: number, r?: number, g?: number, b?: number) => void;
+  spawnEmber?: (x: number, y: number, vx: number, vy: number, life?: number, r?: number, g?: number, b?: number) => void;
+  spawnFlash?: (x: number, y: number, maxRadius: number, life?: number, r?: number, g?: number, b?: number) => void;
+}
+
+function isFluidOrPowder(id: MatId): boolean {
+  const st = MAT_STATE[id];
+  return st === STATE_POWDER || st === STATE_LIQUID;
+}
+
+function isLiquid(id: MatId): boolean {
+  return MAT_STATE[id] === STATE_LIQUID;
+}
+
+function isGas(id: MatId): boolean {
+  return MAT_STATE[id] === STATE_GAS;
+}
+
+export function explodeGrid(
+  grid: Grid,
+  rng: XorShift32,
+  cx: number,
+  cy: number,
+  radius: number,
+  heatC: number,
+  leaveFire: boolean,
+  hooks: ReactionHooks
+): void {
+  hooks.onBoom?.(radius / 10);
+  const w = grid.width;
+  const r2 = radius * radius;
+  const heatQ = celsiusToHeatQ(heatC);
+  const halfHeatC = heatC * 0.5;
+
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const d2 = dx * dx + dy * dy;
+      if (d2 > r2) continue;
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (!grid.inBounds(nx, ny)) continue;
+      const i = ny * w + nx;
+      const id = grid.type[i];
+      if (id === MAT.INDESTRUCTIBLE) continue;
+
+      const distNorm = Math.sqrt(d2) / radius;
+      if ((MAT_FLAGS[id] & MFLAG_STRONG) !== 0 && distNorm > EXPLOSION_STRONG_SURVIVE_RATIO) {
+        grid.addHeatC(i, heatC * 0.4);
+        grid.wakeCell(nx, ny);
+        continue;
+      }
+      if (id === MAT.C4 || id === MAT.GUNPOWDER || id === MAT.URANIUM) {
+        grid.heat[i] = HEAT_2000C_Q;
+        grid.wakeCell(nx, ny);
+        continue;
+      }
+      if (distNorm < EXPLOSION_CLEAR_RATIO) {
+        if (leaveFire && rng.chance(0.45)) {
+          grid.setCell(nx, ny, distNorm < 0.3 ? MAT.BLUE_FIRE : MAT.FIRE, rng, heatC);
+        } else {
+          grid.setCell(nx, ny, rng.chance(0.3) ? MAT.SMOKE : MAT.EMPTY, rng, halfHeatC);
+        }
+      } else {
+        grid.addHeatC(i, heatC * (1 - distNorm));
+        grid.heat[i] = Math.max(grid.heat[i], Math.min(255, heatQ));
+        grid.wakeCell(nx, ny);
+      }
+    }
+  }
+
+  hooks.spawnFlash?.(cx, cy, radius * 1.75, 14, 1.0, 0.72, 0.34);
+  if (hooks.spawnSpark) {
+    const sparkTotal = Math.min(20, Math.max(8, radius));
+    for (let s = 0; s < sparkTotal; s++) {
+      const ang = rng.nextFloat() * Math.PI * 2;
+      const spd = 0.8 + rng.nextFloat() * 2.6;
+      hooks.spawnSpark(
+        cx,
+        cy,
+        Math.cos(ang) * spd,
+        Math.sin(ang) * spd - 0.6,
+        14 + rng.nextInt(14),
+        1.0,
+        0.78,
+        0.3
+      );
+    }
+  }
+
+  // Knock entities away
+  const maxRange = radius * 2.2;
+  for (let k = 0; k < hooks.entities.length; k++) {
+    const ent = hooks.entities[k];
+    const dx = ent.x - cx;
+    const dy = ent.y - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist < maxRange && dist > 0.1) {
+      const force = ((maxRange - dist) / maxRange) * 4.5;
+      ent.vx += (dx / dist) * force;
+      ent.vy += (dy / dist) * force - 1.5;
+    }
+  }
+}
+
+/**
+ * Processes exceptional material behaviors for cell (x, y) at index i.
+ * Returns true if the cell finished its action (moved, died, consumed, or static special),
+ * or false if general kinematics (Powder/Liquid/Gas movement) should still run afterward.
+ */
+export function processSpecialReaction(
+  grid: Grid,
+  rng: XorShift32,
+  tickCount: number,
+  x: number,
+  y: number,
+  i: number,
+  id: MatId,
+  disabled: boolean,
+  hooks: ReactionHooks
+): boolean {
+  const w = grid.width;
+  const h = grid.height;
+
+  if (id === MAT.TAP) {
+    if (disabled) return true;
+    let src = grid.getTapMat(i);
+    if (src === 0) {
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX4[d];
+        const ny = y + DY4[d];
+        if (grid.inBounds(nx, ny)) {
+          const nid = grid.type[ny * w + nx];
+          if ((MAT_FLAGS[nid] & MFLAG_MOVABLE_TAP) !== 0) {
+            src = nid;
+            grid.setTapMat(i, src);
+            grid.wakeCell(x, y);
+            break;
+          }
+        }
+      }
+    }
+    if (src > 0) {
+      grid.wakeCell(x, y);
+      if (tickCount % 3 === 0) {
+        if (src === MAT.ENT_FROG || src === MAT.ENT_FIREFLY) {
+          if (rng.chance(0.12) && y + 1 < h && grid.type[i + w] === MAT.EMPTY) {
+            hooks.spawnEntity(src === MAT.ENT_FROG ? 'frog' : 'firefly', x, y + 1);
+          }
+        } else {
+          for (let d = 0; d < 4; d++) {
+            const nx = x + DX4_ACID[d];
+            const ny = y + DY4_ACID[d];
+            if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.EMPTY) {
+              grid.setCell(nx, ny, src, rng);
+              break;
+            }
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  if (id === MAT.RANDOM_TAP) {
+    if (disabled) return true;
+    grid.wakeCell(x, y);
+    if (tickCount % 4 === 0) {
+      const pick = MOVABLE_RANDOM_POOL[rng.nextInt(MOVABLE_RANDOM_POOL.length)];
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX4_ACID[d];
+        const ny = y + DY4_ACID[d];
+        if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.EMPTY) {
+          grid.setCell(nx, ny, pick, rng);
+          break;
+        }
+      }
+    }
+    return true;
+  }
+
+  if (id === MAT.VOLCANO) {
+    grid.wakeCell(x, y);
+    if (rng.chance(0.08) && y > 1) {
+      const nx = x + (rng.nextInt(3) - 1);
+      const ny = y - 1;
+      if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.EMPTY) {
+        grid.setCell(nx, ny, rng.chance(0.72) ? MAT.LAVA : MAT.SMOKE, rng, 1320);
+        grid.heat[ny * w + nx] = HEAT_1320C_Q;
+      }
+    }
+    return true;
+  }
+
+  if (id === MAT.DRAIN) {
+    if (disabled) return true;
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX4[d];
+      const ny = y + DY4[d];
+      if (grid.inBounds(nx, ny)) {
+        const ni = ny * w + nx;
+        if (isFluidOrPowder(grid.type[ni])) {
+          grid.eraseCell(nx, ny);
+        }
+      }
+    }
+    return true;
+  }
+
+  if (id === MAT.PUMP) {
+    if (disabled) return true;
+    if (y > 1 && y < h - 1) {
+      const below = i + w;
+      const above = i - w;
+      if (isLiquid(grid.type[below]) && grid.type[above] === MAT.EMPTY) {
+        grid.swapCells(below, above);
+      }
+    }
+    return true;
+  }
+
+  if (id === MAT.CONVEYOR_R || id === MAT.CONVEYOR_L) {
+    if (disabled) return true;
+    const dir = id === MAT.CONVEYOR_R ? 1 : -1;
+    if (y > 0) {
+      const above = i - w;
+      if (isFluidOrPowder(grid.type[above])) {
+        const destX = x + dir;
+        if (grid.inBounds(destX, y - 1) && grid.type[(y - 1) * w + destX] === MAT.EMPTY) {
+          grid.swapCells(above, (y - 1) * w + destX);
+        }
+      }
+    }
+    return true;
+  }
+
+  if (id === MAT.FILTER) {
+    if (disabled) return true;
+    if (y > 0 && y < h - 1) {
+      const above = i - w;
+      const below = i + w;
+      const aid = grid.type[above];
+      if (
+        (isLiquid(aid) || aid === MAT.SAND || aid === MAT.SALT || aid === MAT.ASH || aid === MAT.SAWDUST) &&
+        grid.type[below] === MAT.EMPTY
+      ) {
+        grid.swapCells(above, below);
+      }
+    }
+    return true;
+  }
+
+  if (id === MAT.PORTAL_A || id === MAT.PORTAL_B) {
+    if (disabled) return true;
+    const targets = id === MAT.PORTAL_A ? grid.portalBCells : grid.portalACells;
+    const targetCount = id === MAT.PORTAL_A ? grid.portalBCount : grid.portalACount;
+    if (targetCount > 0) {
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX4[d];
+        const ny = y + DY4[d];
+        if (!grid.inBounds(nx, ny)) continue;
+        const ni = ny * w + nx;
+        const nid = grid.type[ni];
+        if (isFluidOrPowder(nid) || isGas(nid)) {
+          const targetCell = targets[rng.nextInt(targetCount)];
+          const tx = targetCell % w;
+          const ty = (targetCell / w) | 0;
+          const destY = ty + 1 < h ? ty + 1 : ty - 1;
+          if (grid.inBounds(tx, destY)) {
+            const di = destY * w + tx;
+            if (grid.type[di] === MAT.EMPTY) {
+              grid.swapCells(ni, di);
+              break;
+            }
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  if (id === MAT.MIMIC) {
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX4[d];
+      const ny = y + DY4[d];
+      if (!grid.inBounds(nx, ny)) continue;
+      const nid = grid.type[ny * w + nx];
+      if (nid !== MAT.EMPTY && nid !== MAT.MIMIC && nid !== MAT.INDESTRUCTIBLE) {
+        grid.setCell(x, y, nid, rng);
+        break;
+      }
+    }
+    return true;
+  }
+
+  if (id === MAT.VIRUS) {
+    grid.wakeCell(x, y);
+    if (grid.heat[i] > HEAT_380C_Q) {
+      grid.setCell(x, y, MAT.ASH, rng);
+      return true;
+    }
+    if (rng.chance(0.08)) {
+      const d = rng.nextInt(4);
+      const nx = x + DX4[d];
+      const ny = y + DY4[d];
+      if (grid.inBounds(nx, ny)) {
+        const ni = ny * w + nx;
+        const nid = grid.type[ni];
+        if (
+          nid !== MAT.EMPTY &&
+          nid !== MAT.VIRUS &&
+          nid !== MAT.INDESTRUCTIBLE &&
+          nid !== MAT.FIRE &&
+          nid !== MAT.BLUE_FIRE &&
+          nid !== MAT.LAVA
+        ) {
+          grid.setCell(nx, ny, MAT.VIRUS, rng);
+        }
+      }
+    }
+    return true;
+  }
+
+  // ===== ACTIVE BURNING (MAGNESIUM, THERMITE, FUSE, WICK, COAL) =====
+  if (
+    grid.data[i] > 0 &&
+    (id === MAT.MAGNESIUM ||
+      id === MAT.THERMITE ||
+      id === MAT.FUSE ||
+      id === MAT.WICK ||
+      id === MAT.COAL)
+  ) {
+    grid.wakeCell(x, y);
+    grid.data[i]--;
+    const burnHeatQ =
+      id === MAT.THERMITE ? HEAT_2400C_Q : id === MAT.MAGNESIUM ? HEAT_2250C_Q : HEAT_650C_Q;
+    const burnTempC = id === MAT.THERMITE ? 2400 : id === MAT.MAGNESIUM ? 2250 : 650;
+    grid.heat[i] = burnHeatQ;
+
+    if (y > 0 && grid.type[i - w] === MAT.EMPTY && rng.chance(0.45)) {
+      grid.setCell(
+        x,
+        y - 1,
+        id === MAT.MAGNESIUM || id === MAT.THERMITE ? MAT.BLUE_FIRE : MAT.FIRE,
+        rng,
+        burnTempC
+      );
+    }
+    if (hooks.spawnSpark && (id === MAT.MAGNESIUM || id === MAT.THERMITE) && rng.chance(0.22)) {
+      hooks.spawnSpark(
+        x,
+        y,
+        (rng.nextFloat() - 0.5) * 2.4,
+        -0.4 - rng.nextFloat() * 1.8,
+        12 + rng.nextInt(12),
+        0.95,
+        0.9,
+        1.0
+      );
+    } else if (hooks.spawnEmber && rng.chance(0.08)) {
+      hooks.spawnEmber(
+        x,
+        y,
+        (rng.nextFloat() - 0.5) * 0.5,
+        -0.35 - rng.nextFloat() * 0.5,
+        28 + rng.nextInt(16),
+        1.0,
+        0.55,
+        0.15
+      );
+    }
+
+    if (id === MAT.WICK && grid.data[i] < 40) {
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX4_ACID[d];
+        const ny = y + DY4_ACID[d];
+        if (grid.inBounds(nx, ny)) {
+          const ni = ny * w + nx;
+          const nid = grid.type[ni];
+          if (nid === MAT.WAX || nid === MAT.LIQUID_WAX || nid === MAT.PARAFFIN) {
+            grid.data[i] = Math.min(255, grid.data[i] + 180);
+            if (rng.chance(0.35)) {
+              grid.eraseCell(nx, ny);
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    if (id === MAT.THERMITE && y < h - 1) {
+      const below = i + w;
+      const bid = grid.type[below];
+      if (bid !== MAT.EMPTY && bid !== MAT.INDESTRUCTIBLE && bid !== MAT.THERMITE && bid !== MAT.AEROGEL) {
+        grid.heat[below] = HEAT_2300C_Q;
+        grid.wakeCell(x, y + 1);
+        if (rng.chance(0.16)) {
+          grid.setCell(x, y + 1, MAT.MOLTEN_METAL, rng, 1900);
+          grid.heat[below] = HEAT_1900C_Q;
+        }
+      }
+    }
+
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX4[d];
+      const ny = y + DY4[d];
+      if (grid.inBounds(nx, ny)) {
+        const ni = ny * w + nx;
+        if (grid.type[ni] === id && grid.data[ni] === 0 && rng.chance(0.25)) {
+          grid.data[ni] = id === MAT.THERMITE ? 100 : id === MAT.MAGNESIUM ? 80 : 40;
+          grid.wakeCell(nx, ny);
+        }
+      }
+    }
+
+    if (grid.data[i] === 0) {
+      grid.setCell(x, y, id === MAT.THERMITE || id === MAT.COAL ? MAT.ASH : MAT.SMOKE, rng, 300);
+      grid.heat[i] = HEAT_300C_Q;
+      return true;
+    }
+  }
+
+  // ===== FIRE, BLUE FIRE, SMOKE LIFESPAN =====
+  if (id === MAT.FIRE || id === MAT.BLUE_FIRE || id === MAT.SMOKE) {
+    grid.wakeCell(x, y);
+    if (id !== MAT.SMOKE && hooks.spawnEmber && rng.chance(0.05)) {
+      const isBlue = id === MAT.BLUE_FIRE;
+      hooks.spawnEmber(
+        x,
+        y,
+        (rng.nextFloat() - 0.5) * 0.35,
+        -0.3 - rng.nextFloat() * 0.55,
+        24 + rng.nextInt(20),
+        isBlue ? 0.55 : 1.0,
+        isBlue ? 0.85 : 0.48,
+        isBlue ? 1.0 : 0.12
+      );
+    }
+    if (grid.data[i] <= 1) {
+      if (id === MAT.FIRE && rng.chance(0.15)) {
+        grid.type[i] = MAT.SMOKE;
+        grid.data[i] = 45;
+      } else {
+        grid.eraseCell(x, y);
+      }
+      return true;
+    }
+    grid.data[i]--;
+  }
+
+  // ===== ACID CORROSION =====
+  if (id === MAT.ACID) {
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX4_ACID[d];
+      const ny = y + DY4_ACID[d];
+      if (!grid.inBounds(nx, ny)) continue;
+      const ni = ny * w + nx;
+      const nid = grid.type[ni];
+      if (nid === MAT.EMPTY || nid === MAT.ACID) continue;
+      if ((MAT_FLAGS[nid] & MFLAG_ACID_RESISTANT) === 0 && nid !== MAT.INDESTRUCTIBLE) {
+        if (rng.chance(0.08)) {
+          if (rng.chance(0.35)) {
+            grid.setCell(nx, ny, MAT.SMOKE, rng, 45);
+          } else {
+            grid.eraseCell(nx, ny);
+          }
+          grid.heat[ni] = HEAT_45C_Q;
+          if (rng.chance(0.45)) {
+            grid.eraseCell(x, y);
+            return true;
+          }
+          break;
+        } else {
+          grid.wakeCell(x, y);
+        }
+      }
+    }
+  }
+
+  // ===== NANOBOTS =====
+  if (id === MAT.NANOBOTS) {
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX4_ACID[d];
+      const ny = y + DY4_ACID[d];
+      if (!grid.inBounds(nx, ny)) continue;
+      const ni = ny * w + nx;
+      const nid = grid.type[ni];
+      if (nid === MAT.METAL || nid === MAT.COPPER || nid === MAT.WIRE) {
+        grid.wakeCell(x, y);
+        if (rng.chance(0.14)) {
+          grid.setCell(nx, ny, MAT.NANOBOTS, rng);
+          break;
+        }
+      }
+    }
+  }
+
+  // ===== CONCRETE CURING, SALT DISSOLVING, RUSTING, GOO =====
+  if (id === MAT.CONCRETE) {
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX4_ACID[d];
+      const ny = y + DY4_ACID[d];
+      if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.WATER) {
+        grid.type[i] = MAT.CONCRETE_SOLID;
+        grid.wakeCell(x, y);
+        return true;
+      }
+    }
+  } else if (id === MAT.SALT) {
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX4_ACID[d];
+      const ny = y + DY4_ACID[d];
+      if (grid.inBounds(nx, ny)) {
+        const ni = ny * w + nx;
+        if (grid.type[ni] === MAT.WATER) {
+          grid.type[ni] = MAT.SALT_WATER;
+          grid.eraseCell(x, y);
+          grid.wakeCell(nx, ny);
+          return true;
+        }
+      }
+    }
+  } else if (id === MAT.METAL) {
+    if (rng.chance(0.002)) {
+      for (let d = 0; d < 3; d++) {
+        const nx = x + DX4_RUST[d];
+        const ny = y + DY4_RUST[d];
+        if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.SALT_WATER) {
+          grid.type[i] = MAT.RUST;
+          grid.wakeCell(x, y);
+          break;
+        }
+      }
+    }
+  } else if (id === MAT.GOO) {
+    if (y < h - 1 && grid.type[i + w] !== MAT.EMPTY && grid.type[i + w] !== MAT.GOO) {
+      const target = grid.getTapMat(i);
+      grid.setCell(x, y, target > 0 ? target : MAT.WALL, rng);
+      return true;
+    }
+  }
+
+  // ===== PLANTS & ECOLOGY =====
+  if (id === MAT.SOIL) {
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX4[d];
+      const ny = y + DY4[d];
+      if (grid.inBounds(nx, ny)) {
+        const ni = ny * w + nx;
+        if (grid.type[ni] === MAT.WATER) {
+          grid.type[i] = MAT.WET_SOIL;
+          if (rng.chance(0.5)) grid.eraseCell(nx, ny);
+          grid.wakeCell(x, y);
+          break;
+        }
+      }
+    }
+  } else if (id === MAT.WET_SOIL) {
+    if (rng.chance(0.015)) {
+      for (let d = 1; d < 4; d++) {
+        const nx = x + DX4_ACID[d - 1];
+        const ny = y + DY4_ACID[d - 1];
+        if (grid.inBounds(nx, ny)) {
+          const ni = ny * w + nx;
+          if (grid.type[ni] === MAT.SOIL) {
+            grid.type[ni] = MAT.WET_SOIL;
+            grid.wakeCell(nx, ny);
+            break;
+          }
+        }
+      }
+    }
+  } else if (id === MAT.SEED) {
+    // grid.data holds the species: 0 = mixed, 1 grass, 2 flower, 3 bamboo, 4 vine, 5 moss
+    const species = grid.data[i];
+    if (species === 4 || species === 5) {
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX4[d];
+        const ny = y + DY4[d];
+        if (!grid.inBounds(nx, ny)) continue;
+        const sid = grid.type[ny * w + nx];
+        const okMoss = sid === MAT.STONE || sid === MAT.WALL || sid === MAT.WOOD;
+        const okVine = okMoss || sid === MAT.SOIL || sid === MAT.WET_SOIL;
+        if ((species === 5 ? okMoss : okVine) && rng.chance(0.2)) {
+          grid.setCell(x, y, species === 5 ? MAT.MOSS : MAT.VINE, rng);
+          grid.wakeCell(x, y);
+          return true;
+        }
+      }
+    } else if (y < h - 1) {
+      const below = grid.type[i + w];
+      if (below === MAT.WET_SOIL || (below === MAT.SOIL && rng.chance(0.25))) {
+        let plant: number;
+        if (species === 1) plant = MAT.GRASS;
+        else if (species === 2) plant = MAT.FLOWER;
+        else if (species === 3) plant = MAT.BAMBOO;
+        else {
+          const r = rng.nextFloat();
+          plant = r < 0.55 ? MAT.GRASS : r < 0.8 ? MAT.FLOWER : MAT.BAMBOO;
+        }
+        grid.setCell(x, y, plant, rng);
+        grid.wakeCell(x, y);
+        return true;
+      }
+    }
+  } else if (id === MAT.GRASS || id === MAT.BAMBOO || id === MAT.FLOWER) {
+    if (rng.chance(0.014) && y > 2) {
+      const maxH = id === MAT.BAMBOO ? 18 : id === MAT.FLOWER ? 5 : 4;
+      let stemBelow = 0;
+      for (let k = 1; k <= maxH; k++) {
+        if (y + k < h && grid.type[(y + k) * w + x] === id) stemBelow++;
+        else break;
+      }
+      const rootY = y + stemBelow + 1;
+      const onSoil =
+        rootY < h &&
+        (grid.type[rootY * w + x] === MAT.WET_SOIL || grid.type[rootY * w + x] === MAT.SOIL);
+      if (onSoil && stemBelow < maxH && grid.type[i - w] === MAT.EMPTY) {
+        grid.setCell(x, y - 1, id, rng);
+      }
+    }
+    return true;
+  } else if (id === MAT.VINE) {
+    if (rng.chance(0.018)) {
+      const d = rng.nextInt(4);
+      const nx = x + DX4[d];
+      const ny = y + DY4[d];
+      if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.EMPTY) {
+        let nearSupport = false;
+        for (let sd = 0; sd < 4; sd++) {
+          const sx = nx + DX4[sd];
+          const sy = ny + DY4[sd];
+          if (grid.inBounds(sx, sy)) {
+            const sid = grid.type[sy * w + sx];
+            if (
+              sid === MAT.WALL ||
+              sid === MAT.STONE ||
+              sid === MAT.WOOD ||
+              sid === MAT.SOIL ||
+              sid === MAT.WET_SOIL
+            ) {
+              nearSupport = true;
+              break;
+            }
+          }
+        }
+        if (nearSupport) grid.setCell(nx, ny, MAT.VINE, rng);
+      }
+    }
+    return true;
+  } else if (id === MAT.MOSS) {
+    if (rng.chance(0.012)) {
+      const d = rng.nextInt(4);
+      const nx = x + DX4[d];
+      const ny = y + DY4[d];
+      if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.EMPTY) {
+        for (let sd = 1; sd < 4; sd++) {
+          const sx = nx + DX4_ACID[sd - 1];
+          const sy = ny + DY4_ACID[sd - 1];
+          if (grid.inBounds(sx, sy)) {
+            const sid = grid.type[sy * w + sx];
+            if (sid === MAT.STONE || sid === MAT.WALL || sid === MAT.WOOD) {
+              grid.setCell(nx, ny, MAT.MOSS, rng);
+              break;
+            }
+          }
+        }
+      }
+    }
+    return true;
+  } else if (id === MAT.ALGAE) {
+    if (rng.chance(0.025)) {
+      const d = rng.nextInt(4);
+      const nx = x + DX4[d];
+      const ny = y + DY4[d];
+      if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.WATER) {
+        grid.setCell(nx, ny, MAT.ALGAE, rng);
+      }
+    }
+  } else if (id === MAT.LOTUS) {
+    if (y > 1 && grid.type[i - w] === MAT.WATER) {
+      grid.swapCells(i, i - w);
+      return true;
+    } else if (y > 1 && grid.type[i - w] === MAT.EMPTY && y < h - 1 && grid.type[i + w] === MAT.WATER) {
+      grid.type[i] = MAT.LILYPAD;
+      if (x > 1 && grid.type[i - 1] === MAT.WATER) grid.type[i - 1] = MAT.LILYPAD;
+      if (x < w - 2 && grid.type[i + 1] === MAT.WATER) grid.type[i + 1] = MAT.LILYPAD;
+      grid.setCell(x, y - 1, MAT.LOTUS_FLOWER, rng);
+      grid.wakeCell(x, y);
+      return true;
+    }
+  } else if (id === MAT.TERMITE) {
+    grid.wakeCell(x, y);
+    const tc = heatQToCelsius(grid.heat[i]);
+    if (tc > 65 || tc < -5) {
+      grid.type[i] = MAT.ASH;
+      return true;
+    }
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX4[d];
+      const ny = y + DY4[d];
+      if (grid.inBounds(nx, ny)) {
+        const ni = ny * w + nx;
+        const nid = grid.type[ni];
+        if (nid === MAT.ACID || nid === MAT.MERCURY || nid === MAT.LAVA || nid === MAT.FIRE) {
+          grid.eraseCell(x, y);
+          return true;
+        }
+        if (nid === MAT.WOOD && rng.chance(0.25)) {
+          grid.setCell(nx, ny, rng.chance(0.18) ? MAT.TERMITE : MAT.EMPTY, rng);
+          break;
+        }
+      }
+    }
+    const ox = rng.nextInt(3) - 1;
+    const oy = rng.nextInt(3) - 1;
+    if (grid.inBounds(x + ox, y + oy)) {
+      const ni = (y + oy) * w + (x + ox);
+      if (grid.type[ni] === MAT.EMPTY) {
+        grid.swapCells(i, ni);
+        return true;
+      }
+    }
+  } else if (id === MAT.FROGSPAWN) {
+    grid.wakeCell(x, y);
+    if (rng.chance(0.008)) {
+      grid.type[i] = MAT.TADPOLE;
+      grid.data[i] = 0;
+      return true;
+    }
+  } else if (id === MAT.TADPOLE) {
+    grid.wakeCell(x, y);
+    const d = rng.nextInt(4);
+    const nx = x + DX4[d];
+    const ny = y + DY4[d];
+    if (grid.inBounds(nx, ny)) {
+      const ni = ny * w + nx;
+      if (grid.type[ni] === MAT.ALGAE) {
+        grid.type[ni] = MAT.WATER;
+        grid.wakeCell(nx, ny);
+        grid.data[i]++;
+        if (grid.data[i] >= 3) {
+          grid.type[i] = MAT.WATER;
+          grid.data[i] = 0;
+          hooks.spawnEntity('frog', x, Math.max(1, y - 1));
+          return true;
+        }
+      } else if (grid.type[ni] === MAT.WATER) {
+        grid.swapCells(i, ni);
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/** Chunk-aware Conway's Game of Life pass (B3/S23) skipping sleeping 32x32 chunks. */
+export function stepGameOfLife(grid: Grid): void {
+  const w = grid.width;
+  const h = grid.height;
+  const chunksX = grid.chunksX;
+  const chunksY = grid.chunksY;
+
+  for (let cy = 0; cy < chunksY; cy++) {
+    const y0 = Math.max(1, cy << CHUNK_SHIFT);
+    const y1 = Math.min(h - 1, (cy << CHUNK_SHIFT) + CHUNK_SIZE);
+    for (let cx = 0; cx < chunksX; cx++) {
+      if (!grid.isChunkAwake(cx, cy)) continue;
+      const x0 = Math.max(1, cx << CHUNK_SHIFT);
+      const x1 = Math.min(w - 1, (cx << CHUNK_SHIFT) + CHUNK_SIZE);
+
+      for (let y = y0; y < y1; y++) {
+        const row = y * w;
+        for (let x = x0; x < x1; x++) {
+          const i = row + x;
+          const cur = grid.type[i];
+          if (cur !== MAT.EMPTY && cur !== MAT.GOL) {
+            grid.golScratch[i] = 0;
+            continue;
+          }
+
+          let n = 0;
+          if (grid.type[i - w - 1] === MAT.GOL) n++;
+          if (grid.type[i - w] === MAT.GOL) n++;
+          if (grid.type[i - w + 1] === MAT.GOL) n++;
+          if (grid.type[i - 1] === MAT.GOL) n++;
+          if (grid.type[i + 1] === MAT.GOL) n++;
+          if (grid.type[i + w - 1] === MAT.GOL) n++;
+          if (grid.type[i + w] === MAT.GOL) n++;
+          if (grid.type[i + w + 1] === MAT.GOL) n++;
+
+          if (cur === MAT.GOL) {
+            grid.golScratch[i] = n === 2 || n === 3 ? 1 : 2;
+          } else {
+            grid.golScratch[i] = n === 3 ? 3 : 0;
+          }
+        }
+      }
+    }
+  }
+
+  for (let cy = 0; cy < chunksY; cy++) {
+    const y0 = Math.max(1, cy << CHUNK_SHIFT);
+    const y1 = Math.min(h - 1, (cy << CHUNK_SHIFT) + CHUNK_SIZE);
+    for (let cx = 0; cx < chunksX; cx++) {
+      if (!grid.isChunkAwake(cx, cy)) continue;
+      const x0 = Math.max(1, cx << CHUNK_SHIFT);
+      const x1 = Math.min(w - 1, (cx << CHUNK_SHIFT) + CHUNK_SIZE);
+
+      for (let y = y0; y < y1; y++) {
+        const row = y * w;
+        for (let x = x0; x < x1; x++) {
+          const i = row + x;
+          const s = grid.golScratch[i];
+          if (s === 2) {
+            grid.type[i] = MAT.EMPTY;
+            grid.wakeCell(x, y);
+          } else if (s === 3) {
+            grid.type[i] = MAT.GOL;
+            grid.wakeCell(x, y);
+          }
+          grid.golScratch[i] = 0;
+        }
+      }
+    }
+  }
+}

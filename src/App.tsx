@@ -1,0 +1,723 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Volume2, VolumeX, Eye, Flame, Zap, Minus, Plus, Menu } from 'lucide-react';
+import { MATERIAL_BY_ID } from './data/materials';
+import { PRESETS } from './data/presets';
+import { sandboxAudio } from './engine/audio';
+import { WebGL2SandboxRenderer } from './engine/rendererWebGL2';
+import { CellInspectInfo, SandboxSimulation } from './engine/simulation';
+import { FIXED_DT_MS, MAX_FRAME_DELTA_MS, MAX_STEPS_PER_FRAME } from './engine/tuning';
+import { Toolbox } from './components/Toolbox';
+import { TitleScreen } from './components/TitleScreen';
+import { PauseModal, SaveLoadModal, SettingsGuideModal } from './components/Modals';
+import {
+  Entity,
+  GameState,
+  MAT,
+  MatId,
+  SandboxSettings,
+  SaveSlot,
+  ViewMode,
+  WorldSize,
+} from './types/sandbox';
+
+const SETTINGS_KEY = 'elemental_sandbox_settings_v1';
+const SAVES_KEY = 'elemental_sandbox_saves_v1';
+
+const DEFAULT_SETTINGS: SandboxSettings = {
+  worldSize: 'medium',
+  brushSize: 3,
+  ambientTemp: 22,
+  rotationEnabled: false,
+  gravityAngle: 0,
+  muted: false,
+};
+
+function loadInitialSettings(): SandboxSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    // ignore
+  }
+  return DEFAULT_SETTINGS;
+}
+
+function loadInitialSaves(): SaveSlot[] {
+  try {
+    const raw = localStorage.getItem(SAVES_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+export default function App() {
+  const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
+  const [settings, setSettings] = useState<SandboxSettings>(loadInitialSettings);
+  const [saves, setSaves] = useState<SaveSlot[]>(loadInitialSaves);
+
+  const [selectedId, setSelectedId] = useState<MatId>(MAT.SAND);
+  const [isTapMode, setIsTapMode] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>('normal');
+  const [activeModal, setActiveModal] = useState<'none' | 'save' | 'settings'>('none');
+  const [inspectInfo, setInspectInfo] = useState<CellInspectInfo | null>(null);
+
+  // Refs for isolated 60fps simulation & WebGL2 render loop
+  const simRef = useRef<SandboxSimulation | null>(null);
+  const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const glRendererRef = useRef<WebGL2SandboxRenderer | null>(null);
+  const glFailedRef = useRef<boolean>(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const gameStateRef = useRef(gameState);
+  const viewModeRef = useRef(viewMode);
+  const selectedIdRef = useRef(selectedId);
+  const isTapModeRef = useRef(isTapMode);
+  const settingsRef = useRef(settings);
+
+  gameStateRef.current = gameState;
+  viewModeRef.current = viewMode;
+  selectedIdRef.current = selectedId;
+  isTapModeRef.current = isTapMode;
+  settingsRef.current = settings;
+
+  // Track multi-touch pointers & dragged entity
+  const pointersRef = useRef<Map<number, { gx: number; gy: number; draggedEnt: Entity | null }>>(
+    new Map()
+  );
+  const hoverGridRef = useRef<{ gx: number; gy: number } | null>(null);
+
+  // Initialize simulation once with lively Frog Pond backdrop for Title Screen
+  if (!simRef.current) {
+    const sim = new SandboxSimulation(settings.worldSize, settings.ambientTemp);
+    PRESETS[0].build(sim.width, sim.height, sim.setCell, sim.spawnEntity);
+    simRef.current = sim;
+    sandboxAudio.muted = settings.muted;
+  }
+
+  // Persist settings
+  useEffect(() => {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+      // ignore
+    }
+    sandboxAudio.muted = settings.muted;
+    if (simRef.current) {
+      simRef.current.ambientTemp = settings.ambientTemp;
+      simRef.current.gravityAngle = settings.gravityAngle;
+    }
+  }, [settings]);
+
+  // Persist saves
+  useEffect(() => {
+    try {
+      localStorage.setItem(SAVES_KEY, JSON.stringify(saves));
+    } catch {
+      // ignore
+    }
+  }, [saves]);
+
+  // Optional device orientation rotation support
+  useEffect(() => {
+    if (!settings.rotationEnabled) return;
+    const onOrient = (e: DeviceOrientationEvent) => {
+      if (e.gamma == null || e.beta == null) return;
+      const angle = Math.atan2(-e.gamma, e.beta) * (180 / Math.PI);
+      setSettings((prev) => ({ ...prev, gravityAngle: Math.round(angle) }));
+    };
+    window.addEventListener('deviceorientation', onOrient);
+    return () => window.removeEventListener('deviceorientation', onOrient);
+  }, [settings.rotationEnabled]);
+
+  // Helper to load a built-in preset
+  const loadPreset = useCallback((presetId: string) => {
+    const sim = simRef.current;
+    if (!sim) return;
+    const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
+    sim.clear();
+    preset.build(sim.width, sim.height, sim.setCell, sim.spawnEntity);
+    sandboxAudio.playTap(600, 0.06, 0.05);
+  }, []);
+
+  const handleStartFromTitle = useCallback(
+    (presetId?: string) => {
+      if (presetId) {
+        loadPreset(presetId);
+      } else {
+        // Start with clean open canvas or keep backdrop? Give user a clean canvas when clicking Start Sandbox!
+        simRef.current?.clear();
+      }
+      setGameState('PLAYING');
+      sandboxAudio.playTap(580, 0.06, 0.05);
+    },
+    [loadPreset]
+  );
+
+  const cycleViewMode = useCallback(() => {
+    setViewMode((prev) => {
+      const next: ViewMode =
+        prev === 'normal' ? 'infrared' : prev === 'infrared' ? 'circuit' : 'normal';
+      sandboxAudio.playTap(next === 'normal' ? 480 : next === 'infrared' ? 620 : 760, 0.05, 0.045);
+      return next;
+    });
+  }, []);
+
+  const togglePause = useCallback(() => {
+    setGameState((prev) => {
+      if (prev === 'PLAYING') return 'PAUSED';
+      if (prev === 'PAUSED') return 'PLAYING';
+      return prev;
+    });
+  }, []);
+
+  const handleSelectMaterial = useCallback((id: MatId) => {
+    const def = MATERIAL_BY_ID[id];
+    setSelectedId((prevId) => {
+      if (prevId === id && def?.canTap) {
+        setIsTapMode((t) => {
+          sandboxAudio.playTap(!t ? 720 : 480, 0.05, 0.05);
+          return !t;
+        });
+      } else {
+        setIsTapMode(false);
+        sandboxAudio.playTap(540, 0.04, 0.035);
+      }
+      return id;
+    });
+  }, []);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
+      if (gameStateRef.current === 'TITLE_MENU') {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleStartFromTitle();
+        }
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (activeModal !== 'none') {
+          setActiveModal('none');
+        } else {
+          togglePause();
+        }
+        return;
+      }
+
+      if (activeModal !== 'none') return;
+
+      if (e.key === ' ') {
+        e.preventDefault();
+        togglePause();
+      } else if (e.key.toLowerCase() === 'v') {
+        cycleViewMode();
+      } else if (e.key.toLowerCase() === 'e') {
+        handleSelectMaterial(MAT.TOOL_ERASER);
+      } else if (e.key.toLowerCase() === 'p') {
+        handleSelectMaterial(MAT.TOOL_PROBE);
+      } else if (e.key === '[' || e.key === '-') {
+        setSettings((s) => ({ ...s, brushSize: Math.max(1, s.brushSize - 1) }));
+      } else if (e.key === ']' || e.key === '=') {
+        setSettings((s) => ({ ...s, brushSize: Math.min(14, s.brushSize + 1) }));
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeModal, cycleViewMode, handleSelectMaterial, handleStartFromTitle, togglePause]);
+
+  // Main isolated 60fps simulation & WebGL2 render loop
+  useEffect(() => {
+    let rafId = 0;
+    let lastInspectAt = 0;
+    let lastTime = performance.now();
+    let accumulatorMs = 0;
+    let forceFullUpload = true;
+    let prevGridW = 0;
+    let prevGridH = 0;
+
+    const frame = (now: number) => {
+      rafId = requestAnimationFrame(frame);
+      const rawDelta = now - lastTime;
+      lastTime = now;
+      const deltaMs = rawDelta > MAX_FRAME_DELTA_MS ? MAX_FRAME_DELTA_MS : rawDelta < 0 ? 0 : rawDelta;
+
+      const sim = simRef.current;
+      const glCanvas = glCanvasRef.current;
+      const overlayCanvas = overlayCanvasRef.current;
+      const container = containerRef.current;
+      if (!sim || !glCanvas || !overlayCanvas || !container) return;
+
+      const rect = container.getBoundingClientRect();
+      const targetW = Math.max(1, Math.floor(rect.width));
+      const targetH = Math.max(1, Math.floor(rect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const glW = Math.max(1, Math.floor(targetW * dpr));
+      const glH = Math.max(1, Math.floor(targetH * dpr));
+
+      if (glCanvas.width !== glW || glCanvas.height !== glH) {
+        glCanvas.width = glW;
+        glCanvas.height = glH;
+      }
+      if (overlayCanvas.width !== targetW || overlayCanvas.height !== targetH) {
+        overlayCanvas.width = targetW;
+        overlayCanvas.height = targetH;
+      }
+
+      if (prevGridW !== sim.width || prevGridH !== sim.height) {
+        prevGridW = sim.width;
+        prevGridH = sim.height;
+        forceFullUpload = true;
+      }
+
+      // Fixed 60 Hz timestep with accumulator; max 4 steps per frame
+      if (gameStateRef.current !== 'PAUSED') {
+        accumulatorMs += deltaMs;
+        let steps = 0;
+        while (accumulatorMs >= FIXED_DT_MS && steps < MAX_STEPS_PER_FRAME) {
+          sim.step();
+          accumulatorMs -= FIXED_DT_MS;
+          steps++;
+        }
+        if (steps === MAX_STEPS_PER_FRAME && accumulatorMs >= FIXED_DT_MS) {
+          accumulatorMs = 0;
+        }
+      } else {
+        accumulatorMs = 0;
+      }
+
+      // Primary path: WebGL2 dual-texture + multi-mode shader + additive FX overlays
+      if (!glFailedRef.current) {
+        if (!glRendererRef.current) {
+          try {
+            glRendererRef.current = new WebGL2SandboxRenderer(glCanvas, sim.width, sim.height);
+            forceFullUpload = true;
+          } catch {
+            glFailedRef.current = true;
+          }
+        }
+      }
+
+      const overlayCtx = overlayCanvas.getContext('2d');
+      if (!overlayCtx) return;
+
+      const scaleX = targetW / sim.width;
+      const scaleY = targetH / sim.height;
+
+      const renderer = glRendererRef.current;
+      if (renderer && !glFailedRef.current) {
+        renderer.allocateGridTextures(sim.width, sim.height);
+        sim.syncWebGLGrid(renderer, forceFullUpload);
+        forceFullUpload = false;
+        renderer.render(glW, glH, viewModeRef.current, sim.tickCount, sim.effects, sim.electronics);
+
+        overlayCtx.clearRect(0, 0, targetW, targetH);
+        sim.renderEntities(overlayCtx, scaleX, scaleY);
+      } else {
+        // Fallback 2D canvas path only if WebGL2 is unavailable
+        overlayCtx.imageSmoothingEnabled = false;
+        sim.renderToContext(overlayCtx, viewModeRef.current);
+        sim.renderOverlays(overlayCtx, scaleX, scaleY);
+      }
+
+      // Draw subtle brush preview cursor when hovering
+      const hg = hoverGridRef.current;
+      if (hg && gameStateRef.current === 'PLAYING') {
+        const r =
+          selectedIdRef.current === MAT.TOOL_PROBE || selectedIdRef.current >= MAT.ENT_BALL
+            ? 2
+            : settingsRef.current.brushSize;
+        overlayCtx.save();
+        overlayCtx.strokeStyle = isTapModeRef.current
+          ? 'rgba(56, 189, 248, 0.85)'
+          : 'rgba(255, 255, 255, 0.55)';
+        overlayCtx.lineWidth = 1.25;
+        overlayCtx.beginPath();
+        overlayCtx.arc(
+          (hg.gx + 0.5) * scaleX,
+          (hg.gy + 0.5) * scaleY,
+          Math.max(4, r * Math.min(scaleX, scaleY)),
+          0,
+          Math.PI * 2
+        );
+        overlayCtx.stroke();
+        overlayCtx.restore();
+
+        if (now - lastInspectAt > 80) {
+          lastInspectAt = now;
+          setInspectInfo(sim.inspectCell(hg.gx, hg.gy));
+        }
+      }
+    };
+
+    rafId = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(rafId);
+      glRendererRef.current?.dispose();
+      glRendererRef.current = null;
+    };
+  }, []);
+
+  // Coordinate mapping helper
+  const clientToGrid = (clientX: number, clientY: number) => {
+    const disp = overlayCanvasRef.current;
+    const sim = simRef.current;
+    if (!disp || !sim) return { gx: 0, gy: 0 };
+    const rect = disp.getBoundingClientRect();
+    const gx = Math.max(
+      0,
+      Math.min(sim.width - 1, Math.floor(((clientX - rect.left) / rect.width) * sim.width))
+    );
+    const gy = Math.max(
+      0,
+      Math.min(sim.height - 1, Math.floor(((clientY - rect.top) / rect.height) * sim.height))
+    );
+    return { gx, gy };
+  };
+
+  // Bresenham stroke interpolation
+  const paintStroke = (x0: number, y0: number, x1: number, y1: number) => {
+    const sim = simRef.current;
+    if (!sim) return;
+    const toolId = selectedIdRef.current;
+    const radius = settingsRef.current.brushSize;
+    const tapMode = isTapModeRef.current;
+
+    // Entities only spawn once per pointer move step if distant, or single click
+    if (toolId >= MAT.ENT_BALL && toolId <= MAT.ENT_FISH && !tapMode) {
+      sim.paintBrush(x1, y1, radius, toolId, false);
+      return;
+    }
+
+    let dx = Math.abs(x1 - x0);
+    let dy = Math.abs(y1 - y0);
+    let sx = x0 < x1 ? 1 : -1;
+    let sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+
+    let x = x0;
+    let y = y0;
+    while (true) {
+      sim.paintBrush(x, y, radius, toolId, tapMode);
+      if (x === x1 && y === y1) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) {
+        err -= dy;
+        x += sx;
+      }
+      if (e2 < dx) {
+        err += dx;
+        y += sy;
+      }
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (gameState !== 'PLAYING') return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const sim = simRef.current;
+    if (!sim) return;
+
+    const { gx, gy } = clientToGrid(e.clientX, e.clientY);
+    hoverGridRef.current = { gx, gy };
+
+    const toolId = selectedIdRef.current;
+    if (toolId === MAT.TOOL_PROBE) {
+      // Grab nearest entity or toggle Switch
+      let nearest: Entity | null = null;
+      let bestDist = 10;
+      for (const ent of sim.entities) {
+        const d = Math.hypot(ent.x - gx, ent.y - gy);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = ent;
+        }
+      }
+      if (nearest) {
+        nearest.held = true;
+        nearest.vx = 0;
+        nearest.vy = 0;
+      } else {
+        sim.toggleSwitchAt(gx, gy, 3);
+      }
+      pointersRef.current.set(e.pointerId, { gx, gy, draggedEnt: nearest });
+      return;
+    }
+
+    if (toolId === MAT.TOOL_CHARGE) {
+      sim.toggleSwitchAt(gx, gy, 2);
+    }
+
+    pointersRef.current.set(e.pointerId, { gx, gy, draggedEnt: null });
+    paintStroke(gx, gy, gx, gy);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const { gx, gy } = clientToGrid(e.clientX, e.clientY);
+    hoverGridRef.current = { gx, gy };
+
+    const active = pointersRef.current.get(e.pointerId);
+    if (!active || gameState !== 'PLAYING') return;
+
+    if (active.draggedEnt) {
+      active.draggedEnt.vx = (gx - active.gx) * 0.65;
+      active.draggedEnt.vy = (gy - active.gy) * 0.65;
+      active.draggedEnt.x = gx;
+      active.draggedEnt.y = gy;
+      active.gx = gx;
+      active.gy = gy;
+      return;
+    }
+
+    if (selectedIdRef.current === MAT.TOOL_PROBE) {
+      active.gx = gx;
+      active.gy = gy;
+      return;
+    }
+
+    // Avoid spamming entities on drag
+    if (selectedIdRef.current >= MAT.ENT_BALL && selectedIdRef.current <= MAT.ENT_CRAB && !isTapModeRef.current) {
+      if (Math.hypot(gx - active.gx, gy - active.gy) > 7) {
+        paintStroke(gx, gy, gx, gy);
+        active.gx = gx;
+        active.gy = gy;
+      }
+      return;
+    }
+
+    paintStroke(active.gx, active.gy, gx, gy);
+    active.gx = gx;
+    active.gy = gy;
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const active = pointersRef.current.get(e.pointerId);
+    if (active?.draggedEnt) {
+      active.draggedEnt.held = false;
+    }
+    pointersRef.current.delete(e.pointerId);
+  };
+
+  const handleSaveSlot = (name: string) => {
+    const sim = simRef.current;
+    if (!sim) return;
+    const slot = sim.serialize(name, `${Date.now()}`);
+    setSaves((prev) => [slot, ...prev]);
+    sandboxAudio.playTap(660, 0.06, 0.05);
+  };
+
+  const handleLoadSlot = (slot: SaveSlot) => {
+    const sim = simRef.current;
+    if (!sim) return;
+    sim.deserialize(slot);
+    const sizeMatch: WorldSize = slot.width <= 165 ? 'small' : slot.width <= 250 ? 'medium' : 'large';
+    setSettings((s) => ({ ...s, worldSize: sizeMatch }));
+    sandboxAudio.playTap(600, 0.06, 0.05);
+  };
+
+  const handleDeleteSlot = (id: string) => {
+    setSaves((prev) => prev.filter((s) => s.id !== id));
+  };
+
+  const handleChangeWorldSize = (worldSize: WorldSize) => {
+    setSettings((s) => ({ ...s, worldSize }));
+    simRef.current?.resize(worldSize);
+  };
+
+  const activeDef = MATERIAL_BY_ID[selectedId];
+  const inspectDef = inspectInfo && inspectInfo.matId !== MAT.EMPTY ? MATERIAL_BY_ID[inspectInfo.matId] : null;
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-[#1b1738] overflow-hidden select-none">
+      {/* Main Interactive Sandbox Viewport */}
+      <div ref={containerRef} className="relative flex-1 w-full overflow-hidden">
+        <canvas
+          ref={glCanvasRef}
+          className="block w-full h-full pointer-events-none"
+        />
+        <canvas
+          ref={overlayCanvasRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onPointerLeave={() => {
+            hoverGridRef.current = null;
+            setInspectInfo(null);
+          }}
+          className="absolute inset-0 block w-full h-full touch-none cursor-crosshair"
+        />
+
+        {/* Low-Occlusion Top HUD Overlay */}
+        {gameState !== 'TITLE_MENU' && (
+          <div className="pointer-events-none absolute top-0 inset-x-0 z-10 flex flex-wrap items-start justify-between gap-2 p-2.5 sm:p-3">
+            {/* Active Material Readout (clean unboxed surface, zero pill clutter) */}
+            <div className="pointer-events-auto flex items-center gap-3 rounded-lg bg-[#14112b]/80 border border-white/10 px-3 py-1.5 text-xs">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-display font-bold text-white truncate max-w-[160px] sm:max-w-none">
+                    {activeDef?.name ?? 'Tool'}
+                  </span>
+                  {isTapMode && activeDef?.canTap && (
+                    <span className="font-mono-tabular text-[11px] font-semibold text-sky-300">
+                      TAP SOURCE
+                    </span>
+                  )}
+                  <span className="text-slate-400 hidden sm:inline">
+                    · {activeDef?.state}
+                  </span>
+                </div>
+                {activeDef?.description && (
+                  <p className="text-[11px] text-slate-300/90 truncate max-w-[230px] sm:max-w-[380px]">
+                    {activeDef.description}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Compact Telemetry & Quick Controls */}
+            <div className="pointer-events-auto flex items-center gap-1.5 rounded-lg bg-[#14112b]/80 border border-white/10 px-2.5 py-1.5 text-xs">
+              {/* Live Cursor Inspector */}
+              {inspectInfo && (
+                <div className="hidden md:flex items-center gap-2 pr-2.5 mr-1 border-r border-white/10 font-mono-tabular text-[11px] text-slate-300">
+                  <span className="text-white font-medium truncate max-w-[100px]">
+                    {inspectDef ? inspectDef.name : 'Air'}
+                  </span>
+                  <span>{Math.round(inspectInfo.temp)}°C</span>
+                  {inspectInfo.volt > 0.1 && (
+                    <span className="text-amber-300">{inspectInfo.volt.toFixed(1)}V</span>
+                  )}
+                  {inspectInfo.bus > 0 && (
+                    <span className="text-indigo-300">Bus:{inspectInfo.bus}</span>
+                  )}
+                </div>
+              )}
+
+              {/* Brush Size Stepper */}
+              <div className="flex items-center gap-1 pr-1.5 border-r border-white/10">
+                <button
+                  onClick={() => setSettings((s) => ({ ...s, brushSize: Math.max(1, s.brushSize - 1) }))}
+                  title="Decrease Brush Size ([)"
+                  aria-label="Decrease brush size"
+                  className="w-11 h-11 -m-1.5 flex items-center justify-center rounded hover:bg-white/10 text-slate-200 cursor-pointer"
+                >
+                  <Minus className="w-4 h-4" />
+                </button>
+                <span className="font-mono-tabular w-5 text-center text-white font-semibold">
+                  {settings.brushSize}
+                </span>
+                <button
+                  onClick={() => setSettings((s) => ({ ...s, brushSize: Math.min(14, s.brushSize + 1) }))}
+                  title="Increase Brush Size (])"
+                  aria-label="Increase brush size"
+                  className="w-11 h-11 -m-1.5 flex items-center justify-center rounded hover:bg-white/10 text-slate-200 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* View Mode */}
+              <button
+                onClick={cycleViewMode}
+                title="Cycle View Mode (V)"
+                className="flex items-center justify-center gap-1.5 min-w-11 h-11 -m-1.5 px-2 rounded hover:bg-white/10 text-slate-100 cursor-pointer"
+              >
+                {viewMode === 'normal' && <Eye className="w-4 h-4 text-sky-300" />}
+                {viewMode === 'infrared' && <Flame className="w-4 h-4 text-rose-400" />}
+                {viewMode === 'circuit' && <Zap className="w-4 h-4 text-blue-400" />}
+                <span className="hidden sm:inline capitalize">{viewMode === 'infrared' ? 'Infra-Red' : viewMode}</span>
+              </button>
+
+              {/* Audio Mute */}
+              <button
+                onClick={() => setSettings((s) => ({ ...s, muted: !s.muted }))}
+                title={settings.muted ? 'Unmute Sound' : 'Mute Sound'}
+                aria-label={settings.muted ? 'Unmute Sound' : 'Mute Sound'}
+                className="min-w-11 h-11 -m-1.5 flex items-center justify-center rounded hover:bg-white/10 text-slate-200 cursor-pointer"
+              >
+                {settings.muted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-emerald-300" />}
+              </button>
+
+              {/* Menu / Pause */}
+              <button
+                onClick={togglePause}
+                title="Menu / Pause (Esc)"
+                aria-label="Pause Menu"
+                className="min-w-11 h-11 -m-1.5 flex items-center justify-center rounded hover:bg-white/10 text-slate-200 cursor-pointer"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Color-Coded Horizontal Material Toolbox */}
+      {gameState !== 'TITLE_MENU' && (
+        <Toolbox
+          selectedId={selectedId}
+          isTapMode={isTapMode}
+          viewMode={viewMode}
+          isPaused={gameState === 'PAUSED'}
+          onSelectMaterial={handleSelectMaterial}
+          onNewWorld={() => {
+            simRef.current?.clear();
+            sandboxAudio.playTap(440, 0.05, 0.04);
+          }}
+          onOpenSaveLoad={() => setActiveModal('save')}
+          onCycleViewMode={cycleViewMode}
+          onTogglePause={togglePause}
+          onOpenSettings={() => setActiveModal('settings')}
+        />
+      )}
+
+      {/* Title Screen */}
+      {gameState === 'TITLE_MENU' && <TitleScreen onStart={handleStartFromTitle} />}
+
+      {/* Pause Modal */}
+      {gameState === 'PAUSED' && activeModal === 'none' && (
+        <PauseModal
+          onResume={() => setGameState('PLAYING')}
+          onOpenSaveLoad={() => setActiveModal('save')}
+          onOpenSettings={() => setActiveModal('settings')}
+          onClearWorld={() => simRef.current?.clear()}
+          onExitToTitle={() => {
+            loadPreset('ecosystem');
+            setGameState('TITLE_MENU');
+          }}
+        />
+      )}
+
+      {/* Save / Load / Presets Modal */}
+      {activeModal === 'save' && (
+        <SaveLoadModal
+          saves={saves}
+          onClose={() => setActiveModal('none')}
+          onSaveSlot={handleSaveSlot}
+          onLoadSlot={handleLoadSlot}
+          onDeleteSlot={handleDeleteSlot}
+          onLoadPreset={loadPreset}
+        />
+      )}
+
+      {/* Settings, FAQ & Encyclopedia Modal */}
+      {activeModal === 'settings' && (
+        <SettingsGuideModal
+          settings={settings}
+          onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+          onChangeWorldSize={handleChangeWorldSize}
+          onSelectMaterial={handleSelectMaterial}
+          onClose={() => setActiveModal('none')}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,196 @@
+import { Entity } from '../types/sandbox';
+import {
+  H_HEAD,
+  H_L_ELBOW,
+  H_L_FOOT,
+  H_L_HAND,
+  H_L_HIP,
+  H_L_KNEE,
+  H_NECK,
+  H_PELVIS,
+  H_R_ELBOW,
+  H_R_FOOT,
+  H_R_HAND,
+  H_R_HIP,
+  H_R_KNEE,
+} from './bodies';
+
+const SHIRTS = ['#ef5b5b', '#4aa3ff', '#58c47a', '#f2b63d', '#a07cf0'];
+const PANTS = ['#2e3a59', '#3b3b4f', '#4a3a2a', '#26433a', '#3a2c4d'];
+const SKIN = ['#ffd9b3', '#f1c08f', '#c68a5b', '#8d5a3a', '#ffe0c8'];
+const INK = '#171326';
+
+function limb(
+  ctx: CanvasRenderingContext2D,
+  pts: Array<{ x: number; y: number }>,
+  w: number,
+  color: string,
+  ink: number
+): void {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = w + ink * 2;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = w;
+  ctx.stroke();
+}
+
+function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string, ink: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, r + ink, 0, Math.PI * 2);
+  ctx.fillStyle = INK;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+
+/** Draws a Verlet body in screen space. */
+export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number, sy: number): void {
+  const b = ent.body;
+  if (!b) return;
+  const s = Math.min(sx, sy);
+  const P = b.pts.map((p) => ({ x: p.x * sx, y: p.y * sy }));
+  const ink = Math.max(0.8, s * 0.28);
+
+  ctx.save();
+  if (b.kind === 'crate') {
+    const c = [P[0], P[2], P[8], P[6]];
+    ctx.beginPath();
+    ctx.moveTo(c[0].x, c[0].y);
+    for (let i = 1; i < 4; i++) ctx.lineTo(c[i].x, c[i].y);
+    ctx.closePath();
+    ctx.fillStyle = '#c98f4f';
+    ctx.fill();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = ink * 2;
+    ctx.stroke();
+    // planks + brace
+    ctx.strokeStyle = '#8f5d2c';
+    ctx.lineWidth = Math.max(0.8, s * 0.35);
+    ctx.beginPath();
+    ctx.moveTo(P[3].x, P[3].y);
+    ctx.lineTo(P[5].x, P[5].y);
+    ctx.moveTo(P[1].x, P[1].y);
+    ctx.lineTo(P[7].x, P[7].y);
+    ctx.moveTo(P[0].x, P[0].y);
+    ctx.lineTo(P[8].x, P[8].y);
+    ctx.stroke();
+    // light edge on the top side
+    ctx.strokeStyle = 'rgba(255,236,190,0.7)';
+    ctx.lineWidth = Math.max(0.6, s * 0.25);
+    ctx.beginPath();
+    ctx.moveTo(c[0].x, c[0].y);
+    ctx.lineTo(c[1].x, c[1].y);
+    ctx.stroke();
+    ctx.fillStyle = '#4a3016';
+    for (const q of c) {
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, Math.max(0.5, s * 0.2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  const shirt = SHIRTS[ent.id % SHIRTS.length];
+  const pants = PANTS[ent.id % PANTS.length];
+  const skin = SKIN[(ent.id * 3) % SKIN.length];
+  const dead = !b.alive;
+  const dir = ent.dir >= 0 ? 1 : -1;
+  if (dead) ctx.globalAlpha = 0.9;
+
+  const lw = s * 1.25;
+  // back limbs first (the side away from the walking direction reads as "far")
+  const farLeft = dir > 0;
+  const legs = farLeft
+    ? [
+        [P[H_L_HIP], P[H_L_KNEE], P[H_L_FOOT]],
+        [P[H_R_HIP], P[H_R_KNEE], P[H_R_FOOT]],
+      ]
+    : [
+        [P[H_R_HIP], P[H_R_KNEE], P[H_R_FOOT]],
+        [P[H_L_HIP], P[H_L_KNEE], P[H_L_FOOT]],
+      ];
+  const arms = farLeft
+    ? [
+        [P[H_NECK], P[H_L_ELBOW], P[H_L_HAND]],
+        [P[H_NECK], P[H_R_ELBOW], P[H_R_HAND]],
+      ]
+    : [
+        [P[H_NECK], P[H_R_ELBOW], P[H_R_HAND]],
+        [P[H_NECK], P[H_L_ELBOW], P[H_L_HAND]],
+      ];
+
+  // far arm + far leg
+  limb(ctx, arms[0], lw * 0.85, shirt, ink);
+  dot(ctx, arms[0][2].x, arms[0][2].y, s * 0.55, skin, ink * 0.8);
+  limb(ctx, legs[0], lw * 0.95, pants, ink);
+  dot(ctx, legs[0][2].x, legs[0][2].y, s * 0.7, '#2b2a33', ink * 0.8);
+
+  // torso (hips -> neck) with a darker belt line
+  const mid = P[H_PELVIS];
+  limb(ctx, [mid, P[H_NECK]], lw * 1.9, shirt, ink);
+  ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+  ctx.lineWidth = Math.max(0.8, s * 0.35);
+  ctx.beginPath();
+  ctx.moveTo(P[H_L_HIP].x, P[H_L_HIP].y);
+  ctx.lineTo(P[H_R_HIP].x, P[H_R_HIP].y);
+  ctx.stroke();
+
+  // near leg + arm
+  limb(ctx, legs[1], lw * 0.95, pants, ink);
+  dot(ctx, legs[1][2].x, legs[1][2].y, s * 0.7, '#2b2a33', ink * 0.8);
+  limb(ctx, arms[1], lw * 0.85, shirt, ink);
+  dot(ctx, arms[1][2].x, arms[1][2].y, s * 0.55, skin, ink * 0.8);
+
+  // head
+  const hd = P[H_HEAD];
+  const nk = P[H_NECK];
+  dot(ctx, hd.x, hd.y, s * 1.35, skin, ink);
+  // hair cap oriented away from the neck
+  const ang = Math.atan2(hd.y - nk.y, hd.x - nk.x);
+  ctx.beginPath();
+  ctx.arc(hd.x, hd.y, s * 1.35, ang - 1.35, ang + 1.35);
+  ctx.lineTo(hd.x, hd.y);
+  ctx.closePath();
+  ctx.fillStyle = ent.id % 2 ? '#3b2a1e' : '#d8a23c';
+  ctx.fill();
+  // face: eye on the facing side, X eyes when dead
+  const fx = Math.cos(ang + Math.PI / 2) * dir;
+  const fy = Math.sin(ang + Math.PI / 2) * dir;
+  const ex = hd.x + fx * s * 0.55 - Math.cos(ang) * s * 0.1;
+  const ey = hd.y + fy * s * 0.55 - Math.sin(ang) * s * 0.1;
+  ctx.strokeStyle = INK;
+  ctx.fillStyle = INK;
+  if (dead) {
+    ctx.lineWidth = Math.max(0.6, s * 0.2);
+    const r = s * 0.28;
+    ctx.beginPath();
+    ctx.moveTo(ex - r, ey - r);
+    ctx.lineTo(ex + r, ey + r);
+    ctx.moveTo(ex + r, ey - r);
+    ctx.lineTo(ex - r, ey + r);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(ex, ey, Math.max(0.6, s * 0.24), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // damage tint
+  if (b.health < 60 && b.alive) {
+    ctx.globalAlpha = Math.min(0.45, (60 - b.health) / 120);
+    ctx.fillStyle = '#ff3b1f';
+    ctx.beginPath();
+    ctx.arc(mid.x, mid.y - s * 2, s * 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
