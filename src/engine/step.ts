@@ -1115,7 +1115,7 @@ function stepThermals(
                 }
               } else if (mode === IGNITE_FLAME) {
                 types[i] = MAT_IGNITE_INTO[id];
-                grid.data[i] = 24 + rng.nextInt(24);
+                grid.data[i] = MAT_STATE[id] === STATE_LIQUID ? 70 + rng.nextInt(60) : 24 + rng.nextInt(24);
                 const minQ = MAT_IGNITE_HEAT_MIN_Q[id];
                 if (heat[i] < minQ) heat[i] = minQ;
                 grid.wakeCell(x, y);

@@ -7,6 +7,7 @@ import {
   MFLAG_MOVABLE_TAP,
   MFLAG_STRONG,
   MOVABLE_RANDOM_POOL,
+  SLOW_BURN_LIFE,
   STATE_GAS,
   STATE_LIQUID,
   STATE_POWDER,
@@ -374,7 +375,8 @@ export function processSpecialReaction(
       id === MAT.THERMITE ||
       id === MAT.FUSE ||
       id === MAT.WICK ||
-      id === MAT.COAL)
+      id === MAT.COAL ||
+      SLOW_BURN_LIFE[id] !== undefined)
   ) {
     grid.wakeCell(x, y);
     grid.data[i]--;
@@ -383,7 +385,8 @@ export function processSpecialReaction(
     const burnTempC = id === MAT.THERMITE ? 2400 : id === MAT.MAGNESIUM ? 2250 : 650;
     grid.heat[i] = burnHeatQ;
 
-    if (y > 0 && grid.type[i - w] === MAT.EMPTY && rng.chance(0.45)) {
+    const fuelFlame = SLOW_BURN_LIFE[id] !== undefined ? 0.22 : 0.45;
+    if (y > 0 && grid.type[i - w] === MAT.EMPTY && rng.chance(fuelFlame)) {
       grid.setCell(
         x,
         y - 1,
@@ -452,15 +455,20 @@ export function processSpecialReaction(
       const ny = y + DY4[d];
       if (grid.inBounds(nx, ny)) {
         const ni = ny * w + nx;
-        if (grid.type[ni] === id && grid.data[ni] === 0 && rng.chance(0.25)) {
-          grid.data[ni] = id === MAT.THERMITE ? 100 : id === MAT.MAGNESIUM ? 80 : 40;
+        const chainP = SLOW_BURN_LIFE[id] !== undefined ? 0.03 : 0.25;
+        if (grid.type[ni] === id && grid.data[ni] === 0 && rng.chance(chainP)) {
+          grid.data[ni] =
+            SLOW_BURN_LIFE[id] ?? (id === MAT.THERMITE ? 100 : id === MAT.MAGNESIUM ? 80 : 40);
           grid.wakeCell(nx, ny);
         }
       }
     }
 
     if (grid.data[i] === 0) {
-      grid.setCell(x, y, id === MAT.THERMITE || id === MAT.COAL ? MAT.ASH : MAT.SMOKE, rng, 300);
+      // Burned-out fuel leaves ash (wood and plants: mostly ash, some smoke)
+      const leavesAsh =
+        id === MAT.THERMITE || id === MAT.COAL || (SLOW_BURN_LIFE[id] !== undefined && id !== MAT.OIL && rng.chance(0.65));
+      grid.setCell(x, y, leavesAsh ? MAT.ASH : MAT.SMOKE, rng, 300);
       grid.heat[i] = HEAT_300C_Q;
       return true;
     }

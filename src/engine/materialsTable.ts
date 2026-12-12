@@ -146,6 +146,21 @@ export const MAT_BOIL_ALT_PROB = new Float32Array(MAT_TABLE_SIZE);
 export const MAT_HAS_IGNITE = new Uint8Array(MAT_TABLE_SIZE);
 export const MAT_IGNITE_HEAT_Q = new Uint8Array(MAT_TABLE_SIZE);
 export const MAT_IGNITE_PROB = new Float32Array(MAT_TABLE_SIZE);
+/** Burn duration in ticks for fuels that burn in place (60 ticks is one second). */
+export const SLOW_BURN_LIFE: Record<number, number> = {
+  [MAT.WOOD]: 230,
+  [MAT.SAWDUST]: 45,
+  [MAT.BAMBOO]: 140,
+  [MAT.GRASS]: 55,
+  [MAT.VINE]: 70,
+  [MAT.FLOWER]: 45,
+  [MAT.MOSS]: 50,
+  [MAT.LILYPAD]: 50,
+  [MAT.LOTUS_FLOWER]: 45,
+  [MAT.SILK_WEB]: 25,
+  [MAT.OIL]: 110,
+};
+
 export const MAT_IGNITE_MODE = new Uint8Array(MAT_TABLE_SIZE);
 export const MAT_IGNITE_INTO = new Uint8Array(MAT_TABLE_SIZE);
 export const MAT_IGNITE_HEAT_MIN_Q = new Uint8Array(MAT_TABLE_SIZE);
@@ -279,7 +294,8 @@ function isSpecialReactionId(id: MatId): boolean {
     id === MAT.LOTUS ||
     id === MAT.TERMITE ||
     id === MAT.FROGSPAWN ||
-    id === MAT.TADPOLE
+    id === MAT.TADPOLE ||
+    SLOW_BURN_LIFE[id] !== undefined
   );
 }
 
@@ -450,6 +466,11 @@ for (const def of MATERIALS_LIST) {
       MAT_IGNITE_MODE[id] = IGNITE_EMBER;
       MAT_IGNITE_LIFE[id] =
         id === MAT.COAL || id === MAT.WICK ? 255 : id === MAT.THERMITE ? 110 : 85;
+      MAT_IGNITE_PROB[id] = def.igniteChance ?? TRANSITION_BASE_IGNITE_PROB;
+    } else if (def.flammable && SLOW_BURN_LIFE[id] !== undefined) {
+      // Solid and powder fuels burn in place for a while, heating their surroundings
+      MAT_IGNITE_MODE[id] = IGNITE_EMBER;
+      MAT_IGNITE_LIFE[id] = SLOW_BURN_LIFE[id];
       MAT_IGNITE_PROB[id] = def.igniteChance ?? TRANSITION_BASE_IGNITE_PROB;
     } else if (def.flammable) {
       MAT_IGNITE_MODE[id] = IGNITE_FLAME;
