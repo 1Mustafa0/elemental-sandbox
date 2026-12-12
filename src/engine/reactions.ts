@@ -64,6 +64,49 @@ function isGas(id: MatId): boolean {
   return MAT_STATE[id] === STATE_GAS;
 }
 
+/**
+ * Combustion products, as the reaction a player would expect:
+ *  wood/plants  -> ash (mineral residue), charcoal, smoke (CO2 + soot)
+ *  hydrocarbons -> smoke (CO2 + soot) and steam (H2O)
+ *  hydrogen     -> steam only (2 H2 + O2 -> 2 H2O)
+ *  magnesium    -> ash (magnesium oxide)
+ * Returns the material left behind, or MAT.EMPTY for "nothing solid or visible".
+ */
+export function combustionResidue(id: MatId, rng: XorShift32): MatId {
+  const r = rng.nextFloat();
+  switch (id) {
+    case MAT.WOOD:
+      return r < 0.55 ? MAT.ASH : r < 0.67 ? MAT.COAL : MAT.SMOKE;
+    case MAT.BAMBOO:
+      return r < 0.5 ? MAT.ASH : r < 0.58 ? MAT.COAL : MAT.SMOKE;
+    case MAT.COAL:
+      return r < 0.85 ? MAT.ASH : MAT.SMOKE;
+    case MAT.OIL:
+      return r < 0.55 ? MAT.SMOKE : r < 0.8 ? MAT.STEAM : r < 0.9 ? MAT.ASH : MAT.EMPTY;
+    case MAT.PETROL:
+    case MAT.PROPANE:
+      return r < 0.4 ? MAT.SMOKE : r < 0.7 ? MAT.STEAM : MAT.EMPTY;
+    case MAT.WAX:
+    case MAT.LIQUID_WAX:
+    case MAT.PARAFFIN:
+      return r < 0.5 ? MAT.SMOKE : r < 0.75 ? MAT.STEAM : MAT.EMPTY;
+    case MAT.HYDROGEN:
+      return r < 0.7 ? MAT.STEAM : MAT.EMPTY;
+    case MAT.MAGNESIUM:
+      return MAT.ASH;
+    case MAT.WICK:
+    case MAT.FUSE:
+      return r < 0.7 ? MAT.ASH : MAT.SMOKE;
+    case MAT.SAWDUST:
+      return r < 0.7 ? MAT.ASH : MAT.SMOKE;
+    case MAT.THERMITE:
+      return MAT.ASH;
+    default:
+      // grass, vine, flower, moss, lilypad, lotus, seeds, silk...
+      return r < 0.6 ? MAT.ASH : MAT.SMOKE;
+  }
+}
+
 export function explodeGrid(
   grid: Grid,
   rng: XorShift32,
@@ -465,10 +508,11 @@ export function processSpecialReaction(
     }
 
     if (grid.data[i] === 0) {
-      // Burned-out fuel leaves ash (wood and plants: mostly ash, some smoke)
-      const leavesAsh =
-        id === MAT.THERMITE || id === MAT.COAL || (SLOW_BURN_LIFE[id] !== undefined && id !== MAT.OIL && rng.chance(0.65));
-      grid.setCell(x, y, leavesAsh ? MAT.ASH : MAT.SMOKE, rng, 300);
+      // Burned-out fuel leaves its combustion products
+      const residue = combustionResidue(id, rng);
+      if (residue === MAT.EMPTY) grid.eraseCell(x, y);
+      else grid.setCell(x, y, residue, rng, residue === MAT.STEAM ? 130 : 300);
+      if (residue !== MAT.EMPTY && residue !== MAT.STEAM) grid.heat[i] = HEAT_300C_Q;
       grid.heat[i] = HEAT_300C_Q;
       return true;
     }

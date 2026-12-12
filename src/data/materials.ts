@@ -1052,6 +1052,8 @@ export const MATERIALS_LIST: MaterialDef[] = [
     conductHeat: 0.25,
     conductElec: 0.1,
     hiddenInToolbox: true,
+    boilTemp: 100,
+    boilInto: MAT.SOIL,
     description: 'Hydrated soil that accelerates plant, grass, bamboo, and flower growth.',
   },
   {

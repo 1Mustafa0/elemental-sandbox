@@ -55,7 +55,7 @@ import {
   STATE_SOLID,
   heatQToCelsius,
 } from './materialsTable';
-import { ReactionHooks, explodeGrid, processSpecialReaction, stepGameOfLife } from './reactions';
+import { ReactionHooks, combustionResidue, explodeGrid, processSpecialReaction, stepGameOfLife } from './reactions';
 import { XorShift32 } from './rng';
 import {
   AIR_AMBIENT_COOL_COEFF,
@@ -1107,6 +1107,17 @@ function stepThermals(
                   true,
                   hooks
                 );
+                if (id === MAT.HYDROGEN || id === MAT.PROPANE) {
+                  const prod = id === MAT.HYDROGEN ? MAT.STEAM : MAT.SMOKE;
+                  const rr = MAT_EXPLODE_RADIUS[id];
+                  for (let k = 0; k < rr * 3; k++) {
+                    const px = x + rng.nextInt(rr * 2 + 1) - rr;
+                    const py = y + rng.nextInt(rr * 2 + 1) - rr;
+                    if (grid.inBounds(px, py) && grid.type[py * grid.width + px] === MAT.EMPTY) {
+                      grid.setCell(px, py, prod, rng, prod === MAT.STEAM ? 140 : 300);
+                    }
+                  }
+                }
                 continue;
               } else if (mode === IGNITE_EMBER) {
                 if (grid.data[i] === 0) {
@@ -1114,6 +1125,13 @@ function stepThermals(
                   grid.wakeCell(x, y);
                 }
               } else if (mode === IGNITE_FLAME) {
+                // Part of the fuel turns straight into its combustion products
+                const residue = rng.chance(0.4) ? combustionResidue(id, rng) : MAT.EMPTY;
+                if (residue !== MAT.EMPTY) {
+                  grid.setCell(x, y, residue, rng, residue === MAT.STEAM ? 130 : 400);
+                  grid.wakeCell(x, y);
+                  continue;
+                }
                 types[i] = MAT_IGNITE_INTO[id];
                 grid.data[i] = MAT_STATE[id] === STATE_LIQUID ? 70 + rng.nextInt(60) : 24 + rng.nextInt(24);
                 const minQ = MAT_IGNITE_HEAT_MIN_Q[id];
