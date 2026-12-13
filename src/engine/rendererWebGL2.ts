@@ -423,6 +423,21 @@ void main() {
   // 5. 4x4 Bayer dithering on gradients / shading
   col += dither * (2.0 / 255.0);
 
+  // 5b. Liquid depth: deeper water darkens and saturates, shallow water stays clear
+  if (uMode == 0 && stateClass == 3 && tag != 15) {
+    int depth = 0;
+    for (int k = 1; k <= 12; k++) {
+      if (c.y - k < 0) break;
+      int aid = int(floor(texelFetch(uCellTex, c + ivec2(0, -k), 0).r * 255.0 + 0.5));
+      if (aid == 0) break;
+      int ast = int(floor(fetchPal(aid, 1).a * 255.0 + 0.5));
+      if (ast != 3) break;
+      depth++;
+    }
+    float dk = float(depth) / 12.0;
+    col = mix(col, col * vec3(0.55, 0.68, 0.9), dk * 0.85);
+  }
+
   // 6. Liquids get a 1-pixel brighter surface line
   if (uMode == 0 && stateClass == 3) {
     if (c.y == 0 || topState == 0 || topState == 4) {

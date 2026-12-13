@@ -20,6 +20,7 @@ import {
   STATE_GAS,
   STATE_POWDER,
   STATE_SOLID,
+  STATE_LIQUID,
   celsiusToHeatQ,
   heatQToCelsius,
 } from './materialsTable';
@@ -360,6 +361,10 @@ export class SandboxSimulation {
             this.setCell(nx, ny, MAT.TAP, this.ambientTemp, placeSeed ? MAT.SEED : toolId);
           } else {
             if (radius > 2 && (st === STATE_POWDER || st === STATE_GAS) && this.rng.chance(0.3)) {
+              continue;
+            }
+            // Big liquid brushes pour in a loose stream instead of stamping a solid disc
+            if (radius > 3 && st === STATE_LIQUID && this.rng.chance(0.35)) {
               continue;
             }
             // Flames, liquids, powders and gases never delete what is already there.

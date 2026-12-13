@@ -6,6 +6,7 @@ import { sandboxAudio } from './engine/audio';
 import { WebGL2SandboxRenderer } from './engine/rendererWebGL2';
 import { CellInspectInfo, SandboxSimulation } from './engine/simulation';
 import { FIXED_DT_MS, MAX_FRAME_DELTA_MS, MAX_STEPS_PER_FRAME } from './engine/tuning';
+import { MAT_STATE, STATE_SOLID } from './engine/materialsTable';
 import { Toolbox } from './components/Toolbox';
 import { TitleScreen } from './components/TitleScreen';
 import { PauseModal, SaveLoadModal, SettingsGuideModal } from './components/Modals';
@@ -226,7 +227,7 @@ export default function App() {
       } else if (e.key === '[' || e.key === '-') {
         setSettings((s) => ({ ...s, brushSize: Math.max(1, s.brushSize - 1) }));
       } else if (e.key === ']' || e.key === '=') {
-        setSettings((s) => ({ ...s, brushSize: Math.min(14, s.brushSize + 1) }));
+        setSettings((s) => ({ ...s, brushSize: Math.min(24, s.brushSize + 1) }));
       }
     };
 
@@ -282,6 +283,19 @@ export default function App() {
       if (gameStateRef.current !== 'PAUSED') {
         accumulatorMs += deltaMs;
         let steps = 0;
+        // Hold-to-pour: a held pointer keeps emitting material even when the finger is still
+        if (gameStateRef.current === 'PLAYING') {
+          const tid = selectedIdRef.current;
+          const st = MAT_STATE[tid];
+          const pourable =
+            tid !== MAT.TOOL_PROBE && tid !== MAT.TOOL_CHARGE && tid !== MAT.TOOL_ERASER &&
+            tid < MAT.ENT_BALL && st !== STATE_SOLID && !isTapModeRef.current;
+          if (pourable) {
+            pointersRef.current.forEach((ptr) => {
+              if (!ptr.draggedEnt) sim.paintBrush(ptr.gx, ptr.gy, settingsRef.current.brushSize, tid, false);
+            });
+          }
+        }
         while (accumulatorMs >= FIXED_DT_MS && steps < MAX_STEPS_PER_FRAME) {
           sim.step();
           accumulatorMs -= FIXED_DT_MS;
@@ -615,7 +629,7 @@ export default function App() {
                   {settings.brushSize}
                 </span>
                 <button
-                  onClick={() => setSettings((s) => ({ ...s, brushSize: Math.min(14, s.brushSize + 1) }))}
+                  onClick={() => setSettings((s) => ({ ...s, brushSize: Math.min(24, s.brushSize + 1) }))}
                   title="Increase Brush Size (])"
                   aria-label="Increase brush size"
                   className="w-11 h-11 -m-1.5 flex items-center justify-center rounded hover:bg-white/10 text-slate-200 cursor-pointer"
