@@ -93,6 +93,9 @@ import {
   THERMAL_DIFFUSION_GAIN,
   THERMAL_MIN_CONDUCT,
   TRANSITION_OVERHEAT_SCALE_C,
+  URANIUM_FISSION_HEAT_C_PER_TICK,
+  URANIUM_CRITICAL_MASS_MIN,
+  URANIUM_CRITICAL_MASS_FULL,
 } from './tuning';
 
 function heatStepSizeC(q: number): number {
@@ -921,7 +924,31 @@ function stepThermals(
             const selfRate = MAT_SELF_HEAT_RATE[id];
             if (selfRate > 0) {
               grid.wakeCell(x, y);
-              const pInc = selfRate / heatStepSizeC(qA);
+              let rate = selfRate;
+              if (id === MAT.URANIUM) {
+                // Chain reaction needs critical mass: count uranium in the surrounding 5x5 window.
+                let n = 0;
+                let coolant = 0;
+                for (let dy = -3; dy <= 3; dy++) {
+                  const yy = y + dy;
+                  if (yy < 0 || yy >= h) continue;
+                  for (let dx = -3; dx <= 3; dx++) {
+                    const xx = x + dx;
+                    const near = dx >= -2 && dx <= 2 && dy >= -2 && dy <= 2;
+                    if (xx < 0 || xx >= w) continue;
+                    const tt = types[yy * w + xx];
+                    if (tt === MAT.URANIUM) { if (near) n++; }
+                    else if (tt === MAT.WATER || tt === MAT.SALT_WATER || tt === MAT.LIQUID_NITROGEN) coolant++;
+                  }
+                }
+                const f = Math.max(
+                  0,
+                  Math.min(1, (n - URANIUM_CRITICAL_MASS_MIN) / (URANIUM_CRITICAL_MASS_FULL - URANIUM_CRITICAL_MASS_MIN))
+                );
+                // Coolant around the fuel absorbs neutrons and heat: a well-cooled pile stays subcritical.
+                rate += URANIUM_FISSION_HEAT_C_PER_TICK * f * f * Math.max(0, 1 - coolant / 7);
+              }
+              const pInc = rate / heatStepSizeC(qA);
               if (rng.chance(pInc) && qA < 255) {
                 qA++;
                 if (nextHeat[i] < 255) nextHeat[i]++;
@@ -1356,6 +1383,22 @@ function stepEntities(
       if ((cellTemp > 120 || cellTemp < -30) && rng.chance(0.06)) {
         entities.splice(idx, 1);
         continue;
+      }
+      if (rng.chance(0.25)) {
+        // Radiation: creatures near uranium slowly die; a big pile is deadly.
+        let rad = 0;
+        for (let dy = -4; dy <= 4; dy++) {
+          const yy = cy + dy;
+          if (yy < 0 || yy >= h) continue;
+          for (let dx = -4; dx <= 4; dx++) {
+            const xx = cx + dx;
+            if (xx >= 0 && xx < w && grid.type[yy * w + xx] === MAT.URANIUM) rad++;
+          }
+        }
+        if (rad > 0 && rng.chance(Math.min(0.5, rad * 0.004))) {
+          entities.splice(idx, 1);
+          continue;
+        }
       }
       if (ent.kind === 'fish' && !inWater && rng.chance(0.004)) {
         entities.splice(idx, 1);

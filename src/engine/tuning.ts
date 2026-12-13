@@ -86,11 +86,11 @@ export const TRANSITION_OVERHEAT_SCALE_C = 45;
 /** Minimum temperature (C) where hot solids/liquids begin glowing dark red. */
 export const THERMAL_GLOW_START_C = 320;
 /** Self-heating and criticality constants for fissile fuels (populated into materialsTable). */
-export const URANIUM_SELF_HEAT_C_PER_TICK = 0.9;
+export const URANIUM_SELF_HEAT_C_PER_TICK = 0.03; // decay heat of a lone grain: barely warm;
 export const URANIUM_CRITICAL_TEMP_C = 600;
-export const URANIUM_CRITICAL_PROB = 0.04;
-export const URANIUM_CRITICAL_RADIUS = 22;
-export const URANIUM_CRITICAL_HEAT_C = 2200;
+export const URANIUM_CRITICAL_PROB = 0.01;
+export const URANIUM_CRITICAL_RADIUS = 7;
+export const URANIUM_CRITICAL_HEAT_C = 1600;
 
 // ======================== CELL FLAGS (Uint8) ========================
 export const CELL_FLAG_UPDATED = 1 << 0; // Moved or reacted this tick
@@ -205,3 +205,8 @@ export const BODY_DMG_FIRE = 1.6;
 export const BODY_DMG_ACID = 1.2;
 export const BODY_DMG_HOT_PER_100C = 0.9;
 export const BODY_HOT_START_C = 90;
+
+// Fission: extra heat per tick once enough uranium sits close together (critical mass in a 5x5 window).
+export const URANIUM_FISSION_HEAT_C_PER_TICK = 1.4;
+export const URANIUM_CRITICAL_MASS_MIN = 10;
+export const URANIUM_CRITICAL_MASS_FULL = 22;

@@ -140,7 +140,13 @@ export function explodeGrid(
         grid.wakeCell(nx, ny);
         continue;
       }
-      if (id === MAT.C4 || id === MAT.GUNPOWDER || id === MAT.URANIUM) {
+      if (id === MAT.URANIUM) {
+        // Fuel caught in a blast melts into molten core material instead of vanishing.
+        grid.setCell(nx, ny, MAT.LAVA, rng, 1700);
+        grid.wakeCell(nx, ny);
+        continue;
+      }
+      if (id === MAT.C4 || id === MAT.GUNPOWDER) {
         grid.heat[i] = HEAT_2000C_Q;
         grid.wakeCell(nx, ny);
         continue;
