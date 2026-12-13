@@ -480,9 +480,10 @@ export class ElectronicsSolver {
 
       if (id === MAT.SWITCH && grid.data[i] === 0) continue;
       if (id === MAT.RELAY) {
+        // Control input is applied to the top or bottom side; it then joins left (input) to right (output).
         const sidePowered =
-          (x > 0 && grid.getVolt(i - 1) >= LOGIC_HIGH_VOLT) ||
-          (x < w - 1 && grid.getVolt(i + 1) >= LOGIC_HIGH_VOLT);
+          (y > 0 && grid.getVolt(i - w) >= LOGIC_HIGH_VOLT && grid.type[i - w] !== MAT.RELAY) ||
+          (y < h - 1 && grid.getVolt(i + w) >= LOGIC_HIGH_VOLT && grid.type[i + w] !== MAT.RELAY);
         if (!sidePowered) continue;
       }
 
@@ -511,17 +512,17 @@ export class ElectronicsSolver {
         if (nid === MAT.JUNCTION || nid === MAT.D_LATCH) enqueue(ni, 1, nv);
         else if (isWireConductor(nid)) enqueue(ni, 0, nv);
       }
-      if (y > 0) {
+      if (y > 0 && id !== MAT.RELAY) {
         const ni = i - w;
         const nid = grid.type[ni];
         if (nid === MAT.JUNCTION || nid === MAT.D_LATCH) enqueue(ni, 2, nv);
-        else if (isWireConductor(nid)) enqueue(ni, 0, nv);
+        else if (nid !== MAT.RELAY && isWireConductor(nid)) enqueue(ni, 0, nv);
       }
-      if (y < h - 1) {
+      if (y < h - 1 && id !== MAT.RELAY) {
         const ni = i + w;
         const nid = grid.type[ni];
         if (nid === MAT.JUNCTION || nid === MAT.D_LATCH) enqueue(ni, 2, nv);
-        else if (isWireConductor(nid)) enqueue(ni, 0, nv);
+        else if (nid !== MAT.RELAY && isWireConductor(nid)) enqueue(ni, 0, nv);
       }
     }
 

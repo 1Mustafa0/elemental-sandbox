@@ -61,9 +61,6 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<MatId>(MAT.SAND);
   const [isTapMode, setIsTapMode] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('normal');
-  const [gravityAngle, setGravityAngle] = useState(0);
-  const gravityRef = useRef(0);
-  const [tilt, setTilt] = useState<'off' | 'on'>('off');
   const [tiltNote, setTiltNote] = useState('');
   const [activeModal, setActiveModal] = useState<'none' | 'save' | 'settings'>('none');
   const [inspectInfo, setInspectInfo] = useState<CellInspectInfo | null>(null);
@@ -124,18 +121,6 @@ export default function App() {
       // ignore
     }
   }, [saves]);
-
-  // Optional device orientation rotation support
-  useEffect(() => {
-    if (!settings.rotationEnabled) return;
-    const onOrient = (e: DeviceOrientationEvent) => {
-      if (e.gamma == null || e.beta == null) return;
-      const angle = Math.atan2(-e.gamma, e.beta) * (180 / Math.PI);
-      setSettings((prev) => ({ ...prev, gravityAngle: Math.round(angle) }));
-    };
-    window.addEventListener('deviceorientation', onOrient);
-    return () => window.removeEventListener('deviceorientation', onOrient);
-  }, [settings.rotationEnabled]);
 
   // Helper to load a built-in preset
   const loadPreset = useCallback((presetId: string) => {
@@ -287,8 +272,8 @@ export default function App() {
       if (gameStateRef.current !== 'PAUSED') {
         accumulatorMs += deltaMs;
         let steps = 0;
-        if (sim.gravityAngle !== gravityRef.current) {
-          sim.gravityAngle = gravityRef.current;
+        if (sim.gravityAngle !== settingsRef.current.gravityAngle) {
+          sim.gravityAngle = settingsRef.current.gravityAngle;
           sim.grid.wakeAllChunks();
         }
         // Hold-to-pour: a held pointer keeps emitting material even when the finger is still
@@ -388,18 +373,18 @@ export default function App() {
     };
   }, []);
 
-  // Keep the simulation's gravity in sync (also after a new world is created)
-  useEffect(() => {
-    gravityRef.current = gravityAngle;
-  }, [gravityAngle]);
+  const setGravity = useCallback((deg: number) => {
+    setSettings((prev) => (prev.gravityAngle === deg ? prev : { ...prev, gravityAngle: deg }));
+  }, []);
 
   // Tilt-to-pour: phone orientation drives gravity (needs a device that exposes motion sensors)
+  const tiltOn = settings.rotationEnabled;
   useEffect(() => {
-    if (tilt !== 'on') return;
+    if (!tiltOn) return;
     let got = false;
     let sx = 0;
     let sy = 1;
-    let lastBucket = 0;
+    let lastBucket = Number.NaN;
     const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent);
     const onMotion = (e: DeviceMotionEvent) => {
       const a = e.accelerationIncludingGravity;
@@ -416,13 +401,13 @@ export default function App() {
       const bucket = Math.round(deg / 15) * 15;
       if (bucket !== lastBucket) {
         lastBucket = bucket;
-        setGravityAngle(bucket);
+        setGravity(bucket);
       }
     };
     window.addEventListener('devicemotion', onMotion);
     const t = window.setTimeout(() => {
       if (!got) {
-        setTilt('off');
+        setSettings((prev) => ({ ...prev, rotationEnabled: false }));
         setTiltNote('Motion sensors are not available in this view. Open the game in your phone browser, or use the gravity arrow.');
         window.setTimeout(() => setTiltNote(''), 5000);
       }
@@ -431,12 +416,11 @@ export default function App() {
       window.removeEventListener('devicemotion', onMotion);
       window.clearTimeout(t);
     };
-  }, [tilt]);
+  }, [tiltOn, setGravity]);
 
   const toggleTilt = async () => {
-    if (tilt === 'on') {
-      setTilt('off');
-      setGravityAngle(0);
+    if (tiltOn) {
+      setSettings((prev) => ({ ...prev, rotationEnabled: false, gravityAngle: 0 }));
       return;
     }
     try {
@@ -450,9 +434,9 @@ export default function App() {
         }
       }
     } catch {
-      /* fall through: the timeout below reports missing sensors */
+      /* fall through: the timeout reports missing sensors */
     }
-    setTilt('on');
+    setSettings((prev) => ({ ...prev, rotationEnabled: true }));
   };
 
   // Coordinate mapping helper
@@ -722,8 +706,11 @@ export default function App() {
               <div className="flex items-center gap-0.5 pr-1.5 border-r border-white/10">
                 <button
                   onClick={() => {
-                    setTilt('off');
-                    setGravityAngle((a) => (a + 45) % 360);
+                    setSettings((prev) => ({
+                      ...prev,
+                      rotationEnabled: false,
+                      gravityAngle: (((prev.gravityAngle + 45) % 360) + 360) % 360,
+                    }));
                   }}
                   title="Rotate gravity 45°"
                   aria-label="Rotate gravity"
@@ -731,17 +718,17 @@ export default function App() {
                 >
                   <ArrowDown
                     className="w-4 h-4 text-violet-300 transition-transform duration-200"
-                    style={{ transform: `rotate(${gravityAngle}deg)` }}
+                    style={{ transform: `rotate(${settings.gravityAngle}deg)` }}
                   />
                 </button>
                 <button
                   onClick={toggleTilt}
                   title="Tilt your phone to change gravity"
                   aria-label="Toggle tilt gravity"
-                  aria-pressed={tilt === 'on'}
-                  className={`min-w-11 h-11 -m-1.5 flex items-center justify-center rounded hover:bg-white/10 cursor-pointer ${tilt === 'on' ? 'bg-violet-500/30' : ''}`}
+                  aria-pressed={tiltOn}
+                  className={`min-w-11 h-11 -m-1.5 flex items-center justify-center rounded hover:bg-white/10 cursor-pointer ${tiltOn ? 'bg-violet-500/30' : ''}`}
                 >
-                  <Smartphone className={`w-4 h-4 ${tilt === 'on' ? 'text-violet-200' : 'text-slate-300'}`} />
+                  <Smartphone className={`w-4 h-4 ${tiltOn ? 'text-violet-200' : 'text-slate-300'}`} />
                 </button>
               </div>
 

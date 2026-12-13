@@ -361,14 +361,19 @@ export function processSpecialReaction(
           const targetCell = targets[rng.nextInt(targetCount)];
           const tx = targetCell % w;
           const ty = (targetCell / w) | 0;
-          const destY = ty + 1 < h ? ty + 1 : ty - 1;
-          if (grid.inBounds(tx, destY)) {
-            const di = destY * w + tx;
+          // Exit on the first free side of the target portal: below, above, then left/right
+          let moved = false;
+          for (let k = 0; k < 4 && !moved; k++) {
+            const ex = tx + (k === 2 ? 1 : k === 3 ? -1 : 0);
+            const ey = ty + (k === 0 ? 1 : k === 1 ? -1 : 0);
+            if (!grid.inBounds(ex, ey)) continue;
+            const di = ey * w + ex;
             if (grid.type[di] === MAT.EMPTY) {
               grid.swapCells(ni, di);
-              break;
+              moved = true;
             }
           }
+          if (moved) break;
         }
       }
     }
