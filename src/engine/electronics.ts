@@ -367,7 +367,11 @@ export class ElectronicsSolver {
           enqueue(i, 0, Math.min(24, steamCount * 4.5));
         }
       } else if ((grid.flags[i] & CELL_FLAG_PULSE) !== 0 && isWireConductor(id)) {
-        enqueue(i, 0, grid.slotNextVolt[s]);
+        // Pulse cells (charge tool, lightning, decoder pins) seed the BFS: clear their pre-set value
+        // first, otherwise enqueue() sees it as already visited and the pulse never spreads.
+        const pv = grid.slotNextVolt[s];
+        grid.slotNextVolt[s] = 0;
+        enqueue(i, 0, pv);
       } else if (id === MAT.REGULATOR) {
         const cnt = gatherInputVolts(x, y);
         let anyOn = false;
@@ -816,7 +820,8 @@ export class ElectronicsSolver {
             const wid = grid.type[wi];
             if (isWireConductor(wid) && !isBusNode(wid)) {
               if (((finalVal >> (decPin & 7)) & 1) === 1) {
-                grid.setVolt(wi, Math.max(grid.getVolt(wi), 5));
+                grid.setVolt(wi, Math.max(grid.getVolt(wi), 5 / MANUAL_PULSE_DECAY));
+                grid.flags[wi] |= CELL_FLAG_PULSE;
               }
               decPin++;
               foundPin = true;
@@ -827,7 +832,8 @@ export class ElectronicsSolver {
             const wid = grid.type[wi];
             if (isWireConductor(wid) && !isBusNode(wid)) {
               if (((finalVal >> (decPin & 7)) & 1) === 1) {
-                grid.setVolt(wi, Math.max(grid.getVolt(wi), 5));
+                grid.setVolt(wi, Math.max(grid.getVolt(wi), 5 / MANUAL_PULSE_DECAY));
+                grid.flags[wi] |= CELL_FLAG_PULSE;
               }
               decPin++;
               foundPin = true;
@@ -838,7 +844,8 @@ export class ElectronicsSolver {
             const wid = grid.type[wi];
             if (isWireConductor(wid) && !isBusNode(wid)) {
               if (((finalVal >> (decPin & 7)) & 1) === 1) {
-                grid.setVolt(wi, Math.max(grid.getVolt(wi), 5));
+                grid.setVolt(wi, Math.max(grid.getVolt(wi), 5 / MANUAL_PULSE_DECAY));
+                grid.flags[wi] |= CELL_FLAG_PULSE;
               }
               decPin++;
               foundPin = true;
@@ -849,7 +856,8 @@ export class ElectronicsSolver {
             const wid = grid.type[wi];
             if (isWireConductor(wid) && !isBusNode(wid)) {
               if (((finalVal >> (decPin & 7)) & 1) === 1) {
-                grid.setVolt(wi, Math.max(grid.getVolt(wi), 5));
+                grid.setVolt(wi, Math.max(grid.getVolt(wi), 5 / MANUAL_PULSE_DECAY));
+                grid.flags[wi] |= CELL_FLAG_PULSE;
               }
               decPin++;
               foundPin = true;
@@ -904,13 +912,17 @@ export class ElectronicsSolver {
         if (code > 0 && (MAT_FLAGS[code] & MFLAG_DEFINED) !== 0 && tickCount % 8 === 0) {
           const cst = MAT_STATE[code];
           if (cst !== STATE_TOOL && cst !== STATE_ENTITY && code !== MAT.CONCRETE_SOLID && code !== MAT.LIQUID_GALLIUM && code !== MAT.MOLTEN_GLASS && code !== MAT.MOLTEN_METAL && code !== MAT.MOLTEN_COPPER && code !== MAT.RUST && code !== MAT.SMOKE && code !== MAT.WET_SOIL && code !== MAT.LILYPAD && code !== MAT.LOTUS_FLOWER && code !== MAT.TADPOLE && code !== MAT.GOO && code !== MAT.SILK_WEB && code !== MAT.LIQUID_WAX) {
-            const spawnY = y < h - 1 ? y + 1 : y - 1;
-            if (grid.inBounds(x, spawnY) && grid.type[spawnY * w + x] === MAT.EMPTY) {
+            // Output to the first free side: below, above, then right/left
+            for (let k = 0; k < 4; k++) {
+              const sx = x + (k === 2 ? 1 : k === 3 ? -1 : 0);
+              const sy = y + (k === 0 ? 1 : k === 1 ? -1 : 0);
+              if (!grid.inBounds(sx, sy) || grid.type[sy * w + sx] !== MAT.EMPTY) continue;
               if (cst === STATE_SOLID) {
-                grid.setCell(x, spawnY, MAT.GOO, rng, grid.ambientTemp, code);
+                grid.setCell(sx, sy, MAT.GOO, rng, grid.ambientTemp, code);
               } else {
-                grid.setCell(x, spawnY, code, rng);
+                grid.setCell(sx, sy, code, rng);
               }
+              break;
             }
           }
         }
