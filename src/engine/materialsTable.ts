@@ -429,6 +429,8 @@ for (const def of MATERIALS_LIST) {
     MAT_ACTIVE_HEAT_Q[id] = HEAT_Q_2400C;
   } else if (id === MAT.HEATING_WIRE) {
     flags |= MFLAG_THERMAL_SOURCE;
+  } else if (id === MAT.FREEZER) {
+    flags |= MFLAG_THERMAL_SOURCE;
   }
 
   MAT_COLOR_R[id] = def.color[0];

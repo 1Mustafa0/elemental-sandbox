@@ -19,7 +19,7 @@ const MATTER: Record<string, { kind: 'powder' | 'solid' | 'liquid' | 'gas' | 'fl
   metal: { kind: 'solid', look: 'metal' }, copper: { kind: 'solid', look: 'metal' }, gallium: { kind: 'solid', look: 'metal' },
   magnesium: { kind: 'solid', look: 'metal' }, glass: { kind: 'solid', look: 'glass' }, ice: { kind: 'solid', look: 'glass' },
   aerogel: { kind: 'solid', look: 'glass' }, diamond: { kind: 'solid', look: 'gem' }, stone: { kind: 'solid', look: 'chunky' },
-  wood: { kind: 'solid', look: 'grain' }, wax: { kind: 'solid' },
+  wood: { kind: 'solid', look: 'grain' }, freezer: { kind: 'solid', look: 'glass' }, wax: { kind: 'solid' },
   steam: { kind: 'gas' }, nitrogen_gas: { kind: 'gas' }, propane: { kind: 'gas' }, hydrogen: { kind: 'gas' },
   fire: { kind: 'flame' }, blue_fire: { kind: 'flame' },
 };
