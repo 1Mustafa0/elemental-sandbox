@@ -49,6 +49,7 @@ import {
   MAT_VISCOSITY,
   MFLAG_SPECIAL_REACT,
   MFLAG_THERMAL_SOURCE,
+  MAT_HEAT_CAP,
   STATE_GAS,
   STATE_LIQUID,
   STATE_POWDER,
@@ -580,8 +581,12 @@ function moveLiquid(
   flags: number
 ): void {
   const visc = MAT_VISCOSITY[id];
-  if (visc >= 3 && rng.nextInt(3) !== 0) {
-    return;
+  // Molten materials stiffen as they cool: runny above ~1200 C, nearly set near 800 C.
+  // Moving on most ticks (instead of skipping randomly) keeps the flow smooth.
+  if (id === MAT.LAVA || id === MAT.MOLTEN_GLASS || id === MAT.MOLTEN_METAL || id === MAT.MOLTEN_COPPER) {
+    const tC = HEAT_Q_TO_C[grid.heat[i]];
+    const move = tC >= 1200 ? 0.92 : tC <= 800 ? 0.3 : 0.3 + ((tC - 800) / 400) * 0.62;
+    if (rng.nextFloat() > move) return;
   }
 
   const w = stepW;
@@ -829,15 +834,18 @@ function conductPair(
   if (k <= THERMAL_MIN_CONDUCT) return;
 
   const diffC = (HEAT_Q_TO_C[qB] - HEAT_Q_TO_C[qA]) * k;
+  // The same energy moves both ways; the cell with more thermal mass changes temperature less
+  const capA = MAT_HEAT_CAP[types[i]];
+  const capB = MAT_HEAT_CAP[types[ni]];
   const prevNextA = nextHeat[i];
-  const nvA = applyDeltaC(prevNextA, diffC, rng);
+  const nvA = applyDeltaC(prevNextA, diffC / capA, rng);
   if (nvA !== prevNextA) {
     nextHeat[i] = nvA;
     grid.wakeCell(x, y);
   }
 
   const prevNextB = nextHeat[ni];
-  const nvB = applyDeltaC(prevNextB, -diffC, rng);
+  const nvB = applyDeltaC(prevNextB, -diffC / capB, rng);
   if (nvB !== prevNextB) {
     nextHeat[ni] = nvB;
     grid.wakeCell(nx, ny);

@@ -112,6 +112,31 @@ export const MAT_VISCOSITY = new Uint8Array(MAT_TABLE_SIZE);
 export const MAT_DISPERSION = new Uint8Array(MAT_TABLE_SIZE);
 export const MAT_STICKINESS = new Uint8Array(MAT_TABLE_SIZE);
 export const MAT_CONDUCT_HEAT = new Float32Array(MAT_TABLE_SIZE);
+/**
+ * Relative heat capacity (thermal mass per cell). Water and ice hold a lot of heat, metals
+ * very little; air is light so flames warm it quickly. Defaults to 1.
+ */
+export const MAT_HEAT_CAP = new Float32Array(MAT_TABLE_SIZE).fill(1);
+MAT_HEAT_CAP[MAT.WATER] = 3;
+MAT_HEAT_CAP[MAT.SALT_WATER] = 2.8;
+MAT_HEAT_CAP[MAT.ICE] = 2;
+MAT_HEAT_CAP[MAT.SNOW] = 1.2;
+MAT_HEAT_CAP[MAT.LIQUID_NITROGEN] = 2;
+MAT_HEAT_CAP[MAT.LAVA] = 2.2;
+MAT_HEAT_CAP[MAT.MOLTEN_GLASS] = 1.6;
+MAT_HEAT_CAP[MAT.MOLTEN_METAL] = 1.2;
+MAT_HEAT_CAP[MAT.MOLTEN_COPPER] = 1.2;
+MAT_HEAT_CAP[MAT.STONE] = 1.4;
+MAT_HEAT_CAP[MAT.CONCRETE_SOLID] = 1.5;
+MAT_HEAT_CAP[MAT.METAL] = 0.7;
+MAT_HEAT_CAP[MAT.COPPER] = 0.5;
+MAT_HEAT_CAP[MAT.MERCURY] = 0.4;
+MAT_HEAT_CAP[MAT.WOOD] = 1.3;
+MAT_HEAT_CAP[MAT.EMPTY] = 0.6;
+MAT_HEAT_CAP[MAT.FIRE] = 0.4;
+MAT_HEAT_CAP[MAT.BLUE_FIRE] = 0.4;
+MAT_HEAT_CAP[MAT.STEAM] = 0.5;
+MAT_HEAT_CAP[MAT.SMOKE] = 0.4;
 export const MAT_CONDUCT_ELEC = new Float32Array(MAT_TABLE_SIZE);
 export const MAT_FLAGS = new Uint16Array(MAT_TABLE_SIZE);
 export const MAT_IS_AIR_OR_GAS = new Uint8Array(MAT_TABLE_SIZE);
@@ -327,7 +352,8 @@ for (const def of MATERIALS_LIST) {
   // Viscosity & horizontal dispersion rate for liquids and gases
   if (st === STATE_LIQUID) {
     if (id === MAT.LAVA || id === MAT.MOLTEN_GLASS || id === MAT.MOLTEN_METAL || id === MAT.MOLTEN_COPPER) {
-      MAT_VISCOSITY[id] = 3;
+      // viscosity 2 lets molten rock level out; its heat-dependent stiffness lives in moveLiquid
+      MAT_VISCOSITY[id] = 2;
       MAT_DISPERSION[id] = DISPERSION_LAVA;
     } else if (id === MAT.OIL || id === MAT.LIQUID_WAX) {
       MAT_VISCOSITY[id] = 2;

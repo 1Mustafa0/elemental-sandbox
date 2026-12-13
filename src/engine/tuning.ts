@@ -56,7 +56,7 @@ export const HEAT_HIGH_BASE_C = 120;
 export const HEAT_HIGH_STEP_C = 40;
 
 /** Thermal conductivity multiplier used during symmetric 4-neighbor heat exchange. */
-export const THERMAL_DIFFUSION_GAIN = 0.24;
+export const THERMAL_DIFFUSION_GAIN = 0.08;
 /** Minimum conductance below which heat transfer is skipped (e.g. Aerogel edge checks). */
 export const THERMAL_MIN_CONDUCT = 0.001;
 /**
@@ -124,7 +124,7 @@ export const DISPERSION_ACID = 5;
 export const DISPERSION_PETROL = 5;
 export const DISPERSION_MERCURY = 4;
 export const DISPERSION_OIL = 2;
-export const DISPERSION_LAVA = 1;
+export const DISPERSION_LAVA = 3;
 export const DISPERSION_GAS = 3;
 
 /** Bounded BFS size per connected liquid body for hydrostatic equalization (U-tube pressure feel). */

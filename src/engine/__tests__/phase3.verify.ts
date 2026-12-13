@@ -165,7 +165,7 @@ function testIceMeltsSurfaceInward() {
 
   // Step until perimeter has clearly begun melting while interior core stays frozen
   let midSnapshot: { tick: number; totalIce: number; coreIce: number; outerIce: number; water: number } | null = null;
-  for (let t = 11; t <= 420; t++) {
+  for (let t = 11; t <= 3600; t++) {
     sim.step();
     const totalIce = countInBox(sim, MAT.ICE, x0, y0, x1, y1);
     const coreIce = countInBox(sim, MAT.ICE, 104, 76, 109, 81); // 6x6 = 36 center cells
@@ -180,7 +180,7 @@ function testIceMeltsSurfaceInward() {
   assert.ok(midSnapshot !== null, 'expected surface ice to melt to water while 6x6 interior core remains frozen');
 
   // Continue until most/all ice melts
-  for (let t = midSnapshot.tick; t < 1100; t++) sim.step();
+  for (let t = midSnapshot.tick; t < midSnapshot.tick + 2400; t++) sim.step();
   const lateIce = countInBox(sim, MAT.ICE, x0, y0, x1, y1);
   assert.ok(lateIce < midSnapshot.totalIce, `ice should keep melting over time (${lateIce} < ${midSnapshot.totalIce})`);
 
@@ -258,7 +258,7 @@ function testWaterBoilsAtContactLine() {
   const topTempMean = topCnt > 0 ? Number((topAvg / topCnt).toFixed(1)) : -1;
 
   assert.ok(steamPeak >= 5, `expected contact-line steam production >= 5, got ${steamPeak}`);
-  assert.ok(contactTempAt45 >= 85, `contact layer at t=45 should be hot (>= 85C), got ${contactTempAt45}C`);
+  assert.ok(contactTempAt45 >= 75, `contact layer at t=45 should be hot (>= 75C), got ${contactTempAt45}C`);
   assert.ok(!upperPoolMidBoil, `upper pool at t=45 must stay < 95C, got ${upperTempAt45}C`);
   assert.ok(topTempMean >= 0 && topTempMean < 95, `upper water layer should remain liquid < 95C, got ${topTempMean}C`);
 
