@@ -666,24 +666,20 @@ export default function App() {
               </div>
             </div>
 
+            {/* Live inspector: material, temperature and voltage under the finger/cursor (visible on phones too) */}
+            {inspectInfo && (
+              <div className="pointer-events-none flex items-center gap-2.5 self-start rounded-lg bg-[#14112b]/85 border border-white/10 px-3 py-1.5 font-mono-tabular text-xs text-slate-200">
+                <span className="text-white font-semibold truncate max-w-[140px]">
+                  {inspectDef ? inspectDef.name : 'Air'}
+                </span>
+                <span className="text-amber-200">{Math.round(inspectInfo.temp)}°C</span>
+                {inspectInfo.volt > 0.1 && <span className="text-sky-300">{inspectInfo.volt.toFixed(1)}V</span>}
+                {inspectInfo.bus > 0 && <span className="text-indigo-300">Bus:{inspectInfo.bus}</span>}
+              </div>
+            )}
+
             {/* Compact Telemetry & Quick Controls */}
             <div className="pointer-events-auto flex items-center gap-1.5 rounded-lg bg-[#14112b]/80 border border-white/10 px-2.5 py-1.5 text-xs">
-              {/* Live Cursor Inspector */}
-              {inspectInfo && (
-                <div className="hidden md:flex items-center gap-2 pr-2.5 mr-1 border-r border-white/10 font-mono-tabular text-[11px] text-slate-300">
-                  <span className="text-white font-medium truncate max-w-[100px]">
-                    {inspectDef ? inspectDef.name : 'Air'}
-                  </span>
-                  <span>{Math.round(inspectInfo.temp)}°C</span>
-                  {inspectInfo.volt > 0.1 && (
-                    <span className="text-amber-300">{inspectInfo.volt.toFixed(1)}V</span>
-                  )}
-                  {inspectInfo.bus > 0 && (
-                    <span className="text-indigo-300">Bus:{inspectInfo.bus}</span>
-                  )}
-                </div>
-              )}
-
               {/* Brush Size Stepper */}
               <div className="flex items-center gap-1 pr-1.5 border-r border-white/10">
                 <button
