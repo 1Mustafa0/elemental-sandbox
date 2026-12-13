@@ -623,7 +623,7 @@ function moveLiquid(
           break;
         }
       }
-      if (visc <= 1 && vel < MAX_FALL_SPEED - 1 && rng.chance(FALL_ACCEL_CHANCE)) {
+      if (visc <= 2 && vel < MAX_FALL_SPEED - 1 && rng.chance(FALL_ACCEL_CHANCE)) {
         grid.flags[i] = (flags & ~CELL_FLAG_VEL_MASK) | ((vel + 1) << CELL_FLAG_VEL_SHIFT);
       }
       grid.swapCellsXY(x, y, i, bestX, bestY, bestI);
