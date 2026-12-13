@@ -1,5 +1,6 @@
 import React from 'react';
 import { MAT, MatId, ViewMode } from '../types/sandbox';
+import { MatterIcon, hasMatterIcon } from './MatterIcon';
 
 interface MaterialIconProps {
   id: MatId | 'new' | 'save' | 'view' | 'pause' | 'settings';
@@ -19,6 +20,7 @@ export const MaterialIcon: React.FC<MaterialIconProps> = ({
   hasFrogSpawnBadge = false,
 }) => {
   const renderArt = () => {
+    if (hasMatterIcon(id)) return <MatterIcon id={id as MatId} />;
     switch (id) {
       // ======================== SYSTEM CONTROLS ========================
       case 'new':
