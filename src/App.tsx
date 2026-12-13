@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX, Eye, Flame, Zap, Minus, Plus, Menu } from 'lucide-react';
+import { Volume2, VolumeX, Eye, Flame, Zap, Minus, Plus, Menu, ArrowDown, Smartphone } from 'lucide-react';
 import { MATERIAL_BY_ID } from './data/materials';
 import { PRESETS } from './data/presets';
 import { sandboxAudio } from './engine/audio';
@@ -61,6 +61,10 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<MatId>(MAT.SAND);
   const [isTapMode, setIsTapMode] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('normal');
+  const [gravityAngle, setGravityAngle] = useState(0);
+  const gravityRef = useRef(0);
+  const [tilt, setTilt] = useState<'off' | 'on'>('off');
+  const [tiltNote, setTiltNote] = useState('');
   const [activeModal, setActiveModal] = useState<'none' | 'save' | 'settings'>('none');
   const [inspectInfo, setInspectInfo] = useState<CellInspectInfo | null>(null);
 
@@ -283,6 +287,10 @@ export default function App() {
       if (gameStateRef.current !== 'PAUSED') {
         accumulatorMs += deltaMs;
         let steps = 0;
+        if (sim.gravityAngle !== gravityRef.current) {
+          sim.gravityAngle = gravityRef.current;
+          sim.grid.wakeAllChunks();
+        }
         // Hold-to-pour: a held pointer keeps emitting material even when the finger is still
         if (gameStateRef.current === 'PLAYING') {
           const tid = selectedIdRef.current;
@@ -379,6 +387,73 @@ export default function App() {
       glRendererRef.current = null;
     };
   }, []);
+
+  // Keep the simulation's gravity in sync (also after a new world is created)
+  useEffect(() => {
+    gravityRef.current = gravityAngle;
+  }, [gravityAngle]);
+
+  // Tilt-to-pour: phone orientation drives gravity (needs a device that exposes motion sensors)
+  useEffect(() => {
+    if (tilt !== 'on') return;
+    let got = false;
+    let sx = 0;
+    let sy = 1;
+    let lastBucket = 0;
+    const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent);
+    const onMotion = (e: DeviceMotionEvent) => {
+      const a = e.accelerationIncludingGravity;
+      if (!a || a.x == null || a.y == null) return;
+      got = true;
+      const ax = isIOS ? -a.x : a.x;
+      const ay = isIOS ? -a.y : a.y;
+      // screen-space gravity direction (y down), smoothed
+      sx += (-ax - sx) * 0.2;
+      sy += (ay - sy) * 0.2;
+      if (Math.hypot(sx, sy) < 2.5) return; // phone lying flat: keep the last direction
+      let deg = (Math.atan2(-sx, sy) * 180) / Math.PI;
+      if (Math.abs(deg) < 12) deg = 0;
+      const bucket = Math.round(deg / 15) * 15;
+      if (bucket !== lastBucket) {
+        lastBucket = bucket;
+        setGravityAngle(bucket);
+      }
+    };
+    window.addEventListener('devicemotion', onMotion);
+    const t = window.setTimeout(() => {
+      if (!got) {
+        setTilt('off');
+        setTiltNote('Motion sensors are not available in this view. Open the game in your phone browser, or use the gravity arrow.');
+        window.setTimeout(() => setTiltNote(''), 5000);
+      }
+    }, 1800);
+    return () => {
+      window.removeEventListener('devicemotion', onMotion);
+      window.clearTimeout(t);
+    };
+  }, [tilt]);
+
+  const toggleTilt = async () => {
+    if (tilt === 'on') {
+      setTilt('off');
+      setGravityAngle(0);
+      return;
+    }
+    try {
+      const DME = (window as any).DeviceMotionEvent;
+      if (DME && typeof DME.requestPermission === 'function') {
+        const res = await DME.requestPermission();
+        if (res !== 'granted') {
+          setTiltNote('Motion sensors are blocked here. Open the game in your phone browser, or use the gravity arrow.');
+          window.setTimeout(() => setTiltNote(''), 5000);
+          return;
+        }
+      }
+    } catch {
+      /* fall through: the timeout below reports missing sensors */
+    }
+    setTilt('on');
+  };
 
   // Coordinate mapping helper
   const clientToGrid = (clientX: number, clientY: number) => {
@@ -553,6 +628,11 @@ export default function App() {
     <div className="h-screen w-screen flex flex-col bg-[#1b1738] overflow-hidden select-none">
       {/* Main Interactive Sandbox Viewport */}
       <div ref={containerRef} className="relative flex-1 w-full overflow-hidden">
+        {tiltNote && (
+          <div className="pointer-events-none absolute bottom-3 inset-x-3 z-20 rounded-lg bg-[#14112b]/90 border border-white/10 px-3 py-2 text-xs text-slate-100 text-center">
+            {tiltNote}
+          </div>
+        )}
         <canvas
           ref={glCanvasRef}
           className="block w-full h-full pointer-events-none"
@@ -635,6 +715,33 @@ export default function App() {
                   className="w-11 h-11 -m-1.5 flex items-center justify-center rounded hover:bg-white/10 text-slate-200 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Gravity: tap to rotate 45 degrees; the phone-tilt toggle drives it from the sensors */}
+              <div className="flex items-center gap-0.5 pr-1.5 border-r border-white/10">
+                <button
+                  onClick={() => {
+                    setTilt('off');
+                    setGravityAngle((a) => (a + 45) % 360);
+                  }}
+                  title="Rotate gravity 45°"
+                  aria-label="Rotate gravity"
+                  className="min-w-11 h-11 -m-1.5 flex items-center justify-center rounded hover:bg-white/10 text-slate-200 cursor-pointer"
+                >
+                  <ArrowDown
+                    className="w-4 h-4 text-violet-300 transition-transform duration-200"
+                    style={{ transform: `rotate(${gravityAngle}deg)` }}
+                  />
+                </button>
+                <button
+                  onClick={toggleTilt}
+                  title="Tilt your phone to change gravity"
+                  aria-label="Toggle tilt gravity"
+                  aria-pressed={tilt === 'on'}
+                  className={`min-w-11 h-11 -m-1.5 flex items-center justify-center rounded hover:bg-white/10 cursor-pointer ${tilt === 'on' ? 'bg-violet-500/30' : ''}`}
+                >
+                  <Smartphone className={`w-4 h-4 ${tilt === 'on' ? 'text-violet-200' : 'text-slate-300'}`} />
                 </button>
               </div>
 
