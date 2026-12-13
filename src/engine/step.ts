@@ -1353,7 +1353,7 @@ function stepEntities(
 
     // Living creatures: heat stress, suffocation, drowning
     if (ent.kind === 'frog' || ent.kind === 'fish' || ent.kind === 'spider' || ent.kind === 'crab') {
-      if (cellTemp > 120 && rng.chance(0.06)) {
+      if ((cellTemp > 120 || cellTemp < -30) && rng.chance(0.06)) {
         entities.splice(idx, 1);
         continue;
       }
