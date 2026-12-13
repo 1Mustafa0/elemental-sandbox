@@ -117,7 +117,7 @@ float heatQToC(float qByte) {
 
 vec3 blackbodyGlow(float tempC) {
   if (tempC < 320.0) return vec3(0.0);
-  float t = clamp((tempC - 320.0) / 1450.0, 0.0, 1.0);
+  float t = clamp((tempC - 320.0) / 1750.0, 0.0, 1.0);
   if (t < 0.35) {
     float u = t / 0.35;
     return mix(vec3(0.66, 0.05, 0.02), vec3(1.0, 0.36, 0.05), u);
