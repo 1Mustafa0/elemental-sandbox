@@ -171,6 +171,10 @@ vec3 evalCellGlowEmission(ivec2 coord, ivec2 maxCoord) {
     float volt = float(int(floor(cell.a * 255.0 + 0.5)) >> 3) * 0.5;
     if (volt > 1.0) return vec3(0.72, 0.42, 1.0) * 0.85;
   }
+  if (tag == 11) {
+    float volt = float(int(floor(cell.a * 255.0 + 0.5)) >> 3) * 0.5;
+    if (volt > 1.0) return vec3(0.2, 0.55, 1.0) * 0.8; // Live wire glow
+  }
   if (tag == 14) return vec3(0.55, 0.48, 1.0) * 0.65; // Portal
   if (id == ${MAT.URANIUM}) return vec3(0.25, 0.92, 0.32) * 0.42;
   if (tempC >= 320.0) {
@@ -337,7 +341,14 @@ void main() {
     col = dataByte > 0 ? vec3(74.0 / 255.0, 222.0 / 255.0, 128.0 / 255.0) : vec3(132.0 / 255.0, 140.0 / 255.0, 158.0 / 255.0);
   } else if (tag == 10 && dataByte == 1) {
     col = vec3(54.0 / 255.0, 62.0 / 255.0, 88.0 / 255.0);
-  } else if (tag == 11 || tag == 12) {
+  } else if (tag == 11) {
+    if (cellVolt >= 1.0) {
+      // Live current shows as electric blue, brighter with voltage
+      float boost = clamp(0.55 + cellVolt / 12.0, 0.0, 1.0);
+      col = mix(col, vec3(0.22, 0.62, 1.0), boost);
+      col += vec3(0.0, 0.08, 0.12) * boost * (0.6 + 0.4 * sin(uTick * 0.35 + cellIdx * 0.7));
+    }
+  } else if (tag == 12) {
     if (cellVolt >= 1.0) {
       float boost = clamp(cellVolt / 12.0, 0.0, 1.0);
       col = mix(col, vec3(1.0, 218.0 / 255.0, 88.0 / 255.0), boost);
