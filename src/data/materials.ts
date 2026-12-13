@@ -156,7 +156,7 @@ export const MATERIALS_LIST: MaterialDef[] = [
     color: [138, 134, 128],
     variance: 16,
     density: 1000,
-    conductHeat: 0.22,
+    conductHeat: 0.32,
     conductElec: 0,
     strong: true,
     meltTemp: 1100,

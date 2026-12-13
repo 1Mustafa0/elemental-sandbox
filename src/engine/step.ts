@@ -589,6 +589,30 @@ function moveLiquid(
   if (id === MAT.LAVA || id === MAT.MOLTEN_GLASS || id === MAT.MOLTEN_METAL || id === MAT.MOLTEN_COPPER) {
     const tC = HEAT_Q_TO_C[grid.heat[i]];
     const move = tC >= 1200 ? 0.92 : tC <= 800 ? 0.3 : 0.3 + ((tC - 800) / 400) * 0.62;
+    // Convection: cooled surface melt sinks and hot melt from below rises, so a big pool
+    // cools throughout instead of only growing a skin of solid on top.
+    {
+      const ww = stepW;
+      const below = i + ww;
+      if (y + 1 < stepH && grid.type[below] === id && grid.heat[below] > grid.heat[i] + 1 && rng.chance(0.5)) {
+        const t = grid.heat[i];
+        grid.heat[i] = grid.heat[below];
+        grid.heat[below] = t;
+        grid.wakeCell(x, y);
+        grid.wakeCell(x, y + 1);
+      }
+      const dir = rng.chance(0.5) ? 1 : -1;
+      const sx = x + dir;
+      if (sx >= 0 && sx < ww && grid.type[i + dir] === id && rng.chance(0.25)) {
+        const a = grid.heat[i];
+        const b = grid.heat[i + dir];
+        if (a !== b) {
+          const m = (a + b) >> 1;
+          grid.heat[i] = m;
+          grid.heat[i + dir] = a + b - m;
+        }
+      }
+    }
     if (rng.nextFloat() > move) return;
   }
 
