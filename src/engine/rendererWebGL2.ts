@@ -420,6 +420,17 @@ void main() {
     col += bleed * 0.65;
   }
 
+  // 4b. Cold: frozen things take on an icy blue tint, frost speckles and a white rime on exposed edges
+  if (uMode == 0 && id != 0 && tempC < -5.0 && stateClass != 4 && tag != 1 && tag != 2) {
+    float cold = clamp((-tempC - 5.0) / 130.0, 0.0, 1.0);
+    vec3 frost = vec3(0.70, 0.88, 1.0);
+    col = mix(col, col * vec3(0.78, 0.92, 1.08) + vec3(0.0, 0.03, 0.07), cold * 0.7);
+    float fh = fract(sin(dot(vec2(c) + floor(uTime * 0.6), vec2(12.9898, 78.233))) * 43758.5453);
+    if (fh > 0.9 - cold * 0.12) col = mix(col, vec3(1.0), 0.35 + cold * 0.4);
+    if (topState == 0 || topState == 4) col = mix(col, frost, 0.35 + cold * 0.5);
+    col = mix(col, frost, cold * 0.22);
+  }
+
   // 5. 4x4 Bayer dithering on gradients / shading
   col += dither * (2.0 / 255.0);
 
