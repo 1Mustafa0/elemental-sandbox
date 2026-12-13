@@ -545,6 +545,16 @@ export function processSpecialReaction(
         isBlue ? 1.0 : 0.12
       );
     }
+    if (id !== MAT.SMOKE) {
+      // A flame needs oxygen: nitrogen gas around it smothers it quickly
+      let n2 = 0;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX4[d];
+        const ny = y + DY4[d];
+        if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.NITROGEN_GAS) n2++;
+      }
+      if (n2 >= 2) grid.data[i] = grid.data[i] > 4 ? grid.data[i] - 4 : 1;
+    }
     if (grid.data[i] <= 1) {
       if (id === MAT.FIRE && rng.chance(0.15)) {
         grid.type[i] = MAT.SMOKE;
