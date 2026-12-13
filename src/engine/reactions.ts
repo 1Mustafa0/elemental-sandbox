@@ -26,6 +26,14 @@ import {
 // Preallocated 4-way cardinal offsets (avoids per-cell array literal allocations)
 const DX4 = new Int8Array([0, 0, -1, 1]);
 const DY4 = new Int8Array([-1, 1, 0, 0]);
+// Liquid families that mix with each other: 1 = aqueous, 2 = hydrocarbons / waxes
+const LIQ_FAMILY = new Uint8Array(256);
+LIQ_FAMILY[MAT.WATER] = 1;
+LIQ_FAMILY[MAT.SALT_WATER] = 1;
+LIQ_FAMILY[MAT.OIL] = 2;
+LIQ_FAMILY[MAT.PETROL] = 2;
+LIQ_FAMILY[MAT.PARAFFIN] = 2;
+LIQ_FAMILY[MAT.LIQUID_WAX] = 2;
 const DX4_ACID = new Int8Array([0, -1, 1, 0]);
 const DY4_ACID = new Int8Array([1, 0, 0, -1]);
 const DX4_RUST = new Int8Array([0, -1, 1]);
@@ -567,6 +575,46 @@ export function processSpecialReaction(
     grid.data[i]--;
   }
 
+  // ===== LIQUID MIXING =====
+  // Water-like liquids mix with each other and so do hydrocarbons, but the two families
+  // never mix (oil floats on water, mercury and molten metals stay in their own layers).
+  {
+    const fam = LIQ_FAMILY[id];
+    if (fam !== 0 && rng.chance(0.3)) {
+      const d = rng.nextInt(4);
+      const nx = x + DX4[d];
+      const ny = y + DY4[d];
+      if (grid.inBounds(nx, ny)) {
+        const ni = ny * w + nx;
+        const nid = grid.type[ni];
+        if (nid !== id && LIQ_FAMILY[nid] === fam) {
+          // Stirring: interfaces blur, gravity keeps pulling the denser one back down
+          if (rng.chance(0.16)) grid.swapCellsXY(x, y, i, nx, ny, ni);
+          grid.wakeCell(x, y);
+          grid.wakeCell(nx, ny);
+        }
+      }
+    }
+    // Acid is diluted only when it is mostly surrounded by water (a drop in a lot of water);
+    // a big acid body stays acid at its core. The diluted cell turns into water and warms up.
+    if (id === MAT.ACID) {
+      let wet = 0;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX4[d];
+        const ny = y + DY4[d];
+        if (!grid.inBounds(nx, ny)) continue;
+        const nid = grid.type[ny * w + nx];
+        if (nid === MAT.WATER || nid === MAT.SALT_WATER) wet++;
+      }
+      if (wet >= 3 && rng.chance(0.05)) {
+        grid.type[i] = MAT.WATER;
+        if (grid.heat[i] < HEAT_45C_Q) grid.heat[i] = HEAT_45C_Q;
+        grid.wakeCell(x, y);
+        return true;
+      }
+    }
+  }
+
   // ===== ACID CORROSION =====
   if (id === MAT.ACID) {
     for (let d = 0; d < 4; d++) {
@@ -576,6 +624,8 @@ export function processSpecialReaction(
       const ni = ny * w + nx;
       const nid = grid.type[ni];
       if (nid === MAT.EMPTY || nid === MAT.ACID) continue;
+      // Acid mixes with other liquids and gases instead of dissolving them away
+      if (MAT_STATE[nid] === STATE_LIQUID || MAT_STATE[nid] === STATE_GAS) continue;
       if ((MAT_FLAGS[nid] & MFLAG_ACID_RESISTANT) === 0 && nid !== MAT.INDESTRUCTIBLE) {
         if (rng.chance(0.08)) {
           if (rng.chance(0.35)) {

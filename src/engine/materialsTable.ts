@@ -281,6 +281,12 @@ function isBusPassableId(id: MatId): boolean {
 
 function isSpecialReactionId(id: MatId): boolean {
   return (
+    id === MAT.WATER ||
+    id === MAT.SALT_WATER ||
+    id === MAT.OIL ||
+    id === MAT.PETROL ||
+    id === MAT.PARAFFIN ||
+    id === MAT.LIQUID_WAX ||
     id === MAT.TAP ||
     id === MAT.RANDOM_TAP ||
     id === MAT.VOLCANO ||

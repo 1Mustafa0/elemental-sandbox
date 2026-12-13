@@ -324,7 +324,7 @@ export const MATERIALS_LIST: MaterialDef[] = [
     properties: ['conduct heat', 'conduct electricity', 'freezable', 'transparent'],
     color: [64, 178, 224],
     variance: 8,
-    density: 11,
+    density: 10,
     conductHeat: 0.6,
     conductElec: 0.8,
     transparent: true,
