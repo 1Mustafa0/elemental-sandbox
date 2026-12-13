@@ -1545,26 +1545,36 @@ function stepEntities(
     if (ent.vy > ENTITY_MAX_SPEED) ent.vy = ENTITY_MAX_SPEED;
     else if (ent.vy < -ENTITY_MAX_SPEED) ent.vy = -ENTITY_MAX_SPEED;
 
-    const nextX = ent.x + ent.vx;
-    const dirX = ent.vx > 0 ? 1 : ent.vx < 0 ? -1 : 0;
-    if (isSolidForEntity(grid, nextX + dirX * ent.radius * 0.8, ent.y)) {
-      ent.vx *= ent.kind === 'ball' ? -0.78 : -0.35;
-      if (ent.kind === 'walker') ent.dir *= -1;
-    } else {
-      ent.x = Math.max(ent.radius, Math.min(w - ent.radius, nextX));
-    }
-
-    const nextY = ent.y + ent.vy;
-    const dirY = ent.vy > 0 ? 1 : ent.vy < 0 ? -1 : 0;
-    if (isSolidForEntity(grid, ent.x, nextY + dirY * ent.radius * 0.8)) {
-      if (Math.abs(ent.vy) > 0.6 && ent.kind === 'ball') {
-        ent.vy *= -0.76;
-      } else {
-        ent.vy = 0;
+    // Swept movement: advance in sub-cell steps so fast objects can't tunnel through thin walls
+    {
+      const dirX = ent.vx > 0 ? 1 : ent.vx < 0 ? -1 : 0;
+      const stepsX = Math.max(1, Math.ceil(Math.abs(ent.vx) / 0.8));
+      const dx = ent.vx / stepsX;
+      for (let k = 0; k < stepsX; k++) {
+        const nextX = ent.x + dx;
+        if (isSolidForEntity(grid, nextX + dirX * ent.radius * 0.8, ent.y)) {
+          ent.vx *= ent.kind === 'ball' ? -0.78 : -0.35;
+          if (ent.kind === 'walker') ent.dir *= -1;
+          break;
+        }
+        ent.x = Math.max(ent.radius, Math.min(w - ent.radius, nextX));
       }
-      ent.vx *= 0.9;
-    } else {
-      ent.y = Math.max(ent.radius, Math.min(h - ent.radius, nextY));
+      const dirY = ent.vy > 0 ? 1 : ent.vy < 0 ? -1 : 0;
+      const stepsY = Math.max(1, Math.ceil(Math.abs(ent.vy) / 0.8));
+      const dy = ent.vy / stepsY;
+      for (let k = 0; k < stepsY; k++) {
+        const nextY = ent.y + dy;
+        if (isSolidForEntity(grid, ent.x, nextY + dirY * ent.radius * 0.8)) {
+          if (Math.abs(ent.vy) > 0.6 && ent.kind === 'ball') {
+            ent.vy *= -0.76;
+          } else {
+            ent.vy = 0;
+          }
+          ent.vx *= 0.9;
+          break;
+        }
+        ent.y = Math.max(ent.radius, Math.min(h - ent.radius, nextY));
+      }
     }
 
     ent.angle += ent.vx * 0.12;

@@ -457,10 +457,15 @@ export default function App() {
   };
 
   // Bresenham stroke interpolation
-  const paintStroke = (x0: number, y0: number, x1: number, y1: number) => {
+  const paintStroke = (x0: number, y0: number, x1: number, y1: number, pointerId?: number) => {
     const sim = simRef.current;
     if (!sim) return;
-    const toolId = selectedIdRef.current;
+    let toolId = selectedIdRef.current;
+    // Portals: the second finger draws the partner portal (A with one finger, B with two)
+    if ((toolId === MAT.PORTAL_A || toolId === MAT.PORTAL_B) && pointerId !== undefined) {
+      const first = pointersRef.current.keys().next().value;
+      if (first !== undefined && first !== pointerId) toolId = toolId === MAT.PORTAL_A ? MAT.PORTAL_B : MAT.PORTAL_A;
+    }
     const radius = settingsRef.current.brushSize;
     const tapMode = isTapModeRef.current;
 
@@ -530,7 +535,7 @@ export default function App() {
     }
 
     pointersRef.current.set(e.pointerId, { gx, gy, draggedEnt: null });
-    paintStroke(gx, gy, gx, gy);
+    paintStroke(gx, gy, gx, gy, e.pointerId);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -559,14 +564,14 @@ export default function App() {
     // Avoid spamming entities on drag
     if (selectedIdRef.current >= MAT.ENT_BALL && selectedIdRef.current <= MAT.ENT_CRAB && !isTapModeRef.current) {
       if (Math.hypot(gx - active.gx, gy - active.gy) > 7) {
-        paintStroke(gx, gy, gx, gy);
+        paintStroke(gx, gy, gx, gy, e.pointerId);
         active.gx = gx;
         active.gy = gy;
       }
       return;
     }
 
-    paintStroke(active.gx, active.gy, gx, gy);
+    paintStroke(active.gx, active.gy, gx, gy, e.pointerId);
     active.gx = gx;
     active.gy = gy;
   };
