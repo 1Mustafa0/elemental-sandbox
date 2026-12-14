@@ -484,15 +484,10 @@ export default function App() {
   };
 
   // Bresenham stroke interpolation
-  const paintStroke = (x0: number, y0: number, x1: number, y1: number, pointerId?: number) => {
+  const paintStroke = (x0: number, y0: number, x1: number, y1: number) => {
     const sim = simRef.current;
     if (!sim) return;
-    let toolId = selectedIdRef.current;
-    // Portals: the second finger draws the partner portal (A with one finger, B with two)
-    if ((toolId === MAT.PORTAL_A || toolId === MAT.PORTAL_B) && pointerId !== undefined) {
-      const first = pointersRef.current.keys().next().value;
-      if (first !== undefined && first !== pointerId) toolId = toolId === MAT.PORTAL_A ? MAT.PORTAL_B : MAT.PORTAL_A;
-    }
+    const toolId = selectedIdRef.current;
     const radius = settingsRef.current.brushSize;
     const tapMode = isTapModeRef.current;
 
@@ -525,13 +520,89 @@ export default function App() {
     }
   };
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (gameState !== 'PLAYING') return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+  // ===== Zoom & pan: two fingers pinch/pan the world, one finger draws =====
+  const viewRef = useRef({ s: 1, tx: 0, ty: 0 });
+  const worldRef = useRef<HTMLDivElement | null>(null);
+  const [zoomLabel, setZoomLabel] = useState(1);
+  const touchPosRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const ignoredRef = useRef<Set<number>>(new Set());
+  const pendingRef = useRef<{ id: number; timer: number } | null>(null);
+  const gestureRef = useRef<{ active: boolean; d0: number; cx0: number; cy0: number; s0: number; tx0: number; ty0: number }>({
+    active: false, d0: 1, cx0: 0, cy0: 0, s0: 1, tx0: 0, ty0: 0,
+  });
+
+  const applyView = (s: number, tx: number, ty: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    const W = rect?.width ?? 0;
+    const H = rect?.height ?? 0;
+    const ns = Math.max(1, Math.min(8, s));
+    const nx = Math.max(W * (1 - ns), Math.min(0, tx));
+    const ny = Math.max(H * (1 - ns), Math.min(0, ty));
+    viewRef.current = { s: ns, tx: nx, ty: ny };
+    if (worldRef.current) worldRef.current.style.transform = `translate(${nx}px, ${ny}px) scale(${ns})`;
+    setZoomLabel((prev) => (Math.abs(prev - ns) > 0.01 ? ns : prev));
+  };
+
+  const zoomAround = (cx: number, cy: number, factor: number) => {
+    const v = viewRef.current;
+    const ns = Math.max(1, Math.min(8, v.s * factor));
+    const wx = (cx - v.tx) / v.s;
+    const wy = (cy - v.ty) / v.s;
+    applyView(ns, cx - wx * ns, cy - wy * ns);
+  };
+
+  const cancelPending = () => {
+    if (pendingRef.current) {
+      window.clearTimeout(pendingRef.current.timer);
+      pendingRef.current = null;
+    }
+  };
+
+  const beginGesture = () => {
+    cancelPending();
+    // Anything a first finger already started is dropped; both fingers are ignored for drawing
+    pointersRef.current.forEach((p) => {
+      if (p.draggedEnt) p.draggedEnt.held = false;
+    });
+    pointersRef.current.clear();
+    const pts = Array.from(touchPosRef.current.entries());
+    pts.forEach(([id]) => ignoredRef.current.add(id));
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect || pts.length < 2) return;
+    const [, a] = pts[0];
+    const [, b] = pts[1];
+    const v = viewRef.current;
+    gestureRef.current = {
+      active: true,
+      d0: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      cx0: (a.x + b.x) / 2 - rect.left,
+      cy0: (a.y + b.y) / 2 - rect.top,
+      s0: v.s,
+      tx0: v.tx,
+      ty0: v.ty,
+    };
+  };
+
+  const updateGesture = () => {
+    const g = gestureRef.current;
+    const rect = containerRef.current?.getBoundingClientRect();
+    const pts = Array.from(touchPosRef.current.values());
+    if (!g.active || !rect || pts.length < 2) return;
+    const a = pts[0];
+    const b = pts[1];
+    const d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    const cx = (a.x + b.x) / 2 - rect.left;
+    const cy = (a.y + b.y) / 2 - rect.top;
+    const ns = Math.max(1, Math.min(8, g.s0 * (d / g.d0)));
+    const wx = (g.cx0 - g.tx0) / g.s0;
+    const wy = (g.cy0 - g.ty0) / g.s0;
+    applyView(ns, cx - wx * ns, cy - wy * ns);
+  };
+
+  const beginDraw = (pointerId: number, clientX: number, clientY: number) => {
     const sim = simRef.current;
     if (!sim) return;
-
-    const { gx, gy } = clientToGrid(e.clientX, e.clientY);
+    const { gx, gy } = clientToGrid(clientX, clientY);
     hoverGridRef.current = { gx, gy };
 
     const toolId = selectedIdRef.current;
@@ -553,7 +624,7 @@ export default function App() {
       } else {
         sim.toggleSwitchAt(gx, gy, 3);
       }
-      pointersRef.current.set(e.pointerId, { gx, gy, draggedEnt: nearest });
+      pointersRef.current.set(pointerId, { gx, gy, draggedEnt: nearest });
       return;
     }
 
@@ -561,13 +632,53 @@ export default function App() {
       sim.toggleSwitchAt(gx, gy, 2);
     }
 
-    pointersRef.current.set(e.pointerId, { gx, gy, draggedEnt: null });
-    paintStroke(gx, gy, gx, gy, e.pointerId);
+    pointersRef.current.set(pointerId, { gx, gy, draggedEnt: null });
+    paintStroke(gx, gy, gx, gy);
+  };
+
+  // A touch waits a moment before drawing so a second finger can turn it into a pinch instead
+  const flushPending = () => {
+    const p = pendingRef.current;
+    if (!p) return;
+    window.clearTimeout(p.timer);
+    pendingRef.current = null;
+    const pos = touchPosRef.current.get(p.id);
+    if (pos && !ignoredRef.current.has(p.id)) beginDraw(p.id, pos.x, pos.y);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (gameState !== 'PLAYING') return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (!simRef.current) return;
+
+    if (e.pointerType === 'touch') {
+      touchPosRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchPosRef.current.size >= 2) {
+        beginGesture();
+        return;
+      }
+      const id = e.pointerId;
+      pendingRef.current = { id, timer: window.setTimeout(flushPending, 90) };
+      const { gx, gy } = clientToGrid(e.clientX, e.clientY);
+      hoverGridRef.current = { gx, gy };
+      return;
+    }
+    beginDraw(e.pointerId, e.clientX, e.clientY);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const { gx, gy } = clientToGrid(e.clientX, e.clientY);
     hoverGridRef.current = { gx, gy };
+
+    if (e.pointerType === 'touch' && touchPosRef.current.has(e.pointerId)) {
+      touchPosRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (gestureRef.current.active) {
+        updateGesture();
+        return;
+      }
+      if (ignoredRef.current.has(e.pointerId)) return;
+      if (pendingRef.current?.id === e.pointerId) flushPending();
+    }
 
     const active = pointersRef.current.get(e.pointerId);
     if (!active || gameState !== 'PLAYING') return;
@@ -591,25 +702,47 @@ export default function App() {
     // Avoid spamming entities on drag
     if (selectedIdRef.current >= MAT.ENT_BALL && selectedIdRef.current <= MAT.ENT_CRAB && !isTapModeRef.current) {
       if (Math.hypot(gx - active.gx, gy - active.gy) > 7) {
-        paintStroke(gx, gy, gx, gy, e.pointerId);
+        paintStroke(gx, gy, gx, gy);
         active.gx = gx;
         active.gy = gy;
       }
       return;
     }
 
-    paintStroke(active.gx, active.gy, gx, gy, e.pointerId);
+    paintStroke(active.gx, active.gy, gx, gy);
     active.gx = gx;
     active.gy = gy;
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType === 'touch') {
+      // A quick tap that never moved still draws its dot
+      if (pendingRef.current?.id === e.pointerId) flushPending();
+      touchPosRef.current.delete(e.pointerId);
+      ignoredRef.current.delete(e.pointerId);
+      if (gestureRef.current.active && touchPosRef.current.size < 2) gestureRef.current.active = false;
+    }
     const active = pointersRef.current.get(e.pointerId);
     if (active?.draggedEnt) {
       active.draggedEnt.held = false;
     }
     pointersRef.current.delete(e.pointerId);
   };
+
+  // Mouse wheel zooms around the cursor
+  useEffect(() => {
+    const el = overlayCanvasRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      zoomAround(e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * 0.0015));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameState]);
 
   const handleSaveSlot = (name: string) => {
     const sim = simRef.current;
@@ -649,6 +782,7 @@ export default function App() {
             {tiltNote}
           </div>
         )}
+        <div ref={worldRef} className="absolute inset-0" style={{ transformOrigin: '0 0', willChange: 'transform' }}>
         <canvas
           ref={glCanvasRef}
           className="block w-full h-full pointer-events-none"
@@ -665,6 +799,7 @@ export default function App() {
           }}
           className="absolute inset-0 block w-full h-full touch-none cursor-crosshair"
         />
+        </div>
 
         {/* Low-Occlusion Top HUD Overlay */}
         {gameState !== 'TITLE_MENU' && (
@@ -741,6 +876,16 @@ export default function App() {
 
             {/* Compact Telemetry & Quick Controls */}
             <div className="pointer-events-auto flex items-center gap-1.5 rounded-lg bg-[#14112b]/80 border border-white/10 px-2.5 py-1.5 text-xs">
+              {zoomLabel > 1.01 && (
+                <button
+                  onClick={() => applyView(1, 0, 0)}
+                  title="Reset zoom"
+                  aria-label="Reset zoom"
+                  className="min-w-11 h-11 -m-1.5 mr-0 px-1.5 flex items-center justify-center rounded bg-white/10 hover:bg-white/20 text-white font-mono-tabular font-semibold cursor-pointer"
+                >
+                  {zoomLabel.toFixed(1)}×
+                </button>
+              )}
               {/* Brush Size Stepper */}
               <div className="flex items-center gap-1 pr-1.5 border-r border-white/10">
                 <button
