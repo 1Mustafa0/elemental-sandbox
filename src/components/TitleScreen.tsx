@@ -56,7 +56,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
         <div className="border-t border-white/10 pt-4">
           <p className="text-xs text-slate-400 mb-2">Quick-start worlds</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {PRESETS.slice(0, 4).map((p) => (
+            {PRESETS.map((p) => (
               <button
                 key={p.id}
                 onClick={() => onStart(p.id)}

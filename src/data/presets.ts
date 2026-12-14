@@ -250,6 +250,56 @@ export const PRESETS: PresetDefinition[] = [
     },
   },
   {
+    id: 'reactor',
+    name: 'Nuclear Reactor',
+    subtitle: 'Water-cooled uranium core with a steel jacket, steam engines and a lamp. Drain the water to cause a meltdown',
+    build: (w, h, setCell) => {
+      const floorY = h - 10;
+      const cx = Math.floor(w * 0.4);
+      const x0 = cx - 25;
+      const x1 = cx + 25;
+      const lidY = floorY - 70;
+      const waterTop = floorY - 25;
+
+      // Ground
+      for (let x = 0; x < w; x++) {
+        for (let y = floorY; y < h; y++) setCell(x, y, y > h - 6 ? MAT.INDESTRUCTIBLE : MAT.STONE, 22);
+      }
+
+      // Steel pressure vessel with a lid
+      for (let y = lidY; y < floorY; y++) {
+        setCell(x0, y, MAT.METAL, 22);
+        setCell(x1, y, MAT.METAL, 22);
+      }
+      for (let x = x0; x <= x1; x++) setCell(x, lidY, MAT.METAL, 22);
+
+      // Coolant water
+      for (let x = x0 + 1; x < x1; x++) {
+        for (let y = waterTop; y < floorY; y++) setCell(x, y, MAT.WATER, 22);
+      }
+
+      // Fuel: 12x8 uranium core inside a 4-thick steel jacket. The jacket keeps the surrounding
+      // water from smothering the reaction while still carrying heat out to the coolant.
+      const coreW = 12;
+      const coreH = 8;
+      const jacket = 4;
+      const coreX = cx - coreW / 2;
+      const jacketTop = floorY - coreH - jacket;
+      for (let x = coreX - jacket; x < coreX + coreW + jacket; x++) {
+        for (let y = jacketTop; y < floorY; y++) setCell(x, y, MAT.METAL, 22);
+      }
+      for (let x = coreX; x < coreX + coreW; x++) {
+        for (let y = jacketTop + jacket; y < floorY; y++) setCell(x, y, MAT.URANIUM, 22);
+      }
+
+      // Steam engines just above the water, wired out of the vessel to a lamp
+      const engineY = floorY - 34;
+      for (let x = x0 + 3; x < x1 - 2; x += 2) setCell(x, engineY, MAT.STEAM_ENGINE, 22);
+      for (let x = x0 + 3; x <= x1 + 10; x++) setCell(x, engineY + 1, MAT.WIRE, 22);
+      setCell(x1 + 11, engineY + 1, MAT.LED, 22);
+    },
+  },
+  {
     id: 'portal_laser',
     name: 'Portals, Lasers & Switches',
     subtitle: 'Interactive Walker toggling Switches, Laser cutting beams, and Portal A/B loop',
