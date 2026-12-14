@@ -96,7 +96,10 @@ export class SandboxSimulation {
         const res = this.grid.toggleSwitchAt(cx, cy, radius);
         if (res.toggled) sandboxAudio.playSwitch(res.on);
       },
-      onBoom: (power) => sandboxAudio.playBoom(power),
+      onBoom: (power) => {
+        sandboxAudio.playBoom(power);
+        if (power >= 0.8) this.shake = Math.max(this.shake, Math.min(1, power / 3));
+      },
       onSpark: () => sandboxAudio.playSpark(),
       spawnSpark: (x, y, vx, vy, life, r, g, b) =>
         this.effects.spawnSpark(x, y, vx, vy, life, r, g, b),
@@ -497,6 +500,65 @@ export class SandboxSimulation {
       this.stepHooks
     );
     this.effects.step(this.rng);
+    if ((this.tickCount & 1) === 0) this.ambientEffects();
+  }
+
+  /** Screen-shake strength 0..1, set by explosions and decayed by the UI each frame. */
+  public shake = 0;
+
+  /**
+   * Cosmetic ambience: samples random cells and spawns particles / sounds for what they are doing
+   * (smoke over flames, sparks off molten material, bubbles in boiling liquid).
+   * Uses Math.random so the deterministic simulation RNG is never touched.
+   */
+  private ambientEffects(): void {
+    const g = this.grid;
+    const w = g.width;
+    const h = g.height;
+    const fx = this.effects;
+    const samples = 220;
+    let fire = 0;
+    let bubbles = 0;
+    let hiss = 0;
+    for (let n = 0; n < samples; n++) {
+      const x = (Math.random() * w) | 0;
+      const y = (Math.random() * h) | 0;
+      const i = y * w + x;
+      const t = g.type[i];
+      if (t === 0) continue;
+      const above = y > 0 ? g.type[i - w] : 1;
+      if (t === MAT.FIRE || t === MAT.BLUE_FIRE) {
+        fire++;
+        if (above === 0 && Math.random() < 0.5) {
+          // grey smoke puff drifting up
+          fx.spawnEmber(x + 0.5, y - 1, (Math.random() - 0.5) * 0.12, -0.12 - Math.random() * 0.1, 40 + Math.random() * 30, 0.2, 0.2, 0.22);
+        }
+        if (Math.random() < 0.2) {
+          const blue = t === MAT.BLUE_FIRE;
+          fx.spawnEmber(x + 0.5, y, (Math.random() - 0.5) * 0.3, -0.2, 28, blue ? 0.3 : 1.0, blue ? 0.6 : 0.5, blue ? 1.0 : 0.12);
+        }
+      } else if (t === MAT.LAVA || t === MAT.MOLTEN_GLASS || t === MAT.MOLTEN_METAL || t === MAT.MOLTEN_COPPER) {
+        if (above === 0 && Math.random() < 0.35) {
+          const a = Math.random() * Math.PI;
+          fx.spawnSpark(x + 0.5, y, Math.cos(a) * 0.6, -Math.sin(a) * 1.1, 16 + Math.random() * 10, 1.0, 0.62, 0.2);
+        }
+        if (Math.random() < 0.08) fire++;
+        // molten material touching water: hiss and steam sparkle
+        if (y + 1 < h && (g.type[i + w] === MAT.WATER || g.type[i + w] === MAT.SALT_WATER)) {
+          hiss++;
+          fx.spawnEmber(x + 0.5, y - 1, (Math.random() - 0.5) * 0.2, -0.25, 34, 0.75, 0.8, 0.85);
+        }
+      } else if (t === MAT.WATER || t === MAT.SALT_WATER || t === MAT.ACID) {
+        if (HEAT_Q_TO_C[g.heat[i]] >= 85 && Math.random() < 0.5) {
+          bubbles++;
+          // bubble rises through the liquid; a pale pop at the surface
+          fx.spawnEmber(x + 0.5, y, (Math.random() - 0.5) * 0.1, -0.2, 14 + Math.random() * 10, 0.7, 0.9, 1.0);
+        }
+      }
+    }
+    if (fire > 0 && Math.random() < Math.min(0.7, fire * 0.12)) sandboxAudio.playCrackle(Math.min(1, fire / 8));
+    if (bubbles > 0 && Math.random() < Math.min(0.8, bubbles * 0.25)) sandboxAudio.playBubble();
+    if (hiss > 0 && Math.random() < 0.15) sandboxAudio.playHiss();
   }
 
   /**

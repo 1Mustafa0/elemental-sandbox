@@ -356,6 +356,8 @@ export default function App() {
   useEffect(() => {
     let rafId = 0;
     let lastInspectAt = 0;
+    let shaking = false;
+    const reduceMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let lastInspectKey = "";
     let lastTime = performance.now();
     let accumulatorMs = 0;
@@ -455,6 +457,21 @@ export default function App() {
         renderer.allocateGridTextures(sim.width, sim.height);
         sim.syncWebGLGrid(renderer, forceFullUpload);
         forceFullUpload = false;
+        // Explosion screen shake (skipped for reduced-motion users); eased out each frame
+        if (sim.shake > 0.01 && !reduceMotion) {
+          const v = viewRef.current;
+          const amp = sim.shake * 9;
+          const sx = (Math.random() - 0.5) * 2 * amp;
+          const sy = (Math.random() - 0.5) * 2 * amp;
+          if (worldRef.current) worldRef.current.style.transform = `translate(${v.tx + sx}px, ${v.ty + sy}px) scale(${v.s})`;
+          sim.shake *= 0.86;
+          shaking = true;
+        } else if (shaking) {
+          sim.shake = 0;
+          shaking = false;
+          const v = viewRef.current;
+          if (worldRef.current) worldRef.current.style.transform = `translate(${v.tx}px, ${v.ty}px) scale(${v.s})`;
+        }
         renderer.render(glW, glH, viewModeRef.current, sim.tickCount, sim.effects, sim.electronics);
 
         overlayCtx.clearRect(0, 0, targetW, targetH);
