@@ -107,6 +107,17 @@ export const MaterialIcon: React.FC<MaterialIconProps> = ({
         return (
           <path d="M15 8l5 24 4-7 9 10 3-3-9-10 7-3z" fill="#fff" stroke="#181a24" strokeWidth="2.2" strokeLinejoin="round" />
         );
+      case MAT.TOOL_TEMP:
+        return (
+          <g>
+            <rect x="19" y="6" width="10" height="26" rx="5" fill="#fff" stroke="#181a24" strokeWidth="2.2" />
+            <circle cx="24" cy="35" r="7" fill="#ef4444" stroke="#181a24" strokeWidth="2.2" />
+            <rect x="22" y="16" width="4" height="18" fill="#ef4444" />
+            <line x1="32" y1="12" x2="37" y2="12" stroke="#181a24" strokeWidth="2" strokeLinecap="round" />
+            <line x1="32" y1="18" x2="36" y2="18" stroke="#181a24" strokeWidth="2" strokeLinecap="round" />
+            <line x1="32" y1="24" x2="37" y2="24" stroke="#181a24" strokeWidth="2" strokeLinecap="round" />
+          </g>
+        );
       case MAT.TOOL_CHARGE:
         return (
           <g>

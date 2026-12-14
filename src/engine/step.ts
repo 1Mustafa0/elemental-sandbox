@@ -8,7 +8,6 @@ import {
   IGNITE_EXPLODE,
   IGNITE_FLAME,
   MAT_ACTIVE_HEAT_Q,
-  celsiusToHeatQ,
   MAT_BOIL_ALT_INTO,
   MAT_BOIL_ALT_PROB,
   MAT_BOIL_HEAT_Q,
@@ -104,8 +103,6 @@ function heatStepSizeC(q: number): number {
   if (q <= HEAT_LINEAR_MAX_Q) return 1;
   return HEAT_HIGH_STEP_C;
 }
-
-const FREEZER_Q = celsiusToHeatQ(-120);
 
 export interface StepHooks extends ReactionHooks, ElectronicHooks {
   toggleSwitchAt: (cx: number, cy: number, radius: number) => void;
@@ -938,11 +935,6 @@ function stepThermals(
 
           // Table-driven active heat sources (sustained heat, active ember heat, self-heating, criticality)
           if ((MAT_FLAGS[id] & MFLAG_THERMAL_SOURCE) !== 0) {
-            if (id === MAT.FREEZER) {
-              // Cold sink: always held at -120 C, so neighbours keep losing heat to it
-              qA = FREEZER_Q;
-              nextHeat[i] = FREEZER_Q;
-            }
             const sustainQ = MAT_SUSTAIN_HEAT_Q[id];
             if (sustainQ > 0 && qA < sustainQ) {
               qA = sustainQ;

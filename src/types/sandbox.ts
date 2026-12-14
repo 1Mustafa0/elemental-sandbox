@@ -75,7 +75,6 @@ export const MAT = {
   MOLTEN_GLASS: 34,
   MOLTEN_METAL: 116,
   MOLTEN_COPPER: 117,
-  FREEZER: 118,
   // Flammables, Fuels & Explosives
   WOOD: 35,
   SAWDUST: 36,
@@ -166,6 +165,7 @@ export const MAT = {
   TOOL_ERASER: 200,
   TOOL_PROBE: 201,
   TOOL_CHARGE: 202,
+  TOOL_TEMP: 203,
   ENT_BALL: 210,
   ENT_CRATE: 211,
   ENT_BOMB: 212,

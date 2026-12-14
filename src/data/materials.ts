@@ -44,6 +44,20 @@ export const MATERIALS_LIST: MaterialDef[] = [
     description: 'Power any wire you touch with 12V and toggle mechanical switches.',
   },
 
+  {
+    id: MAT.TOOL_TEMP,
+    key: 'temp_tool',
+    name: 'Temperature Tool',
+    category: 'solid',
+    state: 'Tool',
+    properties: ['conduct heat'],
+    color: [239, 68, 68],
+    density: 0,
+    conductHeat: 0,
+    conductElec: 0,
+    description: 'Paint over any material to set its temperature exactly. Choose the target with the slider, from -200 to 2000 C.',
+  },
+
   // ======================== SOLIDS & MECHANICS ========================
   {
     id: MAT.WALL,
@@ -92,21 +106,6 @@ export const MATERIALS_LIST: MaterialDef[] = [
     meltTemp: 1450,
     meltInto: MAT.MOLTEN_METAL,
     description: 'Structural steel that conducts heat and electricity; rusts in saltwater and is eaten by nanobots.',
-  },
-  {
-    id: MAT.FREEZER,
-    key: 'freezer',
-    name: 'Freezer Block',
-    category: 'solid',
-    state: 'Solid',
-    properties: ['strong', 'conduct heat'],
-    color: [150, 210, 240],
-    variance: 6,
-    density: 1000,
-    conductHeat: 0.95,
-    conductElec: 0,
-    strong: true,
-    description: 'A solid block that stays at -120 C and pulls heat out of anything it touches. Place it beside hot or molten material to cool it.',
   },
   {
     id: MAT.COPPER,

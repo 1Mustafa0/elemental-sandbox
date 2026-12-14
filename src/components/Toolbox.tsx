@@ -31,7 +31,7 @@ const TABS: Array<{ id: ToolboxCategory | 'all'; label: string; color: string }>
   { id: 'advanced', label: 'Adv.', color: '#c4c7d0' },
 ];
 
-const PINNED_IDS = new Set<number>([MAT.TOOL_ERASER, MAT.TOOL_PROBE, MAT.TOOL_CHARGE]);
+const PINNED_IDS = new Set<number>([MAT.TOOL_ERASER, MAT.TOOL_PROBE, MAT.TOOL_CHARGE, MAT.TOOL_TEMP]);
 
 export const Toolbox: React.FC<ToolboxProps> = ({
   selectedId,
@@ -171,6 +171,19 @@ export const Toolbox: React.FC<ToolboxProps> = ({
           }`}
         >
           <MaterialIcon id={MAT.TOOL_CHARGE} />
+        </button>
+
+        <button
+          onClick={() => onSelectMaterial(MAT.TOOL_TEMP)}
+          title="Temperature Tool — set the exact temperature of what you paint"
+          aria-label="Temperature tool"
+          className={`w-11 h-11 border border-[#181a24] flex items-center justify-center cursor-pointer transition-all ${
+            selectedId === MAT.TOOL_TEMP
+              ? 'bg-[#fecaca] ring-2 ring-inset ring-red-500'
+              : 'bg-[#e5c4c4] hover:bg-[#fecaca]'
+          }`}
+        >
+          <MaterialIcon id={MAT.TOOL_TEMP} />
         </button>
 
         <button

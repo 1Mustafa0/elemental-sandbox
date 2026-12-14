@@ -59,6 +59,9 @@ export default function App() {
   const [saves, setSaves] = useState<SaveSlot[]>(loadInitialSaves);
 
   const [selectedId, setSelectedId] = useState<MatId>(MAT.SAND);
+  const [toolTemp, setToolTemp] = useState(22);
+  const toolTempRef = useRef(22);
+  toolTempRef.current = toolTemp;
   const [isTapMode, setIsTapMode] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('normal');
   const [tiltNote, setTiltNote] = useState('');
@@ -272,6 +275,7 @@ export default function App() {
       if (gameStateRef.current !== 'PAUSED') {
         accumulatorMs += deltaMs;
         let steps = 0;
+        sim.toolTempC = toolTempRef.current;
         if (sim.gravityAngle !== settingsRef.current.gravityAngle) {
           sim.gravityAngle = settingsRef.current.gravityAngle;
           sim.grid.wakeAllChunks();
@@ -675,6 +679,41 @@ export default function App() {
                 <span className="text-amber-200">{Math.round(inspectInfo.temp)}°C</span>
                 {inspectInfo.volt > 0.1 && <span className="text-sky-300">{inspectInfo.volt.toFixed(1)}V</span>}
                 {inspectInfo.bus > 0 && <span className="text-indigo-300">Bus:{inspectInfo.bus}</span>}
+              </div>
+            )}
+
+            {/* Temperature tool: pick the exact temperature to paint onto materials */}
+            {selectedId === MAT.TOOL_TEMP && (
+              <div className="pointer-events-auto flex flex-col gap-1.5 self-start rounded-lg bg-[#14112b]/90 border border-white/10 px-3 py-2 text-xs w-[min(92vw,320px)]">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-slate-300">Set temperature</span>
+                  <span className="font-mono-tabular text-base font-semibold text-white">{toolTemp}°C</span>
+                </div>
+                <input
+                  id="tool-temp-slider"
+                  type="range"
+                  min={-200}
+                  max={2000}
+                  step={1}
+                  value={toolTemp}
+                  onChange={(e) => setToolTemp(Number(e.target.value))}
+                  aria-label="Target temperature in Celsius"
+                  className="w-full h-8 cursor-pointer"
+                  style={{ accentColor: toolTemp < 0 ? '#38bdf8' : toolTemp > 400 ? '#f97316' : '#fbbf24' }}
+                />
+                <div className="flex flex-wrap gap-1">
+                  {[-196, -50, 0, 22, 100, 500, 1000, 1500].map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => setToolTemp(t)}
+                      className={`min-h-9 px-2 rounded border font-mono-tabular cursor-pointer ${
+                        toolTemp === t ? 'bg-white text-[#14112b] border-white' : 'border-white/20 text-slate-200 hover:bg-white/10'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 

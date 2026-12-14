@@ -64,6 +64,8 @@ export class SandboxSimulation {
 
   public tickCount = 0;
   public gravityAngle = 0;
+  /** Target temperature (C) applied by the Temperature Tool */
+  public toolTempC = 22;
   public imgData: ImageData | null = null;
   public renderPackBuffer: Uint8Array = new Uint8Array(0);
 
@@ -274,6 +276,25 @@ export class SandboxSimulation {
         const ey = e.y - cy;
         if (ex * ex + ey * ey <= killR2) {
           this.entities.splice(k, 1);
+        }
+      }
+      return;
+    }
+
+    if (toolId === MAT.TOOL_TEMP) {
+      const q = celsiusToHeatQ(this.toolTempC);
+      const r2 = Math.max(2, radius * radius);
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (dx * dx + dy * dy > r2) continue;
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (!this.grid.inBounds(nx, ny)) continue;
+          const i = ny * w + nx;
+          if (this.grid.type[i] === MAT.EMPTY) continue;
+          this.grid.heat[i] = q;
+          this.grid.wakeCell(nx, ny);
+          this.grid.wakeThermalCell(nx, ny);
         }
       }
       return;
