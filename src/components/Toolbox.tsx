@@ -33,7 +33,7 @@ const TABS: Array<{ id: ToolboxCategory | 'all'; label: string; color: string }>
 
 const PINNED_IDS = new Set<number>([MAT.TOOL_ERASER, MAT.TOOL_PROBE, MAT.TOOL_CHARGE, MAT.TOOL_TEMP]);
 
-export const Toolbox: React.FC<ToolboxProps> = ({
+const ToolboxImpl: React.FC<ToolboxProps> = ({
   selectedId,
   isTapMode,
   viewMode,
@@ -237,3 +237,6 @@ export const Toolbox: React.FC<ToolboxProps> = ({
     </div>
   );
 };
+
+// The toolbox holds ~120 icons; keep it from re-rendering on every HUD update while drawing
+export const Toolbox = React.memo(ToolboxImpl);

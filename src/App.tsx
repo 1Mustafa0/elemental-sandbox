@@ -272,6 +272,19 @@ export default function App() {
     });
   }, []);
 
+  const handleNewWorld = useCallback(() => {
+    const sim = simRef.current;
+    if (sim) {
+      undoRef.current.push(sim.captureSnapshot());
+      if (undoRef.current.length > 12) undoRef.current.shift();
+      setUndoCount(undoRef.current.length);
+      sim.clear();
+    }
+    sandboxAudio.playTap(440, 0.05, 0.04);
+  }, []);
+  const openSaveModal = useCallback(() => setActiveModal('save'), []);
+  const openSettingsModal = useCallback(() => setActiveModal('settings'), []);
+
   const handleSelectMaterial = useCallback((id: MatId) => {
     const def = MATERIAL_BY_ID[id];
     setSelectedId((prevId) => {
@@ -343,6 +356,7 @@ export default function App() {
   useEffect(() => {
     let rafId = 0;
     let lastInspectAt = 0;
+    let lastInspectKey = "";
     let lastTime = performance.now();
     let accumulatorMs = 0;
     let forceFullUpload = true;
@@ -475,9 +489,14 @@ export default function App() {
         overlayCtx.stroke();
         overlayCtx.restore();
 
-        if (now - lastInspectAt > 80) {
+        if (now - lastInspectAt > 150) {
           lastInspectAt = now;
-          setInspectInfo(sim.inspectCell(hg.gx, hg.gy));
+          const info = sim.inspectCell(hg.gx, hg.gy);
+          const key = info ? `${info.x},${info.y},${info.matId},${Math.round(info.temp)},${Math.round(info.volt)},${info.bus}` : '';
+          if (key !== lastInspectKey) {
+            lastInspectKey = key;
+            setInspectInfo(info);
+          }
         }
       }
     };
@@ -1121,14 +1140,11 @@ export default function App() {
           viewMode={viewMode}
           isPaused={gameState === 'PAUSED'}
           onSelectMaterial={handleSelectMaterial}
-          onNewWorld={() => {
-            simRef.current?.clear();
-            sandboxAudio.playTap(440, 0.05, 0.04);
-          }}
-          onOpenSaveLoad={() => setActiveModal('save')}
+          onNewWorld={handleNewWorld}
+          onOpenSaveLoad={openSaveModal}
           onCycleViewMode={cycleViewMode}
           onTogglePause={togglePause}
-          onOpenSettings={() => setActiveModal('settings')}
+          onOpenSettings={openSettingsModal}
         />
       )}
 
