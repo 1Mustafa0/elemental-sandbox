@@ -5,7 +5,7 @@ import { MATERIAL_BY_ID } from '../data/materials';
 import { Entity, MAT, MatId, SaveSlot, ViewMode, WorldSize } from '../types/sandbox';
 import { sandboxAudio } from './audio';
 import { EffectsSystem } from './effects';
-import { ElectronicsSolver, LaserRay, TeslaArc } from './electronics';
+import { ElectronicsSolver, LaserRay, TeslaArc, LASER_DX, LASER_DY } from './electronics';
 import { Grid } from './grid';
 import {
   HEAT_Q_TO_C,
@@ -66,6 +66,8 @@ export class SandboxSimulation {
   public gravityAngle = 0;
   /** Target temperature (C) applied by the Temperature Tool */
   public toolTempC = 22;
+  /** Direction (0..7, clockwise from right) given to newly placed Laser Emitters */
+  public laserDir = 0;
   public imgData: ImageData | null = null;
   public renderPackBuffer: Uint8Array = new Uint8Array(0);
 
@@ -407,6 +409,7 @@ export class SandboxSimulation {
               this.grid.data[ny * w + nx] = seedSpecies;
             } else {
               this.setCell(nx, ny, toolId);
+              if (toolId === MAT.LASER) this.grid.data[ny * w + nx] = this.laserDir & 7;
             }
           }
         }
@@ -414,7 +417,39 @@ export class SandboxSimulation {
     }
   }
 
+  /** Rotate Laser Emitters near a tap by 45 degrees clockwise. Returns true if one was found. */
+  public rotateLaserAt(cx: number, cy: number, radius = 2): boolean {
+    const w = this.grid.width;
+    let hit = false;
+    let nextDir = 0;
+    for (let dy = -radius; dy <= radius && !hit; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (!this.grid.inBounds(nx, ny)) continue;
+        if (this.grid.type[ny * w + nx] === MAT.LASER) {
+          nextDir = (this.grid.data[ny * w + nx] + 1) & 7;
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (!hit) return false;
+    // Rotate every laser touching the tapped one together so a block of emitters stays aligned
+    for (let dy = -radius - 2; dy <= radius + 2; dy++) {
+      for (let dx = -radius - 2; dx <= radius + 2; dx++) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (!this.grid.inBounds(nx, ny)) continue;
+        if (this.grid.type[ny * w + nx] === MAT.LASER) this.grid.data[ny * w + nx] = nextDir;
+      }
+    }
+    sandboxAudio.playSwitch(true);
+    return true;
+  }
+
   public toggleSwitchAt(cx: number, cy: number, radius = 3): boolean {
+    if (this.rotateLaserAt(cx, cy, 1)) return true;
     const res = this.grid.toggleSwitchAt(cx, cy, radius);
     if (res.toggled) {
       sandboxAudio.playSwitch(res.on);
@@ -828,6 +863,35 @@ export class SandboxSimulation {
   }
 
   public renderOverlays(ctx: CanvasRenderingContext2D, scaleX: number, scaleY: number): void {
+    // Direction markers on every Laser Emitter so its aim is visible even when idle
+    {
+      const g = this.grid;
+      const w = g.width;
+      let drawn = 0;
+      ctx.save();
+      ctx.strokeStyle = '#ffffff';
+      ctx.fillStyle = '#ff385c';
+      ctx.lineWidth = Math.max(1, scaleX * 0.35);
+      ctx.lineCap = 'round';
+      for (let s = 0; s < g.slotCount && drawn < 400; s++) {
+        const ci = g.slotCellIdx[s];
+        if (g.type[ci] !== MAT.LASER) continue;
+        drawn++;
+        const d = g.data[ci] & 7;
+        const cx = ((ci % w) + 0.5) * scaleX;
+        const cy = (Math.floor(ci / w) + 0.5) * scaleY;
+        const ex = cx + LASER_DX[d] * 0.9 * scaleX;
+        const ey = cy + LASER_DY[d] * 0.9 * scaleY;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(ex, ey, Math.max(1.2, scaleX * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     const rays = this.electronics.laserRays;
     if (rays.length > 0) {
       ctx.save();

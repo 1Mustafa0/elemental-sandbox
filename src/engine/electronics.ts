@@ -66,6 +66,10 @@ function isElectronic(id: MatId): boolean {
 /**
  * Sparse electronics solver with preallocated scratch buffers (zero per-tick allocations).
  */
+// Laser directions, clockwise from right: right, down-right, down, down-left, left, up-left, up, up-right
+export const LASER_DX = new Int8Array([1, 1, 0, -1, -1, -1, 0, 1]);
+export const LASER_DY = new Int8Array([0, 1, 1, 1, 0, -1, -1, -1]);
+
 export class ElectronicsSolver {
   private size = 0;
 
@@ -1012,11 +1016,16 @@ export class ElectronicsSolver {
     ly: number,
     hooks?: ElectronicHooks
   ): void {
-    let x = lx + 1;
-    const y = ly;
     const w = grid.width;
+    const h = grid.height;
+    // The emitter's data byte holds its direction (0..7, clockwise from right)
+    const dir = grid.data[ly * w + lx] & 7;
+    const dx = LASER_DX[dir];
+    const dy = LASER_DY[dir];
+    let x = lx + dx;
+    let y = ly + dy;
     let hitTarget = false;
-    while (x < w) {
+    while (x >= 0 && x < w && y >= 0 && y < h) {
       const i = y * w + x;
       const id = grid.type[i];
       if (
@@ -1024,18 +1033,22 @@ export class ElectronicsSolver {
         id === MAT.SMOKE ||
         id === MAT.STEAM ||
         id === MAT.NEON ||
-        id === MAT.NITROGEN_GAS
+        id === MAT.NITROGEN_GAS ||
+        id === MAT.LASER
       ) {
-        x++;
+        x += dx;
+        y += dy;
         continue;
       }
       if (id === MAT.SLIDING_DOOR && grid.data[i] === 1) {
-        x++;
+        x += dx;
+        y += dy;
         continue;
       }
       if ((MAT_FLAGS[id] & 16) !== 0) {
         // MFLAG_TRANSPARENT
-        x++;
+        x += dx;
+        y += dy;
         continue;
       }
       hitTarget = true;
@@ -1050,12 +1063,16 @@ export class ElectronicsSolver {
       }
       break;
     }
-    this.pushLaserRay(lx + 1, ly + 0.5, x, ly + 0.5);
-    hooks?.spawnTracer?.(lx + 1, ly + 0.5, x, ly + 0.5, 5, 1.0, 0.25, 0.45);
+    const sx = lx + 0.5 + dx * 0.5;
+    const sy = ly + 0.5 + dy * 0.5;
+    const ex = x + 0.5 - dx * 0.5;
+    const ey = y + 0.5 - dy * 0.5;
+    this.pushLaserRay(sx, sy, ex, ey);
+    hooks?.spawnTracer?.(sx, sy, ex, ey, 5, 1.0, 0.25, 0.45);
     if (hitTarget && hooks?.spawnSpark && rng.chance(0.45)) {
-      const ang = (rng.nextFloat() - 0.5) * 2.2 + Math.PI;
+      const ang = Math.atan2(-dy, -dx) + (rng.nextFloat() - 0.5) * 2.2;
       const spd = 0.7 + rng.nextFloat() * 1.4;
-      hooks.spawnSpark(x, ly + 0.5, Math.cos(ang) * spd, Math.sin(ang) * spd, 8 + rng.nextInt(8), 1.0, 0.45, 0.55);
+      hooks.spawnSpark(ex, ey, Math.cos(ang) * spd, Math.sin(ang) * spd, 8 + rng.nextInt(8), 1.0, 0.45, 0.55);
     }
   }
 }

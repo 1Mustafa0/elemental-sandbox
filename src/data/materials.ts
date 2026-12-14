@@ -1711,7 +1711,7 @@ export const MATERIALS_LIST: MaterialDef[] = [
     conductHeat: 0.3,
     conductElec: 1.0,
     strong: true,
-    description: 'Fires cutting laser pulses rightward when powered; passes through Glass/Diamond. More voltage = faster pulses.',
+    description: 'Fires cutting laser pulses when powered, in the direction you pick (8 ways; tap with the hand tool to turn it). Passes through Glass/Diamond. More voltage = faster pulses.',
   },
   {
     id: MAT.TESLA_COIL,

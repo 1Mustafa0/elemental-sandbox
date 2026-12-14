@@ -59,6 +59,9 @@ export default function App() {
   const [saves, setSaves] = useState<SaveSlot[]>(loadInitialSaves);
 
   const [selectedId, setSelectedId] = useState<MatId>(MAT.SAND);
+  const [laserDir, setLaserDir] = useState(0);
+  const laserDirRef = useRef(0);
+  laserDirRef.current = laserDir;
   const [toolTemp, setToolTemp] = useState(22);
   const toolTempRef = useRef(22);
   toolTempRef.current = toolTemp;
@@ -299,6 +302,7 @@ export default function App() {
         accumulatorMs += deltaMs;
         let steps = 0;
         sim.toolTempC = toolTempRef.current;
+        sim.laserDir = laserDirRef.current;
         if (sim.gravityAngle !== settingsRef.current.gravityAngle) {
           sim.gravityAngle = settingsRef.current.gravityAngle;
           sim.grid.wakeAllChunks();
@@ -871,6 +875,39 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {/* Laser Emitter: choose which way new emitters fire */}
+            {selectedId === MAT.LASER && (
+              <div className="pointer-events-auto flex items-center gap-3 self-start rounded-lg bg-[#14112b]/90 border border-white/10 px-2.5 py-1.5 text-xs">
+                <div className="grid grid-cols-3 gap-1" role="group" aria-label="Laser direction">
+                  {[
+                    { d: 5, g: '↖' }, { d: 6, g: '↑' }, { d: 7, g: '↗' },
+                    { d: 4, g: '←' }, { d: -1, g: '' }, { d: 0, g: '→' },
+                    { d: 3, g: '↙' }, { d: 2, g: '↓' }, { d: 1, g: '↘' },
+                  ].map((b, k) =>
+                    b.d < 0 ? (
+                      <div key={k} className="w-9 h-9 flex items-center justify-center rounded-full bg-[#ff385c]/20 text-[#ff385c] text-lg">
+                        ●
+                      </div>
+                    ) : (
+                      <button
+                        key={k}
+                        onClick={() => setLaserDir(b.d)}
+                        aria-label={`Fire direction ${b.g}`}
+                        className={`w-9 h-9 rounded border text-lg leading-none cursor-pointer ${
+                          laserDir === b.d ? 'bg-white text-[#14112b] border-white' : 'border-white/20 text-slate-200 hover:bg-white/10'
+                        }`}
+                      >
+                        {b.g}
+                      </button>
+                    )
+                  )}
+                </div>
+                <p className="text-[11px] leading-snug text-slate-300 max-w-[150px]">
+                  Pick the firing direction, then draw. Tap a placed emitter with the hand tool to turn it 45°.
+                </p>
               </div>
             )}
 
