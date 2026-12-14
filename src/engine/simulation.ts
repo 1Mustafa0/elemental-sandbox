@@ -53,6 +53,16 @@ export interface CellInspectInfo {
   life: number;
 }
 
+export interface WorldSnapshot {
+  w: number;
+  h: number;
+  type: Uint8Array;
+  heat: Uint8Array;
+  data: Uint8Array;
+  slots: number[];
+  entities: Entity[];
+}
+
 export class SandboxSimulation {
   public readonly rng: XorShift32;
   public readonly grid: Grid;
@@ -1083,6 +1093,49 @@ export class SandboxSimulation {
 
       ctx.restore();
     }
+  }
+
+  /** Fast in-memory copy of the world, used by Undo */
+  public captureSnapshot(): WorldSnapshot {
+    const g = this.grid;
+    const slots: number[] = [];
+    for (let s = 0; s < g.slotCount; s++) {
+      slots.push(g.slotCellIdx[s], g.slotBus[s], g.slotTapMat[s], g.slotLatch[s]);
+    }
+    return {
+      w: g.width,
+      h: g.height,
+      type: g.type.slice(),
+      heat: g.heat.slice(),
+      data: g.data.slice(),
+      slots,
+      entities: this.entities.map(cloneEntity),
+    };
+  }
+
+  public restoreSnapshot(sn: WorldSnapshot): boolean {
+    const g = this.grid;
+    if (sn.w !== g.width || sn.h !== g.height) return false;
+    this.clear();
+    g.type.set(sn.type);
+    g.heat.set(sn.heat);
+    g.data.set(sn.data);
+    for (let i = 0; i < sn.type.length; i++) {
+      const id = sn.type[i];
+      if (id === MAT.PORTAL_A || id === MAT.PORTAL_B) {
+        g.mayHavePortals = true;
+        break;
+      }
+    }
+    for (let k = 0; k < sn.slots.length; k += 4) {
+      const s = g.ensureSparseSlot(sn.slots[k]);
+      g.slotBus[s] = sn.slots[k + 1];
+      g.slotTapMat[s] = sn.slots[k + 2];
+      g.slotLatch[s] = sn.slots[k + 3];
+    }
+    g.wakeAllChunks();
+    for (const e of sn.entities) this.entities.push(cloneEntity(e));
+    return true;
   }
 
   public serialize(name: string, id: string): SaveSlot {

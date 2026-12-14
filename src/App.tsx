@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX, Eye, Flame, Zap, Minus, Plus, Menu, ArrowDown, Smartphone } from 'lucide-react';
+import { Volume2, VolumeX, Eye, Flame, Zap, Minus, Plus, Menu, ArrowDown, Smartphone, Undo2 } from 'lucide-react';
 import { MATERIAL_BY_ID } from './data/materials';
 import { PRESETS } from './data/presets';
 import { sandboxAudio } from './engine/audio';
 import { WebGL2SandboxRenderer } from './engine/rendererWebGL2';
-import { CellInspectInfo, SandboxSimulation } from './engine/simulation';
+import { CellInspectInfo, SandboxSimulation, WorldSnapshot } from './engine/simulation';
 import { FIXED_DT_MS, MAX_FRAME_DELTA_MS, MAX_STEPS_PER_FRAME } from './engine/tuning';
 import { MAT_STATE, STATE_SOLID } from './engine/materialsTable';
 import { Toolbox } from './components/Toolbox';
@@ -23,6 +23,7 @@ import {
 
 const SETTINGS_KEY = 'elemental_sandbox_settings_v1';
 const SAVES_KEY = 'elemental_sandbox_saves_v1';
+const AUTOSAVE_KEY = 'elemental_sandbox_autosave_v1';
 
 const DEFAULT_SETTINGS: SandboxSettings = {
   worldSize: 'medium',
@@ -59,6 +60,16 @@ export default function App() {
   const [saves, setSaves] = useState<SaveSlot[]>(loadInitialSaves);
 
   const [selectedId, setSelectedId] = useState<MatId>(MAT.SAND);
+  const undoRef = useRef<WorldSnapshot[]>([]);
+  const [undoCount, setUndoCount] = useState(0);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [hasAutosave, setHasAutosave] = useState(() => {
+    try {
+      return !!localStorage.getItem(AUTOSAVE_KEY);
+    } catch {
+      return false;
+    }
+  });
   const [laserDir, setLaserDir] = useState(0);
   const laserDirRef = useRef(0);
   laserDirRef.current = laserDir;
@@ -151,12 +162,81 @@ export default function App() {
     }
   }, [saves]);
 
+  const pushUndo = () => {
+    const sim = simRef.current;
+    if (!sim) return;
+    undoRef.current.push(sim.captureSnapshot());
+    if (undoRef.current.length > 12) undoRef.current.shift();
+    setUndoCount(undoRef.current.length);
+  };
+
+  const clearUndo = () => {
+    undoRef.current = [];
+    setUndoCount(0);
+  };
+
+  const handleUndo = () => {
+    const sim = simRef.current;
+    const sn = undoRef.current.pop();
+    setUndoCount(undoRef.current.length);
+    if (!sim || !sn) return;
+    sim.restoreSnapshot(sn);
+    sandboxAudio.playTap(420, 0.05, 0.04);
+  };
+  const handleUndoRef = useRef(handleUndo);
+  handleUndoRef.current = handleUndo;
+
+  // Autosave the world every 15 s and when the page is hidden, so closing the tab loses nothing
+  useEffect(() => {
+    if (gameState === 'TITLE_MENU') return;
+    const save = () => {
+      const sim = simRef.current;
+      if (!sim) return;
+      try {
+        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(sim.serialize('Autosave', 'autosave')));
+        setHasAutosave(true);
+      } catch {
+        // storage full or blocked: skip silently
+      }
+    };
+    const timer = window.setInterval(save, 15000);
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') save();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', save);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [gameState]);
+
+  const handleContinue = () => {
+    const sim = simRef.current;
+    if (!sim) return;
+    try {
+      const raw = localStorage.getItem(AUTOSAVE_KEY);
+      if (!raw) return;
+      const slot = JSON.parse(raw) as SaveSlot;
+      sim.deserialize(slot);
+      const sizeMatch: WorldSize = slot.width <= 165 ? 'small' : slot.width <= 250 ? 'medium' : 'large';
+      setSettings((s) => ({ ...s, worldSize: sizeMatch }));
+      clearUndo();
+      setGameState('PLAYING');
+      sandboxAudio.playTap(580, 0.06, 0.05);
+    } catch {
+      setHasAutosave(false);
+    }
+  };
+
   // Helper to load a built-in preset
   const loadPreset = useCallback((presetId: string) => {
     const sim = simRef.current;
     if (!sim) return;
     const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
     sim.clear();
+    clearUndo();
     preset.build(sim.width, sim.height, sim.setCell, sim.spawnEntity);
     sandboxAudio.playTap(600, 0.06, 0.05);
   }, []);
@@ -232,6 +312,12 @@ export default function App() {
       }
 
       if (activeModal !== 'none') return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        handleUndoRef.current();
+        return;
+      }
 
       if (e.key === ' ') {
         e.preventDefault();
@@ -569,6 +655,7 @@ export default function App() {
       if (p.draggedEnt) p.draggedEnt.held = false;
     });
     pointersRef.current.clear();
+    setIsDrawing(false);
     const pts = Array.from(touchPosRef.current.entries());
     pts.forEach(([id]) => ignoredRef.current.add(id));
     const rect = containerRef.current?.getBoundingClientRect();
@@ -610,6 +697,8 @@ export default function App() {
     hoverGridRef.current = { gx, gy };
 
     const toolId = selectedIdRef.current;
+    if (toolId !== MAT.TOOL_PROBE && toolId !== MAT.TOOL_CHARGE) pushUndo();
+    setIsDrawing(true);
     if (toolId === MAT.TOOL_PROBE) {
       // Grab nearest entity or toggle Switch
       let nearest: Entity | null = null;
@@ -731,6 +820,7 @@ export default function App() {
       active.draggedEnt.held = false;
     }
     pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size === 0) setIsDrawing(false);
   };
 
   // Mouse wheel zooms around the cursor
@@ -760,6 +850,7 @@ export default function App() {
     const sim = simRef.current;
     if (!sim) return;
     sim.deserialize(slot);
+    clearUndo();
     const sizeMatch: WorldSize = slot.width <= 165 ? 'small' : slot.width <= 250 ? 'medium' : 'large';
     setSettings((s) => ({ ...s, worldSize: sizeMatch }));
     sandboxAudio.playTap(600, 0.06, 0.05);
@@ -772,6 +863,7 @@ export default function App() {
   const handleChangeWorldSize = (worldSize: WorldSize) => {
     setSettings((s) => ({ ...s, worldSize }));
     simRef.current?.resize(worldSize);
+    clearUndo();
   };
 
   const activeDef = MATERIAL_BY_ID[selectedId];
@@ -807,7 +899,7 @@ export default function App() {
 
         {/* Low-Occlusion Top HUD Overlay */}
         {gameState !== 'TITLE_MENU' && (
-          <div className="pointer-events-none absolute top-0 inset-x-0 z-10 flex flex-wrap items-start justify-between gap-2 p-2.5 sm:p-3">
+          <div className={`pointer-events-none absolute top-0 inset-x-0 z-10 flex flex-wrap items-start justify-between gap-2 p-2.5 sm:p-3 transition-opacity duration-200 ${isDrawing ? 'opacity-25' : 'opacity-100'}`}>
             {/* Active Material Readout (clean unboxed surface, zero pill clutter) */}
             <div className="pointer-events-auto flex items-center gap-3 rounded-lg bg-[#14112b]/80 border border-white/10 px-3 py-1.5 text-xs">
               <div className="min-w-0">
@@ -825,7 +917,7 @@ export default function App() {
                   </span>
                 </div>
                 {activeDef?.description && selectedId !== MAT.TOOL_TEMP && (
-                  <p className="text-[11px] text-slate-300/90 truncate max-w-[230px] sm:max-w-[380px]">
+                  <p className="text-xs text-slate-200 truncate max-w-[230px] sm:max-w-[380px]">
                     {activeDef.description}
                   </p>
                 )}
@@ -913,6 +1005,15 @@ export default function App() {
 
             {/* Compact Telemetry & Quick Controls */}
             <div className="pointer-events-auto flex items-center gap-1.5 rounded-lg bg-[#14112b]/80 border border-white/10 px-2.5 py-1.5 text-xs">
+              <button
+                onClick={handleUndo}
+                disabled={undoCount === 0}
+                title="Undo (Ctrl+Z)"
+                aria-label="Undo last stroke"
+                className="min-w-11 h-11 -m-1.5 mr-0 flex items-center justify-center rounded hover:bg-white/10 text-slate-200 cursor-pointer disabled:opacity-30 disabled:cursor-default"
+              >
+                <Undo2 className="w-4 h-4" />
+              </button>
               {zoomLabel > 1.01 && (
                 <button
                   onClick={() => applyView(1, 0, 0)}
@@ -1032,7 +1133,9 @@ export default function App() {
       )}
 
       {/* Title Screen */}
-      {gameState === 'TITLE_MENU' && <TitleScreen onStart={handleStartFromTitle} />}
+      {gameState === 'TITLE_MENU' && (
+        <TitleScreen onStart={handleStartFromTitle} onContinue={hasAutosave ? handleContinue : undefined} />
+      )}
 
       {/* Pause Modal */}
       {gameState === 'PAUSED' && activeModal === 'none' && (
@@ -1040,7 +1143,14 @@ export default function App() {
           onResume={() => setGameState('PLAYING')}
           onOpenSaveLoad={() => setActiveModal('save')}
           onOpenSettings={() => setActiveModal('settings')}
-          onClearWorld={() => simRef.current?.clear()}
+          onClearWorld={() => {
+            if (simRef.current) {
+              undoRef.current.push(simRef.current.captureSnapshot());
+              if (undoRef.current.length > 12) undoRef.current.shift();
+              setUndoCount(undoRef.current.length);
+              simRef.current.clear();
+            }
+          }}
           onExitToTitle={() => {
             loadPreset('ecosystem');
             setGameState('TITLE_MENU');

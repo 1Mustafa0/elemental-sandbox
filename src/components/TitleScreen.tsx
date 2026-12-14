@@ -3,9 +3,10 @@ import { PRESETS } from '../data/presets';
 
 interface TitleScreenProps {
   onStart: (presetId?: string) => void;
+  onContinue?: () => void;
 }
 
-export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
+export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart, onContinue }) => {
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#181434]/70 px-6">
       <div className="w-full max-w-xl rounded-xl border border-white/15 bg-[#1d183f]/92 p-8 shadow-2xl">
@@ -33,6 +34,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onStart }) => {
         </p>
 
         <div className="flex flex-wrap items-center gap-3 mb-6">
+          {onContinue && (
+            <button
+              onClick={onContinue}
+              className="px-6 py-2.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 active:scale-[0.99] text-slate-950 font-semibold text-sm transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-300"
+            >
+              Continue last world
+            </button>
+          )}
           <button
             onClick={() => onStart()}
             className="px-6 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 active:scale-[0.99] text-slate-950 font-semibold text-sm transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300"
