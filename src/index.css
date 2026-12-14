@@ -53,3 +53,13 @@ button:focus-visible {
     animation-duration: 0.01ms !important;
   }
 }
+
+
+/* The page itself never zooms or rubber-bands: pinching must not scale the UI */
+html,
+body,
+#root {
+  touch-action: pan-x pan-y;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}

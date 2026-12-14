@@ -104,6 +104,29 @@ export default function App() {
 
   // Persist settings
   useEffect(() => {
+    // Block page-level zoom (pinch, iOS gestures, ctrl+wheel, double-tap) so the HUD never scales or drifts
+    const stop = (e: Event) => e.preventDefault();
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 1) e.preventDefault();
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) e.preventDefault();
+    };
+    document.addEventListener('gesturestart', stop);
+    document.addEventListener('gesturechange', stop);
+    document.addEventListener('gestureend', stop);
+    document.addEventListener('touchmove', onTouchMove, { passive: false });
+    document.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      document.removeEventListener('gesturestart', stop);
+      document.removeEventListener('gesturechange', stop);
+      document.removeEventListener('gestureend', stop);
+      document.removeEventListener('touchmove', onTouchMove);
+      document.removeEventListener('wheel', onWheel);
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     } catch {
@@ -662,7 +685,7 @@ export default function App() {
                     · {activeDef?.state}
                   </span>
                 </div>
-                {activeDef?.description && (
+                {activeDef?.description && selectedId !== MAT.TOOL_TEMP && (
                   <p className="text-[11px] text-slate-300/90 truncate max-w-[230px] sm:max-w-[380px]">
                     {activeDef.description}
                   </p>
@@ -682,31 +705,30 @@ export default function App() {
               </div>
             )}
 
-            {/* Temperature tool: pick the exact temperature to paint onto materials */}
+            {/* Temperature tool: compact so it leaves the world visible */}
             {selectedId === MAT.TOOL_TEMP && (
-              <div className="pointer-events-auto flex flex-col gap-1.5 self-start rounded-lg bg-[#14112b]/90 border border-white/10 px-3 py-2 text-xs w-[min(92vw,320px)]">
-                <div className="flex items-baseline justify-between">
-                  <span className="text-slate-300">Set temperature</span>
-                  <span className="font-mono-tabular text-base font-semibold text-white">{toolTemp}°C</span>
+              <div className="pointer-events-auto flex flex-col gap-1 self-start rounded-lg bg-[#14112b]/90 border border-white/10 px-2.5 py-1.5 text-xs w-[min(92vw,300px)]">
+                <div className="flex items-center gap-2">
+                  <input
+                    id="tool-temp-slider"
+                    type="range"
+                    min={-200}
+                    max={2000}
+                    step={1}
+                    value={toolTemp}
+                    onChange={(e) => setToolTemp(Number(e.target.value))}
+                    aria-label="Target temperature in Celsius"
+                    className="flex-1 min-w-0 h-8 cursor-pointer"
+                    style={{ accentColor: toolTemp < 0 ? '#38bdf8' : toolTemp > 400 ? '#f97316' : '#fbbf24' }}
+                  />
+                  <span className="font-mono-tabular w-14 text-right text-sm font-semibold text-white">{toolTemp}°C</span>
                 </div>
-                <input
-                  id="tool-temp-slider"
-                  type="range"
-                  min={-200}
-                  max={2000}
-                  step={1}
-                  value={toolTemp}
-                  onChange={(e) => setToolTemp(Number(e.target.value))}
-                  aria-label="Target temperature in Celsius"
-                  className="w-full h-8 cursor-pointer"
-                  style={{ accentColor: toolTemp < 0 ? '#38bdf8' : toolTemp > 400 ? '#f97316' : '#fbbf24' }}
-                />
-                <div className="flex flex-wrap gap-1">
+                <div className="flex gap-1 overflow-x-auto pb-0.5">
                   {[-196, -50, 0, 22, 100, 500, 1000, 1500].map((t) => (
                     <button
                       key={t}
                       onClick={() => setToolTemp(t)}
-                      className={`min-h-9 px-2 rounded border font-mono-tabular cursor-pointer ${
+                      className={`shrink-0 min-h-8 px-2 rounded border font-mono-tabular cursor-pointer ${
                         toolTemp === t ? 'bg-white text-[#14112b] border-white' : 'border-white/20 text-slate-200 hover:bg-white/10'
                       }`}
                     >
