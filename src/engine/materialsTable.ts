@@ -641,6 +641,7 @@ export function buildPaletteTextureData(): Uint8Array {
     else if (id === MAT.BUS_WIRE) tag = 13;
     else if (id === MAT.PORTAL_A || id === MAT.PORTAL_B) tag = 14;
     else if (id === MAT.LAVA) tag = 15;
+    else if (id === MAT.DIAMOND) tag = 16;
     tex[p2 + 2] = tag;
     tex[p2 + 3] = Math.min(255, Math.round(Math.min(1, MAT_CONDUCT_HEAT[id]) * 255));
   }

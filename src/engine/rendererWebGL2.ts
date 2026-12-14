@@ -358,6 +358,25 @@ void main() {
   } else if (tag == 14) {
     float pulse = sin(uTick * 0.25 + float(c.x + c.y)) * 0.11;
     col = clamp(col + vec3(pulse, pulse, 0.0), 0.0, 1.0);
+  } else if (tag == 16) {
+    // Diamond: cut facets in two diagonal directions, bright facet edges, a slow shimmer and rare sparkles
+    float da = float(c.x + c.y);
+    float db = float(c.x - c.y);
+    float fa = floor(da / 9.0);
+    float fb = floor(db / 9.0);
+    float fh = hash21(vec2(fa, fb) + 3.7);
+    vec3 deepC = vec3(0.30, 0.74, 0.92);
+    vec3 lightC = vec3(0.80, 0.97, 1.0);
+    vec3 violetC = vec3(0.60, 0.56, 0.96);
+    col = mix(deepC, lightC, fh);
+    col = mix(col, violetC, smoothstep(0.75, 1.0, hash21(vec2(fb, fa) + 9.1)) * 0.55);
+    float edge = (mod(da, 9.0) < 1.0 || mod(db, 9.0) < 1.0) ? 1.0 : 0.0;
+    col = mix(col, vec3(1.0), edge * 0.5);
+    float sweep = fract((da - uTime * 14.0) / 64.0);
+    float band = smoothstep(0.0, 0.05, sweep) * (1.0 - smoothstep(0.05, 0.15, sweep));
+    col += vec3(0.5, 0.7, 0.8) * band * 0.55;
+    float sp = hash21(vec2(c) + floor(uTime * 3.0));
+    if (sp > 0.985) col = vec3(1.0);
   }
 
   // 2. Stable per-cell color variation from hash of cell index (+/- 6% luminance)

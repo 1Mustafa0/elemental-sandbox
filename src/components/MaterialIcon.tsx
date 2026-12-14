@@ -198,11 +198,17 @@ export const MaterialIcon: React.FC<MaterialIconProps> = ({
         );
       case MAT.DIAMOND:
         return (
-          <g stroke="#181a24" strokeWidth="1.8" strokeLinejoin="round">
-            <polygon points="14,11 34,11 42,20 24,40 6,20" fill="#a5f3fc" />
-            <polyline points="6,20 42,20" fill="none" />
-            <polyline points="14,11 18,20 24,40 30,20 34,11" fill="none" />
-            <polygon points="18,20 24,11 30,20" fill="#ecfeff" />
+          <g stroke="#181a24" strokeWidth="1.6" strokeLinejoin="round">
+            <polygon points="6,20 18,20 24,41" fill="#38a8d8" />
+            <polygon points="18,20 30,20 24,41" fill="#7fd8f2" />
+            <polygon points="30,20 42,20 24,41" fill="#2b8fc4" />
+            <polygon points="6,20 14,11 18,20" fill="#a9ecfa" />
+            <polygon points="14,11 24,11 18,20" fill="#e6fbff" />
+            <polygon points="24,11 18,20 30,20" fill="#c4f2fb" />
+            <polygon points="24,11 34,11 30,20" fill="#8fdcf2" />
+            <polygon points="34,11 42,20 30,20" fill="#5bbfe6" />
+            <path d="M39 5v6M36 8h6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+            <path d="M9 30v4M7 32h4" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" fill="none" />
           </g>
         );
       case MAT.STONE:
