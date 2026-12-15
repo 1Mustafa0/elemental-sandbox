@@ -219,6 +219,12 @@ export class SandboxSimulation {
     this.grid.setCell(x, y, id, this.rng, customTemp, tapSourceId);
   };
 
+  public setCellData = (x: number, y: number, value: number): void => {
+    if (!this.grid.inBounds(x, y)) return;
+    this.grid.data[y * this.grid.width + x] = value;
+    this.grid.wakeCell(x, y);
+  };
+
   public spawnEntity = (
     kind: Entity['kind'],
     x: number,

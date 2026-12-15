@@ -111,7 +111,7 @@ export default function App() {
   // Initialize simulation once with lively Frog Pond backdrop for Title Screen
   if (!simRef.current) {
     const sim = new SandboxSimulation(settings.worldSize, settings.ambientTemp);
-    PRESETS[0].build(sim.width, sim.height, sim.setCell, sim.spawnEntity);
+    PRESETS[0].build(sim.width, sim.height, sim.setCell, sim.spawnEntity, sim.setCellData);
     simRef.current = sim;
     sandboxAudio.muted = settings.muted;
   }
@@ -237,7 +237,7 @@ export default function App() {
     const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
     sim.clear();
     clearUndo();
-    preset.build(sim.width, sim.height, sim.setCell, sim.spawnEntity);
+    preset.build(sim.width, sim.height, sim.setCell, sim.spawnEntity, sim.setCellData);
     sandboxAudio.playTap(600, 0.06, 0.05);
   }, []);
 

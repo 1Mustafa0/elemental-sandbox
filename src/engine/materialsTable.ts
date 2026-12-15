@@ -223,7 +223,7 @@ function stateToNum(state: MaterialState): number {
 function isWireConductorId(id: MatId): boolean {
   // Any non-tool, non-entity material whose electrical conductivity is at least 0.3 carries current
   // (steel, copper, mercury, gallium, salt water, acid, silicon, magnesium, molten metals, nanobots, water...)
-  if (id < MAT.ENT_BALL && MAT_CONDUCT_ELEC[id] >= 0.3 && id !== MAT.LIGHTNING && id !== MAT.TOOL_CHARGE) return true;
+  if (id < MAT.ENT_BALL && !(id >= MAT.WIRE && id <= MAT.E_INK) && MAT_CONDUCT_ELEC[id] >= 0.3 && id !== MAT.LIGHTNING && id !== MAT.TOOL_CHARGE) return true;
   return (
     id === MAT.WIRE ||
     id === MAT.METAL ||

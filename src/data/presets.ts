@@ -8,7 +8,8 @@ export interface PresetDefinition {
     w: number,
     h: number,
     setCell: (x: number, y: number, id: MatId, temp?: number, tapMat?: MatId) => void,
-    spawnEntity: (kind: 'ball' | 'crate' | 'bomb' | 'walker' | 'frog' | 'firefly' | 'spider' | 'fish', x: number, y: number) => void
+    spawnEntity: (kind: 'ball' | 'crate' | 'bomb' | 'walker' | 'frog' | 'firefly' | 'spider' | 'fish', x: number, y: number) => void,
+    setCellData?: (x: number, y: number, value: number) => void
   ) => void;
 }
 
@@ -247,6 +248,86 @@ export const PRESETS: PresetDefinition[] = [
         setCell(cx + 34, y, MAT.WICK, 22);
       }
       setCell(cx + 34, cy + 4, MAT.FIRE, 700);
+    },
+  },
+  {
+    id: 'calculator',
+    name: 'Binary Calculator',
+    subtitle: 'Working 4-bit adder built from bus gates. Flip the 8 switches (A on the left, B on the right); the 5 LEDs on the right show A + B in binary',
+    build: (w, h, setCell, _spawnEntity, setCellData) => {
+      // Layout is in local coordinates; (0,0) is the A-input encoder row. Everything sits at least 10 cells below the top.
+      const ox = Math.max(8, ((w - 60) >> 1) + 7);
+      const oy = Math.max(11, ((h - 40) >> 1) + 11);
+      const put = (x: number, y: number, id: MatId) => setCell(ox + x, oy + y, id, 22);
+      const bus = (x: number, y: number) => put(x, y, MAT.BUS_WIRE);
+      const r = 5; // row of the XOR gates
+      const STAGES = 5; // enough ripple iterations for 4-bit + 4-bit
+
+      // --- inputs: A = bits at x -6,-4,-2,0 ; B = bits at x 6,8,10,12 (bit 0 is the leftmost encoder) ---
+      const inputs: { x: number; on: boolean }[] = [
+        ...[-6, -4, -2, 0].map((x, j) => ({ x, on: j === 0 || j === 2 })), // A = 5
+        ...[6, 8, 10, 12].map((x, j) => ({ x, on: j === 0 || j === 1 })), // B = 3
+      ];
+      inputs.forEach(({ x, on }, idx) => {
+        const j = idx % 4;
+        put(x, 0, MAT.BUS_ENCODER);
+        const swY = j % 2 === 0 ? -3 : -8; // staggered so one tap never flips two switches
+        for (let y = -1; y > swY; y--) put(x, y, MAT.WIRE);
+        put(x, swY, MAT.SWITCH);
+        put(x, swY - 1, MAT.WIRE);
+        put(x, swY - 2, MAT.BATTERY_5V);
+        setCellData?.(ox + x, oy + swY, on ? 1 : 0);
+      });
+      for (const x of [-5, -3, -1, 7, 9, 11]) bus(x, 0);
+      for (let y = 1; y <= r + 4; y++) bus(0, y); // A column (stage 0 X)
+      for (let y = 1; y <= r + 3; y++) bus(6, y); // B column (stage 0 Y)
+
+      for (let k = 0; k < STAGES; k++) {
+        const xk = 8 * k;
+        const yk = xk + 6;
+        if (k > 0) {
+          for (let y = r; y <= r + 4; y++) bus(xk, y); // X column (sum so far)
+          // Y column (carry) comes up from the previous stage's carry route
+          for (let y = r - 1; y <= 12 + 2 * k; y++) bus(yk, y);
+        }
+        // XOR gate: left = X (stub), top = Y (stub)
+        bus(xk + 1, r);
+        bus(xk + 2, r);
+        put(xk + 3, r, MAT.GATE_XOR);
+        for (let x = xk + 3; x <= xk + 5; x++) bus(x, r - 1);
+        // sum out, crossing the Y column through a junction
+        for (let x = xk + 3; x <= xk + 5; x++) bus(x, r + 1);
+        put(yk, r + 1, MAT.JUNCTION);
+        bus(xk + 7, r + 1);
+        if (k === STAGES - 1) break;
+        // AND gate -> carry, shifted left by one bit
+        bus(xk + 1, r + 4);
+        bus(xk + 2, r + 4);
+        put(xk + 3, r + 4, MAT.GATE_AND);
+        for (let x = xk + 3; x <= xk + 5; x++) bus(x, r + 3);
+        bus(xk + 3, r + 5);
+        put(xk + 3, r + 6, MAT.SHIFT_LEFT);
+        const rk = 14 + 2 * k; // this stage's carry return row (staggered per stage)
+        for (let y = r + 7; y <= rk; y++) {
+          // the next stage's carry column crosses earlier return rows here
+          if (k > 0 && y === 14 + 2 * (k - 1)) put(xk + 3, y, MAT.JUNCTION);
+          else bus(xk + 3, y);
+        }
+        for (let x = xk + 4; x <= xk + 13; x++) {
+          if (k + 1 <= STAGES - 2 && x === xk + 11) put(x, rk, MAT.JUNCTION);
+          else bus(x, rk);
+        }
+      }
+
+      // --- output: 5 decoders (bit 0 leftmost) each lighting an LED below it ---
+      const ox0 = 8 * (STAGES - 1) + 8; // x of the sum column leaving the last XOR
+      for (let y = r + 1; y <= r + 4; y++) bus(ox0, y);
+      for (let x = ox0; x <= ox0 + 9; x++) {
+        if ((x - ox0) % 2 === 1) {
+          put(x, r + 4, MAT.BUS_DECODER);
+          put(x, r + 5, MAT.LED);
+        } else if (x !== ox0) bus(x, r + 4);
+      }
     },
   },
   {
