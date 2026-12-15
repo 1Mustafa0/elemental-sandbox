@@ -63,20 +63,6 @@ export interface WorldSnapshot {
   entities: Entity[];
 }
 
-/** Devices that are placed one per tap (not wires, not the LCD/heating-wire stroke materials). */
-export function isPlacedDevice(id: MatId): boolean {
-  if (id < MAT.WIRE || id > MAT.E_INK) return false;
-  return !(
-    id === MAT.WIRE ||
-    id === MAT.JUNCTION ||
-    id === MAT.BUS_WIRE ||
-    id === MAT.HEATING_WIRE ||
-    id === MAT.LCD ||
-    id === MAT.SLIDING_DOOR ||
-    id === MAT.STEAM_ENGINE
-  );
-}
-
 export class SandboxSimulation {
   public readonly rng: XorShift32;
   public readonly grid: Grid;
@@ -321,26 +307,6 @@ export class SandboxSimulation {
       return;
     }
 
-    // Electronic devices (gates, LEDs, batteries, chips...) are placed one at a time, never painted as a brush blob.
-    // Wires and bus wires stay brush strokes.
-    if (isPlacedDevice(toolId)) {
-      const dxs = cx - this.lastDeviceX;
-      const dys = cy - this.lastDeviceY;
-      if (this.deviceStrokeActive && dxs * dxs + dys * dys < 9) return; // dragging: one device per 3 cells
-      this.deviceStrokeActive = true;
-      this.lastDeviceX = cx;
-      this.lastDeviceY = cy;
-      if (this.grid.inBounds(cx, cy)) {
-        const i = cy * w + cx;
-        if (this.grid.type[i] === MAT.EMPTY) {
-          this.setCell(cx, cy, toolId, this.ambientTemp);
-        } else {
-          this.eraseThenPlaceDevice(cx, cy, toolId);
-        }
-      }
-      return;
-    }
-
     if (toolId === MAT.TOOL_TEMP) {
       const q = celsiusToHeatQ(this.toolTempC);
       const r2 = Math.max(2, radius * radius);
@@ -547,74 +513,6 @@ export class SandboxSimulation {
     );
     this.effects.step(this.rng);
     if ((this.tickCount & 1) === 0) this.ambientEffects();
-  }
-
-  /** Short on-screen names for placed devices (drawn when zoomed in so chips are recognisable). */
-  private static readonly DEVICE_GLYPH: Record<number, string> = {
-    [MAT.GATE_AND]: 'AND',
-    [MAT.GATE_OR]: 'OR',
-    [MAT.GATE_NOT]: 'NOT',
-    [MAT.GATE_XOR]: 'XOR',
-    [MAT.SHIFT_LEFT]: '×2',
-    [MAT.SHIFT_RIGHT]: '÷2',
-    [MAT.D_LATCH]: 'D',
-    [MAT.ADC]: 'ADC',
-    [MAT.E_INK]: 'E-ink',
-    [MAT.OSCILLATOR]: 'osc',
-    [MAT.REGULATOR]: '5V',
-    [MAT.BUS_ENCODER]: 'enc',
-    [MAT.BUS_DECODER]: 'dec',
-    [MAT.TEMP_SENSOR]: '°C',
-    [MAT.BATTERY_5V]: '5V',
-    [MAT.BATTERY_12V]: '12V',
-    [MAT.BATTERY_24V]: '24V',
-    [MAT.SWITCH]: 'sw',
-    [MAT.RELAY]: 'rly',
-    [MAT.DISABLER]: 'off',
-    [MAT.TESLA_COIL]: 'tesla',
-  };
-
-  /** Draws small text names above placed devices; call only when the view is zoomed in. */
-  public renderDeviceGlyphs(ctx: CanvasRenderingContext2D, sx: number, sy: number): void {
-    const g = this.grid;
-    const n = Math.min(g.slotCount, 900);
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.font = `700 ${Math.max(7, 2.3 * sy)}px system-ui, sans-serif`;
-    ctx.lineWidth = Math.max(1.5, sy * 0.5);
-    ctx.strokeStyle = 'rgba(12, 10, 30, 0.9)';
-    ctx.fillStyle = '#f1f5f9';
-    const w = g.width;
-    for (let s = 0; s < n; s++) {
-      const ci = g.slotCellIdx[s];
-      const label = SandboxSimulation.DEVICE_GLYPH[g.type[ci]];
-      if (!label) continue;
-      const px = ((ci % w) + 0.5) * sx;
-      const py = ((ci / w) | 0) * sy - sy * 0.4;
-      ctx.strokeText(label, px, py);
-      ctx.fillText(label, px, py);
-    }
-    ctx.restore();
-  }
-
-  private deviceStrokeActive = false;
-  private lastDeviceX = -99;
-  private lastDeviceY = -99;
-
-  /** Call when a new touch/stroke starts so the next device can be placed immediately. */
-  public beginStroke(): void {
-    this.deviceStrokeActive = false;
-  }
-
-  /** Replaces whatever is in the cell with a device, keeping the stroke tidy. */
-  private eraseThenPlaceDevice(x: number, y: number, id: MatId): void {
-    const i = y * this.grid.width + x;
-    const cur = this.grid.type[i];
-    // do not overwrite another device or a wire; only replace plain matter
-    if ((cur >= MAT.WIRE && cur <= MAT.E_INK) || cur === MAT.EMPTY) return;
-    this.grid.eraseCell(x, y);
-    this.setCell(x, y, id, this.ambientTemp);
   }
 
   private lastBoltTick = -99;

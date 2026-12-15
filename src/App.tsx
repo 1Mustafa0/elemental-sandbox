@@ -527,14 +527,12 @@ export default function App() {
         overlayCtx.clearRect(0, 0, targetW, targetH);
         sim.renderEntities(overlayCtx, scaleX, scaleY);
         drawPresetLabels(overlayCtx, sim, scaleX, scaleY);
-        if (viewRef.current.s >= 2) sim.renderDeviceGlyphs(overlayCtx, scaleX, scaleY);
       } else {
         // Fallback 2D canvas path only if WebGL2 is unavailable
         overlayCtx.imageSmoothingEnabled = false;
         sim.renderToContext(overlayCtx, viewModeRef.current);
         sim.renderOverlays(overlayCtx, scaleX, scaleY);
         drawPresetLabels(overlayCtx, sim, scaleX, scaleY);
-        if (viewRef.current.s >= 2) sim.renderDeviceGlyphs(overlayCtx, scaleX, scaleY);
       }
 
       // Draw subtle brush preview cursor when hovering
@@ -789,7 +787,6 @@ export default function App() {
     const toolId = selectedIdRef.current;
     if (toolId !== MAT.TOOL_PROBE && toolId !== MAT.TOOL_CHARGE) pushUndo();
     setIsDrawing(true);
-    sim.beginStroke();
     if (toolId === MAT.TOOL_PROBE) {
       // Grab nearest entity or toggle Switch
       let nearest: Entity | null = null;
