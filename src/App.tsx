@@ -951,6 +951,11 @@ export default function App() {
                   <span className="text-slate-400 hidden sm:inline">
                     · {activeDef?.state}
                   </span>
+                  {activeDef && activeDef.id < MAT.ENT_BALL && activeDef.conductElec >= 0.3 && (
+                    <span className="text-lime-300 text-[11px]">
+                      ⚡ {activeDef.conductElec >= 0.85 ? 'Excellent' : activeDef.conductElec >= 0.55 ? 'Good' : 'Fair'} conductor
+                    </span>
+                  )}
                 </div>
                 {activeDef?.description && selectedId !== MAT.TOOL_TEMP && (
                   <p className="text-xs text-slate-200 truncate max-w-[230px] sm:max-w-[380px]">
@@ -967,6 +972,9 @@ export default function App() {
                   {inspectDef ? inspectDef.name : 'Air'}
                 </span>
                 <span className="text-amber-200">{Math.round(inspectInfo.temp)}°C</span>
+                {inspectDef && inspectDef.conductElec > 0 && (
+                  <span className="text-lime-300" title="Electrical conductivity (0 to 1)">σ{inspectDef.conductElec.toFixed(2)}</span>
+                )}
                 {inspectInfo.volt > 0.1 && <span className="text-sky-300">{inspectInfo.volt.toFixed(1)}V</span>}
                 {inspectInfo.bus > 0 && <span className="text-indigo-300">Bus:{inspectInfo.bus}</span>}
               </div>
