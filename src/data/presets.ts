@@ -1,4 +1,4 @@
-import { MAT, MatId, PresetView } from '../types/sandbox';
+import { MAT, MatId, PresetView, PresetLabel } from '../types/sandbox';
 
 export interface PresetDefinition {
   id: string;
@@ -248,6 +248,58 @@ export const PRESETS: PresetDefinition[] = [
         setCell(cx + 34, y, MAT.WICK, 22);
       }
       setCell(cx + 34, cy + 4, MAT.FIRE, 700);
+    },
+  },
+  {
+    id: 'waterlevel',
+    name: 'Water Level Meter',
+    subtitle: 'Salt-water tank with a live rail on one wall and 5 probes on the other. Each LED lights when the water reaches its probe. Pour or remove water to try it',
+    build: (w, h, setCell) => {
+      const TW = 10; // interior width (kept narrow: current fades as it crosses the water)
+      const TH = 44; // interior height
+      const x0 = Math.floor(w / 2) - 14; // left wall (live rail)
+      const x1 = x0 + TW + 1; // right wall
+      const floorY = Math.min(h - 14, Math.floor(h * 0.5) + 28); // base of the tank
+      const put = (x: number, y: number, id: MatId) => setCell(x, y, id, 22);
+
+      // base slab and glass walls
+      for (let x = x0 - 8; x <= x1 + 14; x++) {
+        put(x, floorY + 1, MAT.STONE);
+        put(x, floorY + 2, MAT.STONE);
+      }
+      for (let x = x0; x <= x1; x++) put(x, floorY, MAT.GLASS);
+      for (let y = floorY - TH; y < floorY; y++) {
+        put(x0, y, MAT.GLASS);
+        put(x1, y, MAT.GLASS);
+      }
+
+      // power: 5V battery -> wire into the left wall, which is a full-height live rail touching the water
+      put(x0 - 5, floorY - 1, MAT.BATTERY_5V);
+      for (let x = x0 - 4; x <= x0; x++) put(x, floorY - 1, MAT.WIRE);
+      for (let y = floorY - TH; y < floorY; y++) put(x0, y, MAT.WIRE);
+
+      // five probes through the right wall; each runs out to its own LED
+      const heights = [4, 12, 20, 28, 36];
+      const labels: PresetLabel[] = [];
+      heights.forEach((hh, i) => {
+        const y = floorY - hh;
+        for (let x = x1; x <= x1 + 4; x++) put(x, y, MAT.WIRE);
+        put(x1 + 5, y, MAT.LED);
+        const pct = Math.round(((i + 1) / heights.length) * 100);
+        labels.push({ x: x1 + 12, y, text: `${pct}%`, size: 2.2, color: '#94a3b8' });
+      });
+
+      // starting water: surface at 14 cells (2 probes wet)
+      for (let y = floorY - 14; y < floorY; y++) {
+        for (let x = x0 + 1; x < x1; x++) put(x, y, MAT.SALT_WATER);
+      }
+
+      labels.push({ x: x0 + TW / 2 + 1, y: floorY - TH - 5, text: 'Water level meter', size: 3, color: '#7dd3fc' });
+      labels.push({ x: x0 + TW / 2 + 1, y: floorY + 7, text: 'Pour or erase water: LEDs follow the level', size: 2, color: '#a3e635' });
+      return {
+        labels,
+        focus: { x: x0 - 8, y: floorY - TH - 16, w: TW + 38, h: TH + 28 },
+      };
     },
   },
   {
