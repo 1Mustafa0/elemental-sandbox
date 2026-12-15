@@ -303,6 +303,65 @@ export const PRESETS: PresetDefinition[] = [
     },
   },
   {
+    id: 'dam',
+    name: 'Smart Dam',
+    subtitle: 'A reservoir fills behind a concrete dam. Gauge probes light LEDs by water level; at 80% a sensor opens the spillway drain, at lower levels it closes again',
+    build: (w, h, setCell) => {
+      const ox = Math.max(10, Math.floor(w / 2) - 36);
+      const F = Math.min(h - 8, Math.floor(h * 0.5) + 34); // ground surface row
+      const put = (x: number, y: number, id: MatId) => setCell(ox + x, F + y, id, 22);
+      const labels: PresetLabel[] = [];
+
+      // ground slab (4 thick) and the cliff that holds the reservoir on the left
+      for (let x = -8; x <= 66; x++) for (let y = 0; y < 4; y++) put(x, y, MAT.STONE);
+      for (let x = -8; x <= -2; x++) for (let y = -46; y < 0; y++) put(x, y, MAT.STONE);
+      // soil + grass downstream of the dam
+      for (let x = 37; x <= 66; x++) put(x, -1, MAT.SOIL);
+      for (let x = 44; x <= 66; x++) put(x, -2, MAT.GRASS);
+
+      // reservoir (starts at 15 cells deep) and the river feeding it
+      for (let y = -15; y < 0; y++) for (let x = -1; x <= 29; x++) put(x, y, MAT.WATER);
+      setCell(ox + 0, F - 38, MAT.TAP, 22, MAT.WATER);
+      setCell(ox + 3, F - 38, MAT.TAP, 22, MAT.WATER);
+
+      // dam wall: 7 thick, 34 high
+      for (let x = 30; x <= 36; x++) for (let y = -34; y < 0; y++) put(x, y, MAT.CONCRETE_SOLID);
+
+      // gauge: live pole standing in the water, powered by a battery under the ground
+      put(11, 2, MAT.BATTERY_5V);
+      for (let x = 12; x <= 24; x++) put(x, 2, MAT.WIRE);
+      for (let y = 0; y <= 1; y++) put(24, y, MAT.WIRE);
+      for (let y = -33; y < 0; y++) put(24, y, MAT.WIRE);
+
+      // five probes (tips in the water, wires through the wall, LEDs on the downstream face)
+      const levels = [6, 12, 18, 24, 30];
+      levels.forEach((lv, i) => {
+        const y = -lv;
+        const control = lv === 24;
+        const wireEnd = control ? 37 : 40;
+        for (let x = 27; x <= wireEnd; x++) put(x, y, MAT.WIRE);
+        if (control) {
+          // inverter: gate closed (LED on) while the level is below 80%
+          put(38, y, MAT.GATE_NOT);
+          put(39, y, MAT.WIRE);
+          put(40, y, MAT.LED);
+          for (let yy = y + 1; yy <= y + 4; yy++) put(39, yy, MAT.WIRE);
+          for (let x = 32; x <= 38; x++) put(x, y + 4, MAT.WIRE);
+          put(31, y + 4, MAT.DISABLER); // powered = spillway shut
+          put(30, y + 4, MAT.DRAIN); // spillway: removes water at the dam face
+          labels.push({ x: ox + 47, y: F + y, text: 'spillway shut', size: 2.2, color: '#fda4af' });
+        } else {
+          put(41, y, MAT.LED);
+          labels.push({ x: ox + 47, y: F + y, text: `${Math.round(((i + 1) / levels.length) * 100)}%`, size: 2.2, color: '#94a3b8' });
+        }
+      });
+
+      labels.push({ x: ox + 14, y: F - 52, text: 'Smart dam', size: 3, color: '#7dd3fc' });
+      labels.push({ x: ox + 28, y: F + 8, text: 'Reservoir fills; the sensor opens the spillway at 80%', size: 2, color: '#a3e635' });
+      return { labels, focus: { x: ox - 10, y: F - 68, w: 86, h: 84 } };
+    },
+  },
+  {
     id: 'reactor',
     name: 'Nuclear Reactor',
     subtitle: 'Water-cooled uranium core with a steel jacket, steam engines and a lamp. Drain the water to cause a meltdown',
