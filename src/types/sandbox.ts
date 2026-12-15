@@ -293,3 +293,21 @@ export interface SandboxSettings {
   gravityAngle: number; // degrees, 0 = down
   muted: boolean;
 }
+
+/** Text drawn over the world by a preset (explanations, live readouts). Coordinates are grid cells. */
+export interface PresetLabel {
+  x: number;
+  y: number;
+  text: string;
+  /** text height in grid cells */
+  size?: number;
+  color?: string;
+  /** live number: bits read from switches (on/off) or LEDs (lit), summed as binary, shown after `text` */
+  bits?: { cells: [number, number][]; kind: 'switch' | 'led' };
+}
+
+/** Optional extras returned by a preset: overlay labels and the area the camera should zoom to. */
+export interface PresetView {
+  labels?: PresetLabel[];
+  focus?: { x: number; y: number; w: number; h: number };
+}

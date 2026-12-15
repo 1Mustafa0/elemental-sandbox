@@ -54,6 +54,39 @@ function loadInitialSaves(): SaveSlot[] {
   return [];
 }
 
+/** Draws a preset's text labels (and live binary readouts) on the 2D overlay canvas. */
+function drawPresetLabels(ctx: CanvasRenderingContext2D, sim: SandboxSimulation, sx: number, sy: number): void {
+  const labels = sim.labels;
+  if (!labels.length) return;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < labels.length; i++) {
+    const l = labels[i];
+    let text = l.text;
+    if (l.bits) {
+      let v = 0;
+      for (let j = 0; j < l.bits.cells.length; j++) {
+        const [cx, cy] = l.bits.cells[j];
+        const idx = cy * sim.width + cx;
+        const on = l.bits.kind === 'switch' ? sim.grid.data[idx] > 0 : sim.grid.getVolt(idx) > 1;
+        if (on) v |= 1 << j;
+      }
+      text += String(v);
+    }
+    ctx.font = `600 ${Math.max(8, (l.size ?? 3) * sy)}px system-ui, sans-serif`;
+    ctx.lineWidth = Math.max(2, sy * 0.6);
+    ctx.strokeStyle = 'rgba(15, 12, 35, 0.9)';
+    ctx.fillStyle = l.color ?? '#e2e8f0';
+    const px = l.x * sx;
+    const py = l.y * sy;
+    ctx.strokeText(text, px, py);
+    ctx.fillText(text, px, py);
+  }
+  ctx.restore();
+}
+
 export default function App() {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [settings, setSettings] = useState<SandboxSettings>(loadInitialSettings);
@@ -237,7 +270,24 @@ export default function App() {
     const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
     sim.clear();
     clearUndo();
-    preset.build(sim.width, sim.height, sim.setCell, sim.spawnEntity, sim.setCellData);
+    const view = preset.build(sim.width, sim.height, sim.setCell, sim.spawnEntity, sim.setCellData);
+    sim.labels = (view && view.labels) || [];
+    // Zoom the camera onto the preset's area of interest (e.g. the calculator) once the world is on screen
+    window.setTimeout(() => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect || !rect.width) return;
+      const f = view && view.focus;
+      if (!f) {
+        applyView(1, 0, 0);
+        return;
+      }
+      const px = rect.width / sim.width;
+      const py = rect.height / sim.height;
+      const s = Math.max(1, Math.min(8, Math.min(rect.width / (f.w * px), rect.height / (f.h * py))));
+      const cx = (f.x + f.w / 2) * px;
+      const cy = (f.y + f.h / 2) * py;
+      applyView(s, rect.width / 2 - cx * s, rect.height / 2 - cy * s);
+    }, 150);
     sandboxAudio.playTap(600, 0.06, 0.05);
   }, []);
 
@@ -476,11 +526,13 @@ export default function App() {
 
         overlayCtx.clearRect(0, 0, targetW, targetH);
         sim.renderEntities(overlayCtx, scaleX, scaleY);
+        drawPresetLabels(overlayCtx, sim, scaleX, scaleY);
       } else {
         // Fallback 2D canvas path only if WebGL2 is unavailable
         overlayCtx.imageSmoothingEnabled = false;
         sim.renderToContext(overlayCtx, viewModeRef.current);
         sim.renderOverlays(overlayCtx, scaleX, scaleY);
+        drawPresetLabels(overlayCtx, sim, scaleX, scaleY);
       }
 
       // Draw subtle brush preview cursor when hovering

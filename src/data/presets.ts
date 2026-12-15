@@ -1,4 +1,4 @@
-import { MAT, MatId } from '../types/sandbox';
+import { MAT, MatId, PresetView, PresetLabel } from '../types/sandbox';
 
 export interface PresetDefinition {
   id: string;
@@ -10,7 +10,7 @@ export interface PresetDefinition {
     setCell: (x: number, y: number, id: MatId, temp?: number, tapMat?: MatId) => void,
     spawnEntity: (kind: 'ball' | 'crate' | 'bomb' | 'walker' | 'frog' | 'firefly' | 'spider' | 'fish', x: number, y: number) => void,
     setCellData?: (x: number, y: number, value: number) => void
-  ) => void;
+  ) => PresetView | void;
 }
 
 export const PRESETS: PresetDefinition[] = [
@@ -257,7 +257,7 @@ export const PRESETS: PresetDefinition[] = [
     build: (w, h, setCell, _spawnEntity, setCellData) => {
       // Layout is in local coordinates; (0,0) is the A-input encoder row. Everything sits at least 10 cells below the top.
       const ox = Math.max(8, ((w - 60) >> 1) + 7);
-      const oy = Math.max(11, ((h - 40) >> 1) + 11);
+      const oy = Math.max(16, ((h - 40) >> 1) + 16);
       const put = (x: number, y: number, id: MatId) => setCell(ox + x, oy + y, id, 22);
       const bus = (x: number, y: number) => put(x, y, MAT.BUS_WIRE);
       const r = 5; // row of the XOR gates
@@ -328,6 +328,24 @@ export const PRESETS: PresetDefinition[] = [
           put(x, r + 5, MAT.LED);
         } else if (x !== ox0) bus(x, r + 4);
       }
+
+      // --- explanation labels + live readouts, and the camera focus ---
+      const labels: PresetLabel[] = [];
+      const L = (x: number, y: number, text: string, size = 3, color = '#e2e8f0', bits?: PresetLabel['bits']) =>
+        labels.push({ x: ox + x, y: oy + y, text, size, color, bits });
+      const swCells = (xs: number[]): [number, number][] =>
+        xs.map((x, j) => [ox + x, oy + (j % 2 === 0 ? -3 : -8)] as [number, number]);
+      L(-4, -15.5, 'A = ', 2.2, '#7dd3fc', { cells: swCells([-6, -4, -2, 0]), kind: 'switch' });
+      L(10, -15.5, 'B = ', 2.2, '#fda4af', { cells: swCells([6, 8, 10, 12]), kind: 'switch' });
+      L(3, -4, '+', 3.5, '#e2e8f0');
+      [-6, -4, -2, 0, 6, 8, 10, 12].forEach((x, i) => L(x, -12.5, String(1 << (i % 4)), 1.4, '#94a3b8'));
+      L(32, -6, 'Tap a switch to flip it', 2, '#a3e635');
+      for (let j = 0; j < 5; j++) L(ox0 + 1 + 2 * j, r + 8, String(1 << j), 1.4, '#94a3b8');
+      L(ox0 + 5, r + 11.5, 'A + B = ', 2.4, '#fde68a', {
+        cells: Array.from({ length: 5 }, (_, j) => [ox + ox0 + 1 + 2 * j, oy + r + 5] as [number, number]),
+        kind: 'led',
+      });
+      return { labels, focus: { x: ox - 9, y: oy - 30, w: 70, h: 62 } };
     },
   },
   {

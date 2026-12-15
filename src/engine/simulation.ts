@@ -2,7 +2,7 @@ import { drawCreature } from './creatureRender';
 import { drawBody } from './bodyRender';
 import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
 import { MATERIAL_BY_ID } from '../data/materials';
-import { Entity, MAT, MatId, SaveSlot, ViewMode, WorldSize } from '../types/sandbox';
+import { Entity, MAT, MatId, PresetLabel, SaveSlot, ViewMode, WorldSize } from '../types/sandbox';
 import { sandboxAudio } from './audio';
 import { EffectsSystem } from './effects';
 import { ElectronicsSolver, LaserRay, TeslaArc, LASER_DX, LASER_DY } from './electronics';
@@ -68,6 +68,8 @@ export class SandboxSimulation {
   public readonly grid: Grid;
   public readonly electronics: ElectronicsSolver;
   public readonly effects: EffectsSystem = new EffectsSystem();
+  /** Text overlays set by presets; cleared whenever the world is cleared or resized. */
+  public labels: PresetLabel[] = [];
 
   public entities: Entity[] = [];
   private nextEntityId = 1;
@@ -172,6 +174,7 @@ export class SandboxSimulation {
     this.entities.length = 0;
     this.electronics.clearOverlays();
     this.effects.clear();
+    this.labels = [];
     this.tickCount = 0;
     this.nextEntityId = 1;
   }
@@ -184,6 +187,7 @@ export class SandboxSimulation {
     this.entities.length = 0;
     this.electronics.clearOverlays();
     this.effects.clear();
+    this.labels = [];
     this.tickCount = 0;
     this.nextEntityId = 1;
   }
@@ -194,6 +198,7 @@ export class SandboxSimulation {
     this.entities.length = 0;
     this.electronics.clearOverlays();
     this.effects.clear();
+    this.labels = [];
     this.tickCount = 0;
     this.nextEntityId = 1;
   }
@@ -1310,6 +1315,7 @@ export class SandboxSimulation {
   }
 
   public deserialize(slot: SaveSlot): void {
+    this.labels = [];
     const b64ToU8 = (b64: string) => {
       const bin = atob(b64);
       const arr = new Uint8Array(bin.length);
