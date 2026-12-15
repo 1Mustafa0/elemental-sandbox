@@ -161,7 +161,7 @@ export const MANUAL_PULSE_CUTOFF = 0.8;
 export const FX_MAX_SPARKS = 512;
 export const FX_MAX_EMBERS = 384;
 export const FX_MAX_FLASHES = 32;
-export const FX_MAX_TRACERS = 128;
+export const FX_MAX_TRACERS = 768;
 
 /** Spark & ember kinematics tuned for crisp short-lived glowing trails. */
 export const FX_SPARK_GRAVITY = 0.11;

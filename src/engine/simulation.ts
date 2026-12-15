@@ -345,6 +345,7 @@ export class SandboxSimulation {
     }
 
     if (toolId === MAT.LIGHTNING) {
+      this.spawnBoltVisual(cx, cy);
       this.electronics.spawnLightningBolt(this.grid, this.rng, cx, cy, 55, 24, this.stepHooks);
       return;
     }
@@ -501,6 +502,67 @@ export class SandboxSimulation {
     );
     this.effects.step(this.rng);
     if ((this.tickCount & 1) === 0) this.ambientEffects();
+  }
+
+  private lastBoltTick = -99;
+
+  /**
+   * Visible lightning strike: a forked, jagged bolt from the top of the sky down to the strike point,
+   * drawn as fading tracers (blue glow + white core) plus a flash, sparks, shake and thunder.
+   * Purely cosmetic (Math.random); the physical bolt is still spawned by the electronics solver.
+   */
+  private spawnBoltVisual(cx: number, cy: number): void {
+    if (this.tickCount - this.lastBoltTick < 8) return; // hold-to-draw: one strike at a time
+    this.lastBoltTick = this.tickCount;
+    const fx = this.effects;
+    const sx = cx + (Math.random() - 0.5) * Math.min(40, this.grid.width * 0.15);
+    const sy = Math.max(0, cy - Math.max(60, this.grid.height * 0.7));
+    // midpoint displacement from sky to strike point
+    let pts: number[][] = [[sx, sy], [cx, cy]];
+    let disp = Math.hypot(cx - sx, cy - sy) * 0.22;
+    for (let level = 0; level < 5; level++) {
+      const next: number[][] = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const mx = (a[0] + b[0]) / 2 + (Math.random() - 0.5) * 2 * disp;
+        const my = (a[1] + b[1]) / 2 + (Math.random() - 0.5) * disp * 0.4;
+        next.push(a, [mx, my]);
+      }
+      next.push(pts[pts.length - 1]);
+      pts = next;
+      disp *= 0.55;
+    }
+    const draw = (p: number[][], life: number, glowW: number, coreW: number) => {
+      for (let i = 0; i < p.length - 1; i++) {
+        fx.spawnTracer(p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], life + 6, 0.35, 0.65, 1.0, glowW);
+        fx.spawnTracer(p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], life, 0.95, 0.98, 1.0, coreW);
+      }
+    };
+    draw(pts, 18, 3.2, 1.0);
+    // forks
+    const forks = 2 + ((Math.random() * 3) | 0);
+    for (let f = 0; f < forks; f++) {
+      const start = pts[4 + ((Math.random() * (pts.length - 8)) | 0)];
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      const branch: number[][] = [[start[0], start[1]]];
+      let bx = start[0], by = start[1];
+      const n = 6 + ((Math.random() * 6) | 0);
+      for (let k = 0; k < n; k++) {
+        bx += dir * (1 + Math.random() * 3.5);
+        by += 1.5 + Math.random() * 3.5;
+        if (by >= cy) break;
+        branch.push([bx, by]);
+      }
+      draw(branch, 13, 1.8, 0.6);
+    }
+    fx.spawnFlash(cx, cy, 20, 12, 0.6, 0.8, 1.0);
+    for (let k = 0; k < 14; k++) {
+      const a = Math.random() * Math.PI;
+      const s = 0.8 + Math.random() * 2;
+      fx.spawnSpark(cx, cy, Math.cos(a) * s * (Math.random() < 0.5 ? -1 : 1), -Math.sin(a) * s, 10 + Math.random() * 12, 0.75, 0.9, 1.0);
+    }
+    this.shake = Math.max(this.shake, 0.22);
+    sandboxAudio.playThunder();
   }
 
   /** Screen-shake strength 0..1, set by explosions and decayed by the UI each frame. */

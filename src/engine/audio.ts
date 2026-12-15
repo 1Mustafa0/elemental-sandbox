@@ -122,6 +122,31 @@ class SandboxAudio {
     osc.stop(now + 0.09);
   }
 
+  /** Lightning strike: sharp crack followed by a low rumble. */
+  public playThunder() {
+    this.lastAmbientAt = 0;
+    this.burst(6000, 0.6, 0.09, 0.09, 'highpass', 1500);
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(70, now + 0.03);
+    osc.frequency.exponentialRampToValueAtTime(24, now + 0.7);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 160;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.12, now + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
+    osc.connect(lp);
+    lp.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.78);
+  }
+
   /** Water hitting something hot: soft hiss. */
   public playHiss() {
     this.burst(5200, 0.7, 0.16, 0.03, 'highpass', 3000);

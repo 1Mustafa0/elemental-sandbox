@@ -64,6 +64,7 @@ export class EffectsSystem {
   public readonly tracerR = new Float32Array(FX_MAX_TRACERS);
   public readonly tracerG = new Float32Array(FX_MAX_TRACERS);
   public readonly tracerB = new Float32Array(FX_MAX_TRACERS);
+  public readonly tracerW = new Float32Array(FX_MAX_TRACERS).fill(0.7);
   private tracerWriteCursor = 0;
 
   public clear(): void {
@@ -167,7 +168,8 @@ export class EffectsSystem {
     life = 8,
     r = 1.0,
     g = 0.32,
-    b = 0.45
+    b = 0.45,
+    width = 0.7
   ): void {
     let idx: number;
     if (this.tracerCount < FX_MAX_TRACERS) {
@@ -185,6 +187,7 @@ export class EffectsSystem {
     this.tracerR[idx] = r;
     this.tracerG[idx] = g;
     this.tracerB[idx] = b;
+    this.tracerW[idx] = width;
   }
 
   public step(rng: XorShift32): void {
@@ -274,6 +277,7 @@ export class EffectsSystem {
           this.tracerR[i] = this.tracerR[last];
           this.tracerG[i] = this.tracerG[last];
           this.tracerB[i] = this.tracerB[last];
+          this.tracerW[i] = this.tracerW[last];
         }
       } else {
         this.tracerLife[i] = rem;

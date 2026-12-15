@@ -993,12 +993,12 @@ export class WebGL2SandboxRenderer {
 
     // 4. Tracers
     for (let i = 0; i < effects.tracerCount && verts + 6 <= maxVerts; i++) {
-      const a = (effects.tracerLife[i] / effects.tracerMaxLife[i]) * 0.75;
+      const a = Math.min(1, effects.tracerLife[i] / effects.tracerMaxLife[i]) * (effects.tracerW[i] > 0.75 ? 0.5 : 0.9);
       verts = this.pushSegmentQuad(
         verts,
         effects.tracerX1[i], effects.tracerY1[i],
         effects.tracerX2[i], effects.tracerY2[i],
-        0.7,
+        effects.tracerW[i],
         effects.tracerR[i], effects.tracerG[i], effects.tracerB[i], a
       );
     }
