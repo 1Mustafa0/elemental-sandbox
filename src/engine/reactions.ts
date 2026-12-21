@@ -328,6 +328,14 @@ export function processSpecialReaction(
     else if (x < w - 1 && isLiquid(grid.type[i + 1])) src = i + 1;
     else if (y > 0 && isLiquid(grid.type[i - w])) src = i - w;
     if (src < 0) return true;
+    {
+      let deg0 = 0;
+      if (y > 0 && grid.type[i - w] === MAT.PUMP) deg0++;
+      if (y < h - 1 && grid.type[i + w] === MAT.PUMP) deg0++;
+      if (x > 0 && grid.type[i - 1] === MAT.PUMP) deg0++;
+      if (x < w - 1 && grid.type[i + 1] === MAT.PUMP) deg0++;
+      if (deg0 >= 2) return true; // mid-pipe cells only carry; liquid enters at an end
+    }
     grid.wakeCell(x, y);
 
     const n = w * h;
@@ -366,7 +374,12 @@ export function processSpecialReaction(
         else if (cx > 0 && grid.type[c - 1] === MAT.EMPTY) out = c - 1;
         else if (c + w < n && grid.type[c + w] === MAT.EMPTY) out = c + w;
       }
-      if (out >= 0 && dist >= bestDist && (dist > 0 || qt === 1)) {
+      let cdeg = 0;
+      if (c >= w && grid.type[c - w] === MAT.PUMP) cdeg++;
+      if (c + w < n && grid.type[c + w] === MAT.PUMP) cdeg++;
+      if (cx > 0 && grid.type[c - 1] === MAT.PUMP) cdeg++;
+      if (cx < w - 1 && grid.type[c + 1] === MAT.PUMP) cdeg++;
+      if (out >= 0 && dist >= bestDist && ((c !== i && cdeg <= 1) || qt === 1)) {
         // Do not output into the cell the liquid is taken from
         if (out !== src) {
           best = c;
@@ -390,9 +403,7 @@ export function processSpecialReaction(
     // A multi-cell pipe must carry the liquid somewhere new; a lone pump lifts it upward.
     if (qt > 1) {
       if (best === i) return true;
-      // One-way flow: only the lower end draws liquid in (ties go left to right)
-      const by2 = (best / w) | 0;
-      if (by2 > y || (by2 === y && best % w < x)) return true;
+      // flow runs from the end that touches liquid to the far end of the pipe
     }
     if (qt === 1) {
       if (y < 2 || grid.type[i - w] !== MAT.EMPTY) {
