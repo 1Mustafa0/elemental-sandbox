@@ -319,8 +319,8 @@ export function processSpecialReaction(
 
   if (id === MAT.PUMP) {
     if (disabled) return true;
-    // Pump pipe: every connected pump cell is one pipe. A cell touching liquid draws it in and
-    // releases it at the far end of the pipe (farthest connected cell with a free outlet).
+    // Pump pipe (any thickness): connected pump cells form one pipe. A cell that touches liquid
+    // draws it in and releases it at the far, dry end of the pipe.
     if ((tickCount + x) % 2 !== 0) return true;
     let src = -1;
     if (isLiquid(grid.type[i + w])) src = i + w;
@@ -328,14 +328,6 @@ export function processSpecialReaction(
     else if (x < w - 1 && isLiquid(grid.type[i + 1])) src = i + 1;
     else if (y > 0 && isLiquid(grid.type[i - w])) src = i - w;
     if (src < 0) return true;
-    {
-      let deg0 = 0;
-      if (y > 0 && grid.type[i - w] === MAT.PUMP) deg0++;
-      if (y < h - 1 && grid.type[i + w] === MAT.PUMP) deg0++;
-      if (x > 0 && grid.type[i - 1] === MAT.PUMP) deg0++;
-      if (x < w - 1 && grid.type[i + 1] === MAT.PUMP) deg0++;
-      if (deg0 >= 2) return true; // mid-pipe cells only carry; liquid enters at an end
-    }
     grid.wakeCell(x, y);
 
     const n = w * h;
@@ -350,9 +342,8 @@ export function processSpecialReaction(
     pipeQ[qt++] = i;
     pipeSeen[i] = pipeStamp;
     pipePar[i] = -1;
-    let best = -1;
     let bestOut = -1;
-    let bestDist = -1;
+    let bestDist = 0;
     let dist = 0;
     let levelEnd = 1;
     while (qh < qt && qt < PIPE_MAX) {
@@ -362,58 +353,42 @@ export function processSpecialReaction(
       }
       const c = pipeQ[qh++];
       const cx = c % w;
-      const par = pipePar[c];
-      // Which neighbour continues the pipe direction (parent -> c)?
-      let pref = -1;
-      if (par >= 0) pref = c + (c - par);
-      let out = -1;
-      if (pref >= 0 && pref < n && Math.abs((pref % w) - cx) <= 1 && grid.type[pref] === MAT.EMPTY) out = pref;
-      else {
-        if (c >= w && grid.type[c - w] === MAT.EMPTY) out = c - w;
-        else if (cx < w - 1 && grid.type[c + 1] === MAT.EMPTY) out = c + 1;
-        else if (cx > 0 && grid.type[c - 1] === MAT.EMPTY) out = c - 1;
-        else if (c + w < n && grid.type[c + w] === MAT.EMPTY) out = c + w;
-      }
-      let cdeg = 0;
-      if (c >= w && grid.type[c - w] === MAT.PUMP) cdeg++;
-      if (c + w < n && grid.type[c + w] === MAT.PUMP) cdeg++;
-      if (cx > 0 && grid.type[c - 1] === MAT.PUMP) cdeg++;
-      if (cx < w - 1 && grid.type[c + 1] === MAT.PUMP) cdeg++;
-      if (out >= 0 && dist >= bestDist && ((c !== i && cdeg <= 1) || qt === 1)) {
-        // Do not output into the cell the liquid is taken from
-        if (out !== src) {
-          best = c;
-          bestOut = out;
-          bestDist = dist;
-        }
-      }
       const nb0 = c >= w ? c - w : -1;
       const nb1 = c + w < n ? c + w : -1;
       const nb2 = cx > 0 ? c - 1 : -1;
       const nb3 = cx < w - 1 ? c + 1 : -1;
+      let wet = false;
+      let out = -1;
+      const par = pipePar[c];
+      const pref = par >= 0 ? c + (c - par) : -1;
       for (let k = 0; k < 4; k++) {
         const nb = k === 0 ? nb0 : k === 1 ? nb1 : k === 2 ? nb2 : nb3;
-        if (nb < 0 || grid.type[nb] !== MAT.PUMP || pipeSeen[nb] === pipeStamp) continue;
-        pipeSeen[nb] = pipeStamp;
-        pipePar[nb] = c;
-        pipeQ[qt++] = nb;
+        if (nb < 0) continue;
+        const nt = grid.type[nb];
+        if (isLiquid(nt)) wet = true;
+        else if (nt === MAT.EMPTY) {
+          if (out < 0 || nb === pref) out = nb;
+        } else if (nt === MAT.PUMP && pipeSeen[nb] !== pipeStamp) {
+          pipeSeen[nb] = pipeStamp;
+          pipePar[nb] = c;
+          pipeQ[qt++] = nb;
+        }
+      }
+      // outlet: the farthest cell that is dry and has a free neighbour
+      if (!wet && out >= 0 && dist >= bestDist && c !== i) {
+        bestDist = dist;
+        bestOut = out;
       }
     }
-    if (best < 0 || bestOut < 0) return true;
-    // A multi-cell pipe must carry the liquid somewhere new; a lone pump lifts it upward.
-    if (qt > 1) {
-      if (best === i) return true;
-      // flow runs from the end that touches liquid to the far end of the pipe
-    }
     if (qt === 1) {
-      if (y < 2 || grid.type[i - w] !== MAT.EMPTY) {
-        let ty = y - 1;
-        const limit = Math.max(0, y - 60);
-        while (ty >= limit && isLiquid(grid.type[ty * w + x])) ty--;
-        if (ty < limit || grid.type[ty * w + x] !== MAT.EMPTY) return true;
-        bestOut = ty * w + x;
-      } else bestOut = i - w;
+      // lone pump cell: lift the liquid up its column
+      let ty = y - 1;
+      const limit = Math.max(0, y - 60);
+      while (ty >= limit && isLiquid(grid.type[ty * w + x])) ty--;
+      if (ty < limit || grid.type[ty * w + x] !== MAT.EMPTY) return true;
+      bestOut = ty * w + x;
     }
+    if (bestOut < 0 || bestOut === src) return true;
     grid.swapCells(src, bestOut);
     const ox = bestOut % w;
     const oy = (bestOut / w) | 0;
