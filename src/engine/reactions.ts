@@ -214,6 +214,7 @@ export function explodeGrid(
  */
 const PIPE_MAX = 900;
 const pipeQ = new Int32Array(PIPE_MAX + 8);
+const pipeScore = new Int32Array(PIPE_MAX + 8);
 let pipeSeen = new Uint32Array(0);
 let pipePar = new Int32Array(0);
 let pipeStamp = 0;
@@ -378,14 +379,37 @@ export function processSpecialReaction(
           pipeQ[qt++] = nb;
         }
       }
-      // outlet: the farthest cell that is dry and has a free neighbour
-      if (!wet && out >= 0 && c !== i) {
+    }
+    if (qt > 1) {
+      // Outlet = the leading face of the pipe: cells drawn last, releasing along the drawing direction
+      let maxSc = -9999;
+      for (let k = 0; k < qt; k++) {
+        const c = pipeQ[k];
         let sc = (grid.data[c] - grid.data[i]) & 255;
         if (sc >= 248) sc -= 256;
-        if (sc > bestScore || (sc === bestScore && dist >= bestDist)) {
-          bestScore = sc;
-          bestDist = dist;
-          bestOut = out;
+        pipeScore[k] = sc;
+        if (sc > maxSc) maxSc = sc;
+      }
+      let ex = 0, ey = 0, en = 0, px = 0, py = 0, pn = 0;
+      for (let k = 0; k < qt; k++) {
+        const c = pipeQ[k];
+        const sc = pipeScore[k];
+        if (sc >= maxSc - 1) { ex += c % w; ey += (c / w) | 0; en++; }
+        else if (sc >= maxSc - 9 && sc <= maxSc - 4) { px += c % w; py += (c / w) | 0; pn++; }
+      }
+      if (en > 0 && pn > 0 && maxSc > 2) {
+        const ddx = ex / en - px / pn;
+        const ddy = ey / en - py / pn;
+        const ax = Math.abs(ddx) >= Math.abs(ddy);
+        const dirs = ax
+          ? [ddx >= 0 ? 1 : -1, ddy >= 0 ? w : -w]
+          : [ddy >= 0 ? w : -w, ddx >= 0 ? 1 : -1];
+        for (let k = 0; k < qt && bestOut < 0; k++) {
+          if (pipeScore[k] < maxSc - 2) continue;
+          const c = pipeQ[k];
+          const o = c + dirs[0];
+          const wrap = Math.abs(dirs[0]) === 1 && ((o / w) | 0) !== ((c / w) | 0);
+          if (!wrap && o >= 0 && o < n && grid.type[o] === MAT.EMPTY) bestOut = o;
         }
       }
     }
