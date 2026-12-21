@@ -513,6 +513,7 @@ export class SandboxSimulation {
     );
     this.effects.step(this.rng);
     if ((this.tickCount & 1) === 0) this.ambientEffects();
+    if ((this.tickCount & 3) === 0) this.thermalShock();
   }
 
   private lastBoltTick = -99;
@@ -584,6 +585,29 @@ export class SandboxSimulation {
    * (smoke over flames, sparks off molten material, bubbles in boiling liquid).
    * Uses Math.random so the deterministic simulation RNG is never touched.
    */
+  /** Glass cracks into sand-like shards when a neighbour differs by 150 °C or more. */
+  private thermalShock(): void {
+    const g = this.grid;
+    const w = g.width;
+    const h = g.height;
+    for (let n = 0; n < 60; n++) {
+      const x = this.rng.nextInt(w);
+      const y = this.rng.nextInt(h);
+      const i = y * w + x;
+      if (g.type[i] !== MAT.GLASS) continue;
+      const tg = HEAT_Q_TO_C[g.heat[i]];
+      let worst = 0;
+      if (x > 0) worst = Math.max(worst, Math.abs(tg - HEAT_Q_TO_C[g.heat[i - 1]]) * (g.type[i - 1] === 0 ? 0 : 1));
+      if (x < w - 1) worst = Math.max(worst, Math.abs(tg - HEAT_Q_TO_C[g.heat[i + 1]]) * (g.type[i + 1] === 0 ? 0 : 1));
+      if (y > 0) worst = Math.max(worst, Math.abs(tg - HEAT_Q_TO_C[g.heat[i - w]]) * (g.type[i - w] === 0 ? 0 : 1));
+      if (y < h - 1) worst = Math.max(worst, Math.abs(tg - HEAT_Q_TO_C[g.heat[i + w]]) * (g.type[i + w] === 0 ? 0 : 1));
+      if (worst >= 150 && this.rng.chance(0.25)) {
+        this.setCell(x, y, MAT.SAND, tg);
+        this.effects.spawnSpark(x + 0.5, y + 0.5, (Math.random() - 0.5) * 0.8, -0.4, 12, 0.8, 0.9, 1.0);
+      }
+    }
+  }
+
   private ambientEffects(): void {
     const g = this.grid;
     const w = g.width;

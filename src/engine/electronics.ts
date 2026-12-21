@@ -897,6 +897,14 @@ export class ElectronicsSolver {
           bVal = grid.getBus(i - w);
           hasBus = true;
         }
+        if (!hasBus) {
+          // Plain-wire mode: 5 V paints black, 12 V (or more) clears.
+          let wv = 0;
+          if (x > 0 && isWireConductor(grid.type[i - 1]) && !isBusNode(grid.type[i - 1])) wv = Math.max(wv, grid.getVolt(i - 1));
+          if (y > 0 && isWireConductor(grid.type[i - w]) && !isBusNode(grid.type[i - w])) wv = Math.max(wv, grid.getVolt(i - w));
+          if (wv >= 10) grid.data[i] = 0;
+          else if (wv >= LOGIC_HIGH_VOLT) grid.data[i] = 3;
+        }
         if (hasBus) {
           const prev = grid.slotBus[s];
           grid.slotBus[s] = bVal;
