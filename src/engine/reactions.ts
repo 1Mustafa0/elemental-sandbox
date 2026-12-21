@@ -314,10 +314,34 @@ export function processSpecialReaction(
   if (id === MAT.PUMP) {
     if (disabled) return true;
     if (y > 1 && y < h - 1) {
-      const below = i + w;
-      const above = i - w;
-      if (isLiquid(grid.type[below]) && grid.type[above] === MAT.EMPTY) {
-        grid.swapCells(below, above);
+      // Intake: directly below, else the nearest liquid just below-left/right or two cells down
+      let below = -1;
+      if (isLiquid(grid.type[i + w])) below = i + w;
+      else if (x > 0 && isLiquid(grid.type[i + w - 1])) below = i + w - 1;
+      else if (x < w - 1 && isLiquid(grid.type[i + w + 1])) below = i + w + 1;
+      else if (y < h - 2 && grid.type[i + w] === MAT.EMPTY && isLiquid(grid.type[i + 2 * w])) below = i + 2 * w;
+      if (below >= 0) {
+        grid.wakeCell(x, y);
+        // Lift the liquid up the column: it lands on the first free cell above the pump
+        // (looking through up to 60 cells of liquid, stopping at any solid).
+        let ty = y - 1;
+        const limit = Math.max(0, y - 60);
+        while (ty >= limit) {
+          const tt = grid.type[ty * w + x];
+          if (tt === MAT.EMPTY) break;
+          if (!isLiquid(tt)) {
+            ty = -1;
+            break;
+          }
+          ty--;
+        }
+        if (ty >= limit && grid.type[ty * w + x] === MAT.EMPTY) {
+          grid.swapCells(below, ty * w + x);
+          grid.wakeCell(x, ty);
+          const bx = below % w;
+          const by = (below / w) | 0;
+          for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (grid.inBounds(bx + ox, by + oy)) grid.wakeCell(bx + ox, by + oy);
+        }
       }
     }
     return true;
