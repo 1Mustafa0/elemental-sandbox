@@ -277,6 +277,9 @@ export class SandboxSimulation {
     return ent;
   };
 
+  /** Draw order of the pump pipe being painted (flow runs from the first cell drawn to the last). */
+  private pumpOrder = 0;
+
   public paintBrush(
     cx: number,
     cy: number,
@@ -393,6 +396,7 @@ export class SandboxSimulation {
       [MAT.VINE]: 4,
       [MAT.MOSS]: 5,
     };
+    if (toolId === MAT.PUMP) this.pumpOrder = (this.pumpOrder + 1) & 255;
     const seedSpecies = SPECIES[toolId] ?? 0;
     const placeSeed = seedSpecies !== 0;
     const st = placeSeed ? STATE_POWDER : MAT_STATE[toolId];
@@ -434,6 +438,7 @@ export class SandboxSimulation {
               this.grid.data[ny * w + nx] = seedSpecies;
             } else {
               this.setCell(nx, ny, toolId);
+              if (toolId === MAT.PUMP) this.grid.data[ny * w + nx] = this.pumpOrder;
               if (toolId === MAT.LASER) this.grid.data[ny * w + nx] = this.laserDir & 7;
             }
           }

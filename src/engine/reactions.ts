@@ -344,6 +344,7 @@ export function processSpecialReaction(
     pipePar[i] = -1;
     let bestOut = -1;
     let bestDist = 0;
+    let bestScore = -9999;
     let dist = 0;
     let levelEnd = 1;
     while (qh < qt && qt < PIPE_MAX) {
@@ -369,15 +370,23 @@ export function processSpecialReaction(
         else if (nt === MAT.EMPTY) {
           if (out < 0 || nb === pref) out = nb;
         } else if (nt === MAT.PUMP && pipeSeen[nb] !== pipeStamp) {
+          // One-way pipe: only follow cells drawn at or after the intake (draw order is in data)
+          const od = (grid.data[nb] - grid.data[i]) & 255;
+          if (od > 127 && od < 248) continue;
           pipeSeen[nb] = pipeStamp;
           pipePar[nb] = c;
           pipeQ[qt++] = nb;
         }
       }
       // outlet: the farthest cell that is dry and has a free neighbour
-      if (!wet && out >= 0 && dist >= bestDist && c !== i) {
-        bestDist = dist;
-        bestOut = out;
+      if (!wet && out >= 0 && c !== i) {
+        let sc = (grid.data[c] - grid.data[i]) & 255;
+        if (sc >= 248) sc -= 256;
+        if (sc > bestScore || (sc === bestScore && dist >= bestDist)) {
+          bestScore = sc;
+          bestDist = dist;
+          bestOut = out;
+        }
       }
     }
     if (qt === 1) {
