@@ -212,6 +212,12 @@ export function explodeGrid(
  * Returns true if the cell finished its action (moved, died, consumed, or static special),
  * or false if general kinematics (Powder/Liquid/Gas movement) should still run afterward.
  */
+const PIPE_MAX = 900;
+const pipeQ = new Int32Array(PIPE_MAX + 8);
+let pipeSeen = new Uint32Array(0);
+let pipePar = new Int32Array(0);
+let pipeStamp = 0;
+
 export function processSpecialReaction(
   grid: Grid,
   rng: XorShift32,
@@ -313,35 +319,99 @@ export function processSpecialReaction(
 
   if (id === MAT.PUMP) {
     if (disabled) return true;
-    if (y > 1 && y < h - 1) {
-      // Intake: directly below, else the nearest liquid just below-left/right or two cells down
-      let below = -1;
-      if (isLiquid(grid.type[i + w])) below = i + w;
-      else if (x > 0 && isLiquid(grid.type[i + w - 1])) below = i + w - 1;
-      else if (x < w - 1 && isLiquid(grid.type[i + w + 1])) below = i + w + 1;
-      else if (y < h - 2 && grid.type[i + w] === MAT.EMPTY && isLiquid(grid.type[i + 2 * w])) below = i + 2 * w;
-      if (below >= 0) {
-        grid.wakeCell(x, y);
-        // Lift the liquid up the column: it lands on the first free cell above the pump
-        // (looking through up to 60 cells of liquid, stopping at any solid).
+    // Pump pipe: every connected pump cell is one pipe. A cell touching liquid draws it in and
+    // releases it at the far end of the pipe (farthest connected cell with a free outlet).
+    if ((tickCount + x) % 2 !== 0) return true;
+    let src = -1;
+    if (isLiquid(grid.type[i + w])) src = i + w;
+    else if (x > 0 && isLiquid(grid.type[i - 1])) src = i - 1;
+    else if (x < w - 1 && isLiquid(grid.type[i + 1])) src = i + 1;
+    else if (y > 0 && isLiquid(grid.type[i - w])) src = i - w;
+    if (src < 0) return true;
+    grid.wakeCell(x, y);
+
+    const n = w * h;
+    if (pipeSeen.length !== n) {
+      pipeSeen = new Uint32Array(n);
+      pipePar = new Int32Array(n);
+      pipeStamp = 0;
+    }
+    pipeStamp++;
+    let qh = 0;
+    let qt = 0;
+    pipeQ[qt++] = i;
+    pipeSeen[i] = pipeStamp;
+    pipePar[i] = -1;
+    let best = -1;
+    let bestOut = -1;
+    let bestDist = -1;
+    let dist = 0;
+    let levelEnd = 1;
+    while (qh < qt && qt < PIPE_MAX) {
+      if (qh === levelEnd) {
+        dist++;
+        levelEnd = qt;
+      }
+      const c = pipeQ[qh++];
+      const cx = c % w;
+      const par = pipePar[c];
+      // Which neighbour continues the pipe direction (parent -> c)?
+      let pref = -1;
+      if (par >= 0) pref = c + (c - par);
+      let out = -1;
+      if (pref >= 0 && pref < n && Math.abs((pref % w) - cx) <= 1 && grid.type[pref] === MAT.EMPTY) out = pref;
+      else {
+        if (c >= w && grid.type[c - w] === MAT.EMPTY) out = c - w;
+        else if (cx < w - 1 && grid.type[c + 1] === MAT.EMPTY) out = c + 1;
+        else if (cx > 0 && grid.type[c - 1] === MAT.EMPTY) out = c - 1;
+        else if (c + w < n && grid.type[c + w] === MAT.EMPTY) out = c + w;
+      }
+      if (out >= 0 && dist >= bestDist && (dist > 0 || qt === 1)) {
+        // Do not output into the cell the liquid is taken from
+        if (out !== src) {
+          best = c;
+          bestOut = out;
+          bestDist = dist;
+        }
+      }
+      const nb0 = c >= w ? c - w : -1;
+      const nb1 = c + w < n ? c + w : -1;
+      const nb2 = cx > 0 ? c - 1 : -1;
+      const nb3 = cx < w - 1 ? c + 1 : -1;
+      for (let k = 0; k < 4; k++) {
+        const nb = k === 0 ? nb0 : k === 1 ? nb1 : k === 2 ? nb2 : nb3;
+        if (nb < 0 || grid.type[nb] !== MAT.PUMP || pipeSeen[nb] === pipeStamp) continue;
+        pipeSeen[nb] = pipeStamp;
+        pipePar[nb] = c;
+        pipeQ[qt++] = nb;
+      }
+    }
+    if (best < 0 || bestOut < 0) return true;
+    // A multi-cell pipe must carry the liquid somewhere new; a lone pump lifts it upward.
+    if (qt > 1) {
+      if (best === i) return true;
+      // One-way flow: only the lower end draws liquid in (ties go left to right)
+      const by2 = (best / w) | 0;
+      if (by2 > y || (by2 === y && best % w < x)) return true;
+    }
+    if (qt === 1) {
+      if (y < 2 || grid.type[i - w] !== MAT.EMPTY) {
         let ty = y - 1;
         const limit = Math.max(0, y - 60);
-        while (ty >= limit) {
-          const tt = grid.type[ty * w + x];
-          if (tt === MAT.EMPTY) break;
-          if (!isLiquid(tt)) {
-            ty = -1;
-            break;
-          }
-          ty--;
-        }
-        if (ty >= limit && grid.type[ty * w + x] === MAT.EMPTY) {
-          grid.swapCells(below, ty * w + x);
-          grid.wakeCell(x, ty);
-          const bx = below % w;
-          const by = (below / w) | 0;
-          for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (grid.inBounds(bx + ox, by + oy)) grid.wakeCell(bx + ox, by + oy);
-        }
+        while (ty >= limit && isLiquid(grid.type[ty * w + x])) ty--;
+        if (ty < limit || grid.type[ty * w + x] !== MAT.EMPTY) return true;
+        bestOut = ty * w + x;
+      } else bestOut = i - w;
+    }
+    grid.swapCells(src, bestOut);
+    const ox = bestOut % w;
+    const oy = (bestOut / w) | 0;
+    const sx = src % w;
+    const sy = (src / w) | 0;
+    for (let oyy = -1; oyy <= 1; oyy++) {
+      for (let oxx = -1; oxx <= 1; oxx++) {
+        if (grid.inBounds(ox + oxx, oy + oyy)) grid.wakeCell(ox + oxx, oy + oyy);
+        if (grid.inBounds(sx + oxx, sy + oyy)) grid.wakeCell(sx + oxx, sy + oyy);
       }
     }
     return true;

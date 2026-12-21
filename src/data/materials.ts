@@ -271,7 +271,9 @@ export const MATERIALS_LIST: MaterialDef[] = [
     conductElec: 0,
     acidResistant: true,
     strong: true,
-    description: 'Pumps liquids upward from below to above. Controlled by adjacent Disabler.',
+    meltTemp: 900,
+    meltInto: MAT.MOLTEN_METAL,
+    description: 'Metal pipe pump. Draw it as a pipe from a liquid to anywhere: liquid touching it is carried to the far end. Melts at 900 C. Controlled by adjacent Disabler.',
   },
   {
     id: MAT.WATER,
