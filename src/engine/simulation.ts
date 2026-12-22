@@ -615,6 +615,12 @@ export class SandboxSimulation {
   }
 
   private litLamps = 0;
+  private flowWater = 0;
+  private flowSand = 0;
+  private flowLava = 0;
+  private flowFire = 0;
+  private panWater = 0;
+  private panSand = 0;
 
   /** Sounds of moving water, falling powder, molten pools and active machines. */
   private flowSounds(): void {
@@ -647,8 +653,19 @@ export class SandboxSimulation {
         sandX += x;
       }
     }
-    if (water > 0) sandboxAudio.playWater(Math.min(1, water / 6), (waterX / water / w) * 2 - 1);
-    if (sand > 0) sandboxAudio.playSand(Math.min(1, sand / 6), (sandX / sand / w) * 2 - 1);
+    // estimate the real number of moving cells from the sample, then smooth it
+    const scale = (w * (h - 1)) / 700;
+    const k = 0.35;
+    this.flowWater += (water * scale - this.flowWater) * k;
+    this.flowSand += (sand * scale - this.flowSand) * k;
+    this.flowLava += (molten * scale - this.flowLava) * k;
+    if (water > 0) this.panWater = (waterX / water / w) * 2 - 1;
+    if (sand > 0) this.panSand = (sandX / sand / w) * 2 - 1;
+    // loudness grows with the square root of the amount, like many small sources together
+    const loud = (cells: number, full: number) => (cells < 3 ? 0 : Math.min(1, Math.sqrt(cells / full)));
+    sandboxAudio.setLayer('water', loud(this.flowWater, 500), this.panWater);
+    sandboxAudio.setLayer('sand', loud(this.flowSand, 500), this.panSand);
+    sandboxAudio.setLayer('lava', loud(this.flowLava, 900));
     if (molten > 0 && Math.random() < Math.min(0.25, molten * 0.02)) sandboxAudio.playMolten();
 
     if (soundEvents.pump > 0) sandboxAudio.playPump();
@@ -711,6 +728,8 @@ export class SandboxSimulation {
         }
       }
     }
+    this.flowFire += ((fire * w * h) / samples - this.flowFire) * 0.35;
+    sandboxAudio.setLayer('fire', this.flowFire < 3 ? 0 : Math.min(1, Math.sqrt(this.flowFire / 700)));
     if (fire > 0 && Math.random() < Math.min(0.7, fire * 0.12)) sandboxAudio.playCrackle(Math.min(1, fire / 8));
     if (bubbles > 0 && Math.random() < Math.min(0.8, bubbles * 0.25)) sandboxAudio.playBubble();
     if (hiss > 0 && Math.random() < 0.15) sandboxAudio.playHiss();

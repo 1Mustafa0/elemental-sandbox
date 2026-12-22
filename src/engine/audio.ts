@@ -197,20 +197,52 @@ class SandboxAudio {
     this.burst(5200, 0.7, 0.16, 0.03, 'highpass', 3000);
   }
 
-  /** Running or falling water: soft filtered noise, louder with more flow. pan -1..1. */
-  public playWater(amount = 0.5, pan = 0) {
-    if (!this.gate('water', 0.09)) return;
-    this.lastAmbientAt = 0;
-    this.nextPan = pan;
-    this.burst(500 + Math.random() * 900, 0.9, 0.09 + Math.random() * 0.06, 0.012 + 0.03 * amount, 'bandpass', 900 + Math.random() * 700);
-  }
+  private layers: Record<string, { gain: GainNode; pan: StereoPannerNode | null }> = {};
+  private loopNoise: AudioBuffer | null = null;
 
-  /** Falling sand and powders: a quick dry hiss. */
-  public playSand(amount = 0.5, pan = 0) {
-    if (!this.gate('sand', 0.08)) return;
-    this.lastAmbientAt = 0;
-    this.nextPan = pan;
-    this.burst(3200 + Math.random() * 1800, 0.5, 0.06 + Math.random() * 0.04, 0.01 + 0.022 * amount, 'highpass');
+  /**
+   * Continuous sound bed (water, sand, fire, lava). `level` 0..1 follows how much is really
+   * moving or burning. It fades out by itself if not refreshed, so pause/mute go silent.
+   */
+  public setLayer(name: 'water' | 'sand' | 'fire' | 'lava', level: number, pan = 0) {
+    if (level <= 0.01 && !this.layers[name]) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    let layer = this.layers[name];
+    if (!layer) {
+      if (!this.loopNoise) {
+        const len = Math.floor(ctx.sampleRate * 2);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        this.loopNoise = buf;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = this.loopNoise;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = name === 'water' ? 'bandpass' : name === 'sand' ? 'highpass' : 'lowpass';
+      f.frequency.value = name === 'water' ? 750 : name === 'sand' ? 3800 : name === 'fire' ? 420 : 130;
+      f.Q.value = name === 'water' ? 0.7 : 0.5;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      src.connect(f);
+      f.connect(gain);
+      if (panner) {
+        gain.connect(panner);
+        panner.connect(this.dest(ctx));
+      } else gain.connect(this.dest(ctx));
+      src.start(0, Math.random());
+      layer = this.layers[name] = { gain, pan: panner };
+    }
+    const now = ctx.currentTime;
+    const max = name === 'water' ? 0.09 : name === 'sand' ? 0.05 : name === 'fire' ? 0.11 : 0.16;
+    const g = layer.gain.gain;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(Math.min(1, level) * max, now, 0.08);
+    g.setTargetAtTime(0, now + 0.3, 0.12);
+    if (layer.pan) layer.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.1);
   }
 
   /** Glass cracking: a few bright, quickly dying pings plus a noise tick. */
