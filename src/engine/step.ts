@@ -626,6 +626,24 @@ function moveLiquid(
   const vel = (flags & CELL_FLAG_VEL_MASK) >> CELL_FLAG_VEL_SHIFT;
   const types = grid.type;
 
+  // Buoyancy: mercury is so dense that sand, gravel and other powders under it float up
+  if (id === MAT.MERCURY) {
+    const ux = x + gx;
+    const uy = y + gy;
+    if (ux >= 0 && ux < w && uy >= 0 && uy < h) {
+      const ui = uy * w + ux;
+      const tu = types[ui];
+      if (tu !== MAT.URANIUM && MAT_STATE[tu] === STATE_POWDER && MAT_DENSITY[tu] < density) {
+        grid.wakeCell(x, y);
+        grid.wakeCell(ux, uy);
+        if (rng.chance(0.6)) {
+          grid.swapCellsXY(x, y, i, ux, uy, ui);
+          return;
+        }
+      }
+    }
+  }
+
   // 1. Straight fall: accelerate up to MAX_FALL_SPEED in air/gas, or swap 1 step with lighter liquid
   const nx1 = x + gx;
   const ny1 = y + gy;
