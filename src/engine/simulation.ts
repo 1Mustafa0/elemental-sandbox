@@ -591,15 +591,34 @@ export class SandboxSimulation {
    * (smoke over flames, sparks off molten material, bubbles in boiling liquid).
    * Uses Math.random so the deterministic simulation RNG is never touched.
    */
-  /** Glass cracks into sand-like shards when a neighbour differs by 150 °C or more. */
+  /** Sudden temperature differences crack glass (into shards) and hot stone (into gravel). */
   private thermalShock(): void {
     const g = this.grid;
     const w = g.width;
     const h = g.height;
-    for (let n = 0; n < 60; n++) {
+    const samples = Math.max(60, (w * h) >> 4);
+    for (let n = 0; n < samples; n++) {
       const x = this.rng.nextInt(w);
       const y = this.rng.nextInt(h);
       const i = y * w + x;
+      if (g.type[i] === MAT.STONE) {
+        // Hot rock quenched by something cold splits into gravel
+        const ts = HEAT_Q_TO_C[g.heat[i]];
+        if (ts < 300) continue;
+        const nbs = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
+        const quenched = nbs.some((k) => {
+          if (k < 0) return false;
+          const t = g.type[k];
+          const wet = t === MAT.WATER || t === MAT.SALT_WATER || t === MAT.ICE || t === MAT.SNOW || t === MAT.LIQUID_NITROGEN;
+          return wet && ts - HEAT_Q_TO_C[g.heat[k]] >= 200;
+        });
+        if (quenched && this.rng.chance(0.7)) {
+          this.setCell(x, y, MAT.GRAVEL, ts);
+          sandboxAudio.playMaterial(MAT.STONE);
+          this.effects.spawnSpark(x + 0.5, y + 0.5, (Math.random() - 0.5) * 0.8, -0.5, 14, 0.8, 0.78, 0.72);
+        }
+        continue;
+      }
       if (g.type[i] !== MAT.GLASS) continue;
       const tg = HEAT_Q_TO_C[g.heat[i]];
       let worst = 0;
@@ -607,7 +626,7 @@ export class SandboxSimulation {
       if (x < w - 1) worst = Math.max(worst, Math.abs(tg - HEAT_Q_TO_C[g.heat[i + 1]]) * (g.type[i + 1] === 0 ? 0 : 1));
       if (y > 0) worst = Math.max(worst, Math.abs(tg - HEAT_Q_TO_C[g.heat[i - w]]) * (g.type[i - w] === 0 ? 0 : 1));
       if (y < h - 1) worst = Math.max(worst, Math.abs(tg - HEAT_Q_TO_C[g.heat[i + w]]) * (g.type[i + w] === 0 ? 0 : 1));
-      if (worst >= 150 && this.rng.chance(0.25)) {
+      if (worst >= 150 && this.rng.chance(0.05)) {
         this.setCell(x, y, MAT.SAND, tg);
         sandboxAudio.playGlassBreak((x / w) * 2 - 1);
         this.effects.spawnSpark(x + 0.5, y + 0.5, (Math.random() - 0.5) * 0.8, -0.4, 12, 0.8, 0.9, 1.0);
