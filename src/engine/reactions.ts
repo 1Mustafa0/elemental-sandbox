@@ -890,7 +890,7 @@ export function processSpecialReaction(
       }
     } else if (y < h - 1) {
       const below = grid.type[i + w];
-      if (below === MAT.WET_SOIL || (below === MAT.SOIL && rng.chance(0.25))) {
+      if (below === MAT.WET_SOIL) {
         let plant: number;
         if (species === 1) plant = MAT.GRASS;
         else if (species === 2) plant = MAT.FLOWER;
@@ -905,6 +905,13 @@ export function processSpecialReaction(
       }
     }
   } else if (id === MAT.GRASS || id === MAT.BAMBOO || id === MAT.FLOWER) {
+    // A plant cannot hang in the air: with nothing under it, it falls
+    if (y < h - 1 && grid.type[i + w] === MAT.EMPTY) {
+      grid.swapCells(i, i + w);
+      grid.wakeCell(x, y + 1);
+      if (y > 0) grid.wakeCell(x, y - 1);
+      return true;
+    }
     if (rng.chance(0.014) && y > 2) {
       const maxH = id === MAT.BAMBOO ? 18 : id === MAT.FLOWER ? 5 : 4;
       let stemBelow = 0;
@@ -913,9 +920,8 @@ export function processSpecialReaction(
         else break;
       }
       const rootY = y + stemBelow + 1;
-      const onSoil =
-        rootY < h &&
-        (grid.type[rootY * w + x] === MAT.WET_SOIL || grid.type[rootY * w + x] === MAT.SOIL);
+      // plants need water: they only grow out of wet soil
+      const onSoil = rootY < h && grid.type[rootY * w + x] === MAT.WET_SOIL;
       if (onSoil && stemBelow < maxH && grid.type[i - w] === MAT.EMPTY) {
         grid.setCell(x, y - 1, id, rng);
       }
