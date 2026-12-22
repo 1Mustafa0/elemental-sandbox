@@ -4,6 +4,7 @@ import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
 import { MATERIAL_BY_ID } from '../data/materials';
 import { Entity, MAT, MatId, PresetLabel, SaveSlot, ViewMode, WorldSize } from '../types/sandbox';
 import { sandboxAudio, soundEvents } from './audio';
+import { BedKind, soundFamily } from './soundbank';
 import { EffectsSystem } from './effects';
 import { ElectronicsSolver, LaserRay, TeslaArc, LASER_DX, LASER_DY } from './electronics';
 import { Grid } from './grid';
@@ -615,58 +616,41 @@ export class SandboxSimulation {
   }
 
   private litLamps = 0;
-  private flowWater = 0;
-  private flowSand = 0;
-  private flowLava = 0;
-  private flowFire = 0;
-  private panWater = 0;
-  private panSand = 0;
-
+  private flowAmount: Partial<Record<BedKind, number>> = {};
+  private flowPan: Partial<Record<BedKind, number>> = {};
   /** Sounds of moving water, falling powder, molten pools and active machines. */
   private flowSounds(): void {
     const g = this.grid;
     const w = g.width;
     const h = g.height;
-    let water = 0;
-    let waterX = 0;
-    let sand = 0;
-    let sandX = 0;
-    let molten = 0;
+    const cells: Partial<Record<BedKind, number>> = {};
+    const xs: Partial<Record<BedKind, number>> = {};
     for (let n = 0; n < 700; n++) {
       const x = (Math.random() * w) | 0;
       const y = (Math.random() * (h - 1)) | 0;
       const i = y * w + x;
       const t = g.type[i];
       if (t === 0) continue;
-      if (t === MAT.LAVA || t === MAT.MOLTEN_GLASS || t === MAT.MOLTEN_METAL || t === MAT.MOLTEN_COPPER) {
-        molten++;
-        continue;
+      const kind = soundFamily(t);
+      // molten rock and fire sound even at rest; liquids and powders only while moving
+      if (kind !== 'lava' && kind !== 'fire') {
+        if (kind !== 'water' && kind !== 'thick' && kind !== 'grain' && kind !== 'pebble' && kind !== 'snow' && kind !== 'gas') continue;
+        if (kind === 'gas' ? HEAT_Q_TO_C[g.heat[i]] < 60 : g.type[i + w] !== 0) continue;
       }
-      // only material with free space under it is actually moving
-      if (g.type[i + w] !== 0) continue;
-      const st = MAT_STATE[t];
-      if (st === STATE_LIQUID) {
-        water++;
-        waterX += x;
-      } else if (st === STATE_POWDER) {
-        sand++;
-        sandX += x;
-      }
+      cells[kind] = (cells[kind] ?? 0) + 1;
+      xs[kind] = (xs[kind] ?? 0) + x;
     }
-    // estimate the real number of moving cells from the sample, then smooth it
+    // estimate the real number of cells from the sample, smooth it, and let loudness grow
+    // with the square root of the amount, like many small sources together
     const scale = (w * (h - 1)) / 700;
-    const k = 0.35;
-    this.flowWater += (water * scale - this.flowWater) * k;
-    this.flowSand += (sand * scale - this.flowSand) * k;
-    this.flowLava += (molten * scale - this.flowLava) * k;
-    if (water > 0) this.panWater = (waterX / water / w) * 2 - 1;
-    if (sand > 0) this.panSand = (sandX / sand / w) * 2 - 1;
-    // loudness grows with the square root of the amount, like many small sources together
-    const loud = (cells: number, full: number) => (cells < 3 ? 0 : Math.min(1, Math.sqrt(cells / full)));
-    sandboxAudio.setLayer('water', loud(this.flowWater, 500), this.panWater);
-    sandboxAudio.setLayer('sand', loud(this.flowSand, 500), this.panSand);
-    sandboxAudio.setLayer('lava', loud(this.flowLava, 900));
-    if (molten > 0 && Math.random() < Math.min(0.25, molten * 0.02)) sandboxAudio.playMolten();
+    const FULL: Record<BedKind, number> = { water: 500, thick: 500, grain: 500, pebble: 350, snow: 500, fire: 700, lava: 900, gas: 900 };
+    for (const kind of Object.keys(FULL) as BedKind[]) {
+      const count = cells[kind] ?? 0;
+      const amount = (this.flowAmount[kind] ?? 0) + (count * scale - (this.flowAmount[kind] ?? 0)) * 0.35;
+      this.flowAmount[kind] = amount;
+      if (count > 0) this.flowPan[kind] = ((xs[kind] ?? 0) / count / w) * 2 - 1;
+      sandboxAudio.setLayer(kind, amount < 3 ? 0 : Math.min(1, Math.sqrt(amount / FULL[kind])), this.flowPan[kind] ?? 0);
+    }
 
     if (soundEvents.pump > 0) sandboxAudio.playPump();
     if (soundEvents.laser > 0) sandboxAudio.playLaser();
@@ -728,9 +712,6 @@ export class SandboxSimulation {
         }
       }
     }
-    this.flowFire += ((fire * w * h) / samples - this.flowFire) * 0.35;
-    sandboxAudio.setLayer('fire', this.flowFire < 3 ? 0 : Math.min(1, Math.sqrt(this.flowFire / 700)));
-    if (fire > 0 && Math.random() < Math.min(0.7, fire * 0.12)) sandboxAudio.playCrackle(Math.min(1, fire / 8));
     if (bubbles > 0 && Math.random() < Math.min(0.8, bubbles * 0.25)) sandboxAudio.playBubble();
     if (hiss > 0 && Math.random() < 0.15) sandboxAudio.playHiss();
     this.flowSounds();

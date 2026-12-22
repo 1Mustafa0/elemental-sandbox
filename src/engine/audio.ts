@@ -1,3 +1,5 @@
+import { BedKind, makeBed, soundFamily, STRIKE } from './soundbank';
+
 /** Event counters filled by the engine and drained (and played) by the simulation. */
 export const soundEvents = { pump: 0, laser: 0, tesla: 0, door: 0 };
 
@@ -197,52 +199,91 @@ class SandboxAudio {
     this.burst(5200, 0.7, 0.16, 0.03, 'highpass', 3000);
   }
 
-  private layers: Record<string, { gain: GainNode; pan: StereoPannerNode | null }> = {};
-  private loopNoise: AudioBuffer | null = null;
+  private layers: Partial<Record<BedKind, { gain: GainNode; pan: StereoPannerNode | null }>> = {};
+  private beds: Partial<Record<BedKind, AudioBuffer>> = {};
+
+  private bed(ctx: AudioContext, kind: BedKind): AudioBuffer {
+    let buf = this.beds[kind];
+    if (!buf) {
+      const data = makeBed(kind, ctx.sampleRate);
+      buf = ctx.createBuffer(1, data.length, ctx.sampleRate);
+      buf.getChannelData(0).set(data);
+      this.beds[kind] = buf;
+    }
+    return buf;
+  }
 
   /**
-   * Continuous sound bed (water, sand, fire, lava). `level` 0..1 follows how much is really
-   * moving or burning. It fades out by itself if not refreshed, so pause/mute go silent.
+   * Continuous sound of one material family. `level` 0..1 follows how much is really moving
+   * or burning. It fades out by itself if not refreshed, so pause/mute go silent.
    */
-  public setLayer(name: 'water' | 'sand' | 'fire' | 'lava', level: number, pan = 0) {
+  public setLayer(name: BedKind, level: number, pan = 0) {
     if (level <= 0.01 && !this.layers[name]) return;
     const ctx = this.ensureCtx();
     if (!ctx) return;
     let layer = this.layers[name];
     if (!layer) {
-      if (!this.loopNoise) {
-        const len = Math.floor(ctx.sampleRate * 2);
-        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-        const d = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-        this.loopNoise = buf;
-      }
       const src = ctx.createBufferSource();
-      src.buffer = this.loopNoise;
+      src.buffer = this.bed(ctx, name);
       src.loop = true;
-      const f = ctx.createBiquadFilter();
-      f.type = name === 'water' ? 'bandpass' : name === 'sand' ? 'highpass' : 'lowpass';
-      f.frequency.value = name === 'water' ? 750 : name === 'sand' ? 3800 : name === 'fire' ? 420 : 130;
-      f.Q.value = name === 'water' ? 0.7 : 0.5;
       const gain = ctx.createGain();
       gain.gain.value = 0;
       const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-      src.connect(f);
-      f.connect(gain);
+      src.connect(gain);
       if (panner) {
         gain.connect(panner);
         panner.connect(this.dest(ctx));
       } else gain.connect(this.dest(ctx));
-      src.start(0, Math.random());
+      src.start(0, Math.random() * 2);
       layer = this.layers[name] = { gain, pan: panner };
     }
+    const MAX: Record<BedKind, number> = { water: 0.2, thick: 0.22, grain: 0.15, pebble: 0.22, snow: 0.09, fire: 0.24, lava: 0.3, gas: 0.08 };
     const now = ctx.currentTime;
-    const max = name === 'water' ? 0.09 : name === 'sand' ? 0.05 : name === 'fire' ? 0.11 : 0.16;
     const g = layer.gain.gain;
     g.cancelScheduledValues(now);
-    g.setTargetAtTime(Math.min(1, level) * max, now, 0.08);
+    g.setTargetAtTime(Math.min(1, level) * MAX[name], now, 0.08);
     g.setTargetAtTime(0, now + 0.3, 0.12);
     if (layer.pan) layer.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.1);
+  }
+
+  /** Sound of a material when the player puts it down. */
+  public playMaterial(id: number) {
+    if (!this.gate('touch', 0.12)) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const kind = soundFamily(id);
+    if (kind === 'click') {
+      this.playTap(1100, 0.025, 0.03);
+      return;
+    }
+    if (kind === 'metal' || kind === 'glass' || kind === 'wood' || kind === 'stone') {
+      const tune = 0.92 + Math.random() * 0.16;
+      for (const [freq, decay, level] of STRIKE[kind]) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = freq * tune;
+        gain.gain.setValueAtTime(level, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+        osc.connect(gain);
+        gain.connect(this.dest(ctx));
+        osc.start(now);
+        osc.stop(now + decay + 0.01);
+      }
+      return;
+    }
+    const bedKind: BedKind = kind === 'plant' ? 'snow' : kind;
+    const src = ctx.createBufferSource();
+    src.buffer = this.bed(ctx, bedKind);
+    const gain = ctx.createGain();
+    const dur = bedKind === 'fire' || bedKind === 'gas' || bedKind === 'lava' ? 0.45 : 0.24;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(bedKind === 'snow' ? 0.14 : 0.3, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(gain);
+    gain.connect(this.dest(ctx));
+    src.start(now, Math.random() * 2);
+    src.stop(now + dur + 0.01);
   }
 
   /** Glass cracking: a few bright, quickly dying pings plus a noise tick. */

@@ -814,6 +814,7 @@ export default function App() {
     }
 
     pointersRef.current.set(pointerId, { gx, gy, draggedEnt: null });
+    if (toolId !== MAT.TOOL_CHARGE && toolId !== MAT.TOOL_ERASER && toolId < MAT.ENT_BALL) sandboxAudio.playMaterial(toolId);
     paintStroke(gx, gy, gx, gy);
   };
 
