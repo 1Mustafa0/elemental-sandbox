@@ -849,26 +849,26 @@ export function processSpecialReaction(
       if (grid.inBounds(nx, ny)) {
         const ni = ny * w + nx;
         if (grid.type[ni] === MAT.WATER) {
+          // the soil drinks the water: one cell of water per cell of soil
           grid.type[i] = MAT.WET_SOIL;
-          if (rng.chance(0.5)) grid.eraseCell(nx, ny);
+          grid.eraseCell(nx, ny);
           grid.wakeCell(x, y);
           break;
         }
       }
     }
   } else if (id === MAT.WET_SOIL) {
-    if (rng.chance(0.015)) {
-      for (let d = 1; d < 4; d++) {
-        const nx = x + DX4_ACID[d - 1];
-        const ny = y + DY4_ACID[d - 1];
-        if (grid.inBounds(nx, ny)) {
-          const ni = ny * w + nx;
-          if (grid.type[ni] === MAT.SOIL) {
-            grid.type[ni] = MAT.WET_SOIL;
-            grid.wakeCell(nx, ny);
-            break;
-          }
-        }
+    // Moisture seeps down (sometimes sideways) into dry soil; it moves, it is not copied
+    const down = y < h - 1 && grid.type[i + w] === MAT.SOIL ? i + w : -1;
+    const side = rng.chance(0.5) ? -1 : 1;
+    const sideways = x + side >= 0 && x + side < w && grid.type[i + side] === MAT.SOIL ? i + side : -1;
+    if (down >= 0 || sideways >= 0) {
+      grid.wakeCell(x, y);
+      const to = down >= 0 && rng.chance(0.04) ? down : sideways >= 0 && rng.chance(0.008) ? sideways : -1;
+      if (to >= 0) {
+        grid.type[i] = MAT.SOIL;
+        grid.type[to] = MAT.WET_SOIL;
+        grid.wakeCell(to % w, (to / w) | 0);
       }
     }
   } else if (id === MAT.SEED) {
