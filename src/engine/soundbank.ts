@@ -45,7 +45,7 @@ export function makeBed(kind: BedKind, sr: number): Float32Array {
     for (let k = 0; k < n; k++) {
       const t = k / n;
       ph += (2 * Math.PI * f * (1 + rise * t)) / sr;
-      const env = Math.min(1, k / (sr * 0.002)) * Math.exp(-5 * t);
+      const env = Math.min(1, k / (sr * 0.004)) * Math.exp(-5 * t);
       out[(start + k) % len] += Math.sin(ph) * env * amp;
     }
   };
@@ -84,9 +84,9 @@ export function makeBed(kind: BedKind, sr: number): Float32Array {
   };
 
   if (kind === 'water') {
-    wash(900, 0.25);
-    many(260, () => bubble(rnd(500, 2200), rnd(0.008, 0.03), rnd(0.02, 0.14), rnd(0.2, 0.9)));
-    many(120, () => grain(rnd(0.003, 0.012), rnd(0.05, 0.2), 900, 5000));
+    // mostly soft, rounded droplets; very little noise so it does not sound gritty
+    wash(450, 0.12);
+    many(220, () => bubble(rnd(350, 1300), rnd(0.015, 0.05), rnd(0.02, 0.1), rnd(0.2, 0.7)));
   } else if (kind === 'thick') {
     wash(300, 0.3);
     many(40, () => bubble(rnd(130, 480), rnd(0.03, 0.09), rnd(0.08, 0.3), rnd(0.3, 0.8)));
