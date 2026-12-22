@@ -1,5 +1,6 @@
 import { Entity, MAT, MatId } from '../types/sandbox';
 import { Grid } from './grid';
+import { soundEvents } from './audio';
 import {
   MAT_FLAGS,
   MAT_STATE,
@@ -951,6 +952,7 @@ export class ElectronicsSolver {
           grid.wakeCell(x, y);
           const period = Math.max(2, Math.round(24 / Math.max(3, v)));
           if (tickCount % period === 0) {
+            soundEvents.laser++;
             this.fireLaser(grid, rng, x, y, hooks);
           }
         }
@@ -962,6 +964,7 @@ export class ElectronicsSolver {
             const reach = Math.min(45, Math.round(6 + v * 1.4));
             const sx = x + (rng.nextInt(5) - 2);
             const sy = y + (rng.nextInt(3) - 1);
+            soundEvents.tesla++;
             this.spawnLightningBolt(grid, rng, sx, sy, reach, v, hooks);
           }
         }
@@ -970,6 +973,7 @@ export class ElectronicsSolver {
         const wasOpen = grid.data[i] === 1;
         if (shouldOpen !== wasOpen) {
           grid.data[i] = shouldOpen ? 1 : 0;
+          soundEvents.door++;
           grid.wakeCell(x, y);
           for (let oy = -2; oy <= 2; oy++) {
             for (let ox = -2; ox <= 2; ox++) {

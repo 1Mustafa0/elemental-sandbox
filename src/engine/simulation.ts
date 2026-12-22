@@ -3,7 +3,7 @@ import { drawBody } from './bodyRender';
 import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
 import { MATERIAL_BY_ID } from '../data/materials';
 import { Entity, MAT, MatId, PresetLabel, SaveSlot, ViewMode, WorldSize } from '../types/sandbox';
-import { sandboxAudio } from './audio';
+import { sandboxAudio, soundEvents } from './audio';
 import { EffectsSystem } from './effects';
 import { ElectronicsSolver, LaserRay, TeslaArc, LASER_DX, LASER_DY } from './electronics';
 import { Grid } from './grid';
@@ -608,9 +608,62 @@ export class SandboxSimulation {
       if (y < h - 1) worst = Math.max(worst, Math.abs(tg - HEAT_Q_TO_C[g.heat[i + w]]) * (g.type[i + w] === 0 ? 0 : 1));
       if (worst >= 150 && this.rng.chance(0.25)) {
         this.setCell(x, y, MAT.SAND, tg);
+        sandboxAudio.playGlassBreak((x / w) * 2 - 1);
         this.effects.spawnSpark(x + 0.5, y + 0.5, (Math.random() - 0.5) * 0.8, -0.4, 12, 0.8, 0.9, 1.0);
       }
     }
+  }
+
+  private litLamps = 0;
+
+  /** Sounds of moving water, falling powder, molten pools and active machines. */
+  private flowSounds(): void {
+    const g = this.grid;
+    const w = g.width;
+    const h = g.height;
+    let water = 0;
+    let waterX = 0;
+    let sand = 0;
+    let sandX = 0;
+    let molten = 0;
+    for (let n = 0; n < 700; n++) {
+      const x = (Math.random() * w) | 0;
+      const y = (Math.random() * (h - 1)) | 0;
+      const i = y * w + x;
+      const t = g.type[i];
+      if (t === 0) continue;
+      if (t === MAT.LAVA || t === MAT.MOLTEN_GLASS || t === MAT.MOLTEN_METAL || t === MAT.MOLTEN_COPPER) {
+        molten++;
+        continue;
+      }
+      // only material with free space under it is actually moving
+      if (g.type[i + w] !== 0) continue;
+      const st = MAT_STATE[t];
+      if (st === STATE_LIQUID) {
+        water++;
+        waterX += x;
+      } else if (st === STATE_POWDER) {
+        sand++;
+        sandX += x;
+      }
+    }
+    if (water > 0) sandboxAudio.playWater(Math.min(1, water / 6), (waterX / water / w) * 2 - 1);
+    if (sand > 0) sandboxAudio.playSand(Math.min(1, sand / 6), (sandX / sand / w) * 2 - 1);
+    if (molten > 0 && Math.random() < Math.min(0.25, molten * 0.02)) sandboxAudio.playMolten();
+
+    if (soundEvents.pump > 0) sandboxAudio.playPump();
+    if (soundEvents.laser > 0) sandboxAudio.playLaser();
+    if (soundEvents.tesla > 0) sandboxAudio.playTesla();
+    if (soundEvents.door > 0) sandboxAudio.playDoor();
+    soundEvents.pump = soundEvents.laser = soundEvents.tesla = soundEvents.door = 0;
+
+    // click when more lamps are lit than a moment ago
+    let lit = 0;
+    for (let k = 0; k < g.slotCount; k++) {
+      if (g.type[g.slotCellIdx[k]] === MAT.LED && g.slotVolt[k] >= 3) lit++;
+    }
+    if (lit > this.litLamps) sandboxAudio.playTap(1250, 0.03, 0.03);
+    this.litLamps = lit;
   }
 
   private ambientEffects(): void {
@@ -661,6 +714,7 @@ export class SandboxSimulation {
     if (fire > 0 && Math.random() < Math.min(0.7, fire * 0.12)) sandboxAudio.playCrackle(Math.min(1, fire / 8));
     if (bubbles > 0 && Math.random() < Math.min(0.8, bubbles * 0.25)) sandboxAudio.playBubble();
     if (hiss > 0 && Math.random() < 0.15) sandboxAudio.playHiss();
+    this.flowSounds();
   }
 
   /**

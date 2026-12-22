@@ -1,5 +1,6 @@
 import { Entity, MAT, MatId } from '../types/sandbox';
 import { Grid } from './grid';
+import { soundEvents } from './audio';
 import {
   MAT_FLAGS,
   MAT_STATE,
@@ -423,6 +424,7 @@ export function processSpecialReaction(
     }
     if (bestOut < 0 || bestOut === src) return true;
     grid.swapCells(src, bestOut);
+    soundEvents.pump++;
     const ox = bestOut % w;
     const oy = (bestOut / w) | 0;
     const sx = src % w;

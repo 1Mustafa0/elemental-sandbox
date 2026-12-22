@@ -1,4 +1,38 @@
+/** Event counters filled by the engine and drained (and played) by the simulation. */
+export const soundEvents = { pump: 0, laser: 0, tesla: 0, door: 0 };
+
 class SandboxAudio {
+  private master: DynamicsCompressorNode | null = null;
+  private last: Record<string, number> = {};
+
+  /** All sounds go through one compressor so many voices never clip. */
+  private dest(ctx: AudioContext): AudioNode {
+    if (!this.master) {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -18;
+      comp.ratio.value = 6;
+      comp.connect(ctx.destination);
+      this.master = comp;
+    }
+    return this.master;
+  }
+
+  private gate(key: string, minGap: number): boolean {
+    const t = performance.now() / 1000;
+    if (t - (this.last[key] ?? 0) < minGap) return false;
+    this.last[key] = t;
+    return true;
+  }
+
+  private pannerFor(ctx: AudioContext, pan: number): AudioNode {
+    const out = this.dest(ctx);
+    if (pan === 0 || !ctx.createStereoPanner) return out;
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    p.connect(out);
+    return p;
+  }
+
   private ctx: AudioContext | null = null;
   public muted = false;
   private lastToneAt = 0;
@@ -35,7 +69,7 @@ class SandboxAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.dest(ctx));
     osc.start(now);
     osc.stop(now + duration);
   }
@@ -58,11 +92,21 @@ class SandboxAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.dest(ctx));
     osc.start(now);
     osc.stop(now + 0.31);
+    // rumbling noise body and a delayed, quieter echo
+    this.lastAmbientAt = 0;
+    this.burst(900, 0.6, 0.2 + 0.15 * Math.min(2, intensity), Math.min(0.12, 0.05 * intensity), 'lowpass', 120);
+    if (intensity >= 0.9) {
+      setTimeout(() => {
+        this.lastAmbientAt = 0;
+        this.burst(500, 0.6, 0.35, 0.035 * Math.min(2, intensity), 'lowpass', 80);
+      }, 160);
+    }
   }
 
+  private nextPan = 0;
   private noise: AudioBuffer | null = null;
   private lastAmbientAt = 0;
 
@@ -91,7 +135,8 @@ class SandboxAudio {
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     src.connect(f);
     f.connect(g);
-    g.connect(ctx.destination);
+    g.connect(this.pannerFor(ctx, this.nextPan));
+    this.nextPan = 0;
     src.start(now, Math.random() * 0.15);
     src.stop(now + dur + 0.01);
   }
@@ -117,7 +162,7 @@ class SandboxAudio {
     gain.gain.setValueAtTime(0.03, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.dest(ctx));
     osc.start(now);
     osc.stop(now + 0.09);
   }
@@ -142,7 +187,7 @@ class SandboxAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
     osc.connect(lp);
     lp.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.dest(ctx));
     osc.start(now);
     osc.stop(now + 0.78);
   }
@@ -150,6 +195,163 @@ class SandboxAudio {
   /** Water hitting something hot: soft hiss. */
   public playHiss() {
     this.burst(5200, 0.7, 0.16, 0.03, 'highpass', 3000);
+  }
+
+  /** Running or falling water: soft filtered noise, louder with more flow. pan -1..1. */
+  public playWater(amount = 0.5, pan = 0) {
+    if (!this.gate('water', 0.09)) return;
+    this.lastAmbientAt = 0;
+    this.nextPan = pan;
+    this.burst(500 + Math.random() * 900, 0.9, 0.09 + Math.random() * 0.06, 0.012 + 0.03 * amount, 'bandpass', 900 + Math.random() * 700);
+  }
+
+  /** Falling sand and powders: a quick dry hiss. */
+  public playSand(amount = 0.5, pan = 0) {
+    if (!this.gate('sand', 0.08)) return;
+    this.lastAmbientAt = 0;
+    this.nextPan = pan;
+    this.burst(3200 + Math.random() * 1800, 0.5, 0.06 + Math.random() * 0.04, 0.01 + 0.022 * amount, 'highpass');
+  }
+
+  /** Glass cracking: a few bright, quickly dying pings plus a noise tick. */
+  public playGlassBreak(pan = 0) {
+    if (!this.gate('glass', 0.05)) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (let k = 0; k < 3; k++) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const f = 2400 + Math.random() * 3600;
+      const t0 = now + k * 0.018 + Math.random() * 0.01;
+      osc.frequency.setValueAtTime(f, t0);
+      gain.gain.setValueAtTime(0.03, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
+      osc.connect(gain);
+      gain.connect(this.pannerFor(ctx, pan));
+      osc.start(t0);
+      osc.stop(t0 + 0.13);
+    }
+    this.lastAmbientAt = 0;
+    this.nextPan = pan;
+    this.burst(7000, 0.5, 0.04, 0.04, 'highpass');
+  }
+
+  /** Pump motor: low hum with a little rumble. */
+  public playPump() {
+    if (!this.gate('pump', 0.18)) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(78 + Math.random() * 10, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.03, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+    osc.connect(gain);
+    gain.connect(this.dest(ctx));
+    osc.start(now);
+    osc.stop(now + 0.21);
+    this.lastAmbientAt = 0;
+    this.burst(260, 1.5, 0.12, 0.012, 'lowpass');
+  }
+
+  /** Laser pulse: a short falling zap. */
+  public playLaser() {
+    if (!this.gate('laser', 0.07)) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1500, now);
+    osc.frequency.exponentialRampToValueAtTime(380, now + 0.09);
+    gain.gain.setValueAtTime(0.018, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+    osc.connect(gain);
+    gain.connect(this.dest(ctx));
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  /** Tesla coil: electric buzz crackle. */
+  public playTesla() {
+    if (!this.gate('tesla', 0.12)) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(120, now);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 900;
+    bp.Q.value = 2;
+    gain.gain.setValueAtTime(0.03, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    osc.connect(bp);
+    bp.connect(gain);
+    gain.connect(this.dest(ctx));
+    osc.start(now);
+    osc.stop(now + 0.15);
+    this.lastAmbientAt = 0;
+    this.burst(4500, 0.8, 0.05, 0.03, 'highpass');
+  }
+
+  /** Sliding door: a dull thunk. */
+  public playDoor() {
+    if (!this.gate('door', 0.2)) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.12);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    osc.connect(gain);
+    gain.connect(this.dest(ctx));
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  /** Thick molten material: slow glooping blip. */
+  public playMolten() {
+    if (!this.gate('molten', 0.15)) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const f = 90 + Math.random() * 90;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f, now);
+    osc.frequency.exponentialRampToValueAtTime(f * 1.6, now + 0.1);
+    gain.gain.setValueAtTime(0.04, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    osc.connect(gain);
+    gain.connect(this.dest(ctx));
+    osc.start(now);
+    osc.stop(now + 0.14);
+  }
+
+  /** Undo: two quick descending notes. */
+  public playUndo() {
+    this.playTap(620, 0.05, 0.045);
+    setTimeout(() => this.playTap(440, 0.07, 0.045), 55);
+  }
+
+  /** Saved: a small rising chime. */
+  public playSaved() {
+    this.playTap(660, 0.08, 0.05);
+    setTimeout(() => this.playTap(880, 0.12, 0.05), 90);
   }
 
   public playSpark() {
@@ -169,7 +371,7 @@ class SandboxAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.dest(ctx));
     osc.start(now);
     osc.stop(now + 0.06);
   }

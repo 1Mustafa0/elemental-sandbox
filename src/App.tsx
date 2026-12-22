@@ -214,7 +214,7 @@ export default function App() {
     setUndoCount(undoRef.current.length);
     if (!sim || !sn) return;
     sim.restoreSnapshot(sn);
-    sandboxAudio.playTap(420, 0.05, 0.04);
+    sandboxAudio.playUndo();
   };
   const handleUndoRef = useRef(handleUndo);
   handleUndoRef.current = handleUndo;
@@ -931,7 +931,7 @@ export default function App() {
     if (!sim) return;
     const slot = sim.serialize(name, `${Date.now()}`);
     setSaves((prev) => [slot, ...prev]);
-    sandboxAudio.playTap(660, 0.06, 0.05);
+    sandboxAudio.playSaved();
   };
 
   const handleLoadSlot = (slot: SaveSlot) => {
