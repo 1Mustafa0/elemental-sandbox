@@ -1037,6 +1037,7 @@ export class ElectronicsSolver {
     let x = lx + dx;
     let y = ly + dy;
     let hitTarget = false;
+    let liquidDepth = 0;
     while (x >= 0 && x < w && y >= 0 && y < h) {
       const i = y * w + x;
       const id = grid.type[i];
@@ -1053,6 +1054,18 @@ export class ElectronicsSolver {
         continue;
       }
       if (id === MAT.SLIDING_DOOR && grid.data[i] === 1) {
+        x += dx;
+        y += dy;
+        continue;
+      }
+      // Water and ice let the beam through but absorb part of it as heat
+      if (id === MAT.WATER || id === MAT.SALT_WATER || id === MAT.ACID || id === MAT.ICE || id === MAT.SNOW) {
+        // the beam weakens the deeper it goes
+        const heat = Math.max(8, 55 - liquidDepth * 2);
+        liquidDepth++;
+        grid.addHeatC(i, heat);
+        grid.wakeCell(x, y);
+        if (hooks?.spawnSpark && rng.chance(0.03)) hooks.spawnSpark(x + 0.5, y + 0.5, 0, -0.5, 12, 0.75, 0.9, 1.0);
         x += dx;
         y += dy;
         continue;
