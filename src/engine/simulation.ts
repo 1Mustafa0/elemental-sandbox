@@ -4,6 +4,7 @@ import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
 import { MATERIAL_BY_ID } from '../data/materials';
 import { Entity, MAT, MatId, PresetLabel, SaveSlot, ViewMode, WorldSize } from '../types/sandbox';
 import { sandboxAudio, soundEvents } from './audio';
+import { findPressureBreaks } from './gasPressure';
 import { BedKind, soundFamily } from './soundbank';
 import { EffectsSystem } from './effects';
 import { ElectronicsSolver, LaserRay, TeslaArc, LASER_DX, LASER_DY } from './electronics';
@@ -520,6 +521,28 @@ export class SandboxSimulation {
     this.effects.step(this.rng);
     if ((this.tickCount & 1) === 0) this.ambientEffects();
     if ((this.tickCount & 3) === 0) this.thermalShock();
+    if (this.tickCount % 12 === 0) this.gasPressure();
+  }
+
+  /** Too much (or too hot) gas in a sealed space bursts its weakest wall. */
+  private gasPressure(): void {
+    const g = this.grid;
+    const w = g.width;
+    const broken = findPressureBreaks(g);
+    if (!broken.length) return;
+    let glass = false;
+    for (const i of broken) {
+      const x = i % w;
+      const y = (i / w) | 0;
+      if (g.type[i] === MAT.GLASS || g.type[i] === MAT.ICE) glass = true;
+      this.setCell(x, y, MAT.EMPTY);
+      for (let k = 0; k < 3; k++) {
+        this.effects.spawnSpark(x + 0.5, y + 0.5, (Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.6, 14, 0.85, 0.85, 0.9);
+      }
+    }
+    if (glass) sandboxAudio.playGlassBreak(((broken[0] % w) / w) * 2 - 1);
+    else sandboxAudio.playBoom(0.5);
+    this.shake = Math.max(this.shake, 0.2);
   }
 
   private lastBoltTick = -99;
