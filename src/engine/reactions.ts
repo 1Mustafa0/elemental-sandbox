@@ -858,17 +858,32 @@ export function processSpecialReaction(
       }
     }
   } else if (id === MAT.WET_SOIL) {
-    // Moisture seeps down (sometimes sideways) into dry soil; it moves, it is not copied
-    const down = y < h - 1 && grid.type[i + w] === MAT.SOIL ? i + w : -1;
-    const side = rng.chance(0.5) ? -1 : 1;
-    const sideways = x + side >= 0 && x + side < w && grid.type[i + side] === MAT.SOIL ? i + side : -1;
-    if (down >= 0 || sideways >= 0) {
-      grid.wakeCell(x, y);
-      const to = down >= 0 && rng.chance(0.04) ? down : sideways >= 0 && rng.chance(0.008) ? sideways : -1;
-      if (to >= 0) {
-        grid.type[i] = MAT.SOIL;
-        grid.type[to] = MAT.WET_SOIL;
-        grid.wakeCell(to % w, (to / w) | 0);
+    // Water standing on wet soil soaks through it into the first dry cell underneath, so the
+    // wet layer grows downward as one solid front instead of speckles
+    if (y > 0 && y < h - 1 && grid.type[i - w] === MAT.WATER) {
+      // Fill the shallowest dry spot among nearby columns, which keeps the front level
+      let bestK = 99;
+      let bestX = -1;
+      for (let dx = -3; dx <= 3; dx++) {
+        const cx = x + dx;
+        if (cx < 0 || cx >= w) continue;
+        for (let k = 0; k <= 60 && y + k < h && k < bestK; k++) {
+          const t = grid.type[(y + k) * w + cx];
+          if (t === MAT.SOIL) {
+            bestK = k;
+            bestX = cx;
+            break;
+          }
+          if (t !== MAT.WET_SOIL && k > 0) break;
+        }
+      }
+      if (bestX >= 0) {
+        grid.wakeCell(x, y);
+        if (rng.chance(0.12)) {
+          grid.type[(y + bestK) * w + bestX] = MAT.WET_SOIL;
+          grid.eraseCell(x, y - 1);
+          grid.wakeCell(bestX, y + bestK);
+        }
       }
     }
   } else if (id === MAT.SEED) {
