@@ -574,6 +574,36 @@ function moveLiquidLateral(
   }
 }
 
+/** Lava resting in plenty of water chills straight to stone; a small splash just boils off. */
+function quenchLava(grid: Grid, rng: XorShift32, x: number, y: number, i: number): boolean {
+  const w = stepW;
+  const h = stepH;
+  const types = grid.type;
+  const wet = (t: number) => t === MAT.WATER || t === MAT.SALT_WATER;
+  const touching =
+    (x > 0 && wet(types[i - 1])) || (x < w - 1 && wet(types[i + 1])) || (y > 0 && wet(types[i - w])) || (y < h - 1 && wet(types[i + w]));
+  if (!touching) return false;
+  // still sinking through the water: let it reach something first, so rock never hangs mid-water
+  const bx = x + stepGx;
+  const by = y + stepGy;
+  if (bx >= 0 && bx < w && by >= 0 && by < h) {
+    const under = types[by * w + bx];
+    if (under === 0 || MAT_STATE[under] === STATE_LIQUID) return false;
+  }
+  let water = 0;
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (x + dx >= 0 && x + dx < w && y + dy >= 0 && y + dy < h && wet(types[i + dy * w + dx])) water++;
+    }
+  }
+  if (water < 8) return false;
+  grid.setCell(x, y, MAT.STONE, rng, 250);
+  grid.wakeCell(x, y);
+  const uy = y - 1;
+  if (uy >= 0 && wet(types[i - w]) && rng.chance(0.3)) grid.setCell(x, uy, MAT.STEAM, rng, 140);
+  return true;
+}
+
 function moveLiquid(
   grid: Grid,
   rng: XorShift32,
@@ -583,6 +613,7 @@ function moveLiquid(
   id: MatId,
   flags: number
 ): void {
+  if (id === MAT.LAVA && quenchLava(grid, rng, x, y, i)) return;
   const visc = MAT_VISCOSITY[id];
   // Molten materials stiffen as they cool: runny above ~1200 C, nearly set near 800 C.
   // Moving on most ticks (instead of skipping randomly) keeps the flow smooth.
@@ -735,6 +766,19 @@ function moveGas(
   const px = stepPx;
   const py = stepPy;
   const density = MAT_DENSITY[id];
+  // Steam bubbles deep under water give their heat away and condense before surfacing,
+  // so heavy boiling no longer piles up bubbles and bulges the water surface
+  if (id === MAT.STEAM && y >= 6 && rng.chance(0.08)) {
+    const t = grid.type;
+    const up = t[i - w];
+    const far = t[i - 6 * w];
+    if ((up === MAT.WATER || up === MAT.STEAM) && far === MAT.WATER) {
+      grid.setCell(x, y, MAT.WATER, rng, 90);
+      grid.wakeCell(x, y);
+      return;
+    }
+  }
+
   const rise = density < 0 ? -1 : 1;
   const rx = gx * rise;
   const ry = gy * rise;
