@@ -653,7 +653,7 @@ export class SandboxSimulation {
       const kind = soundFamily(t);
       // molten rock and fire sound even at rest; liquids and powders only while moving
       if (kind !== 'lava' && kind !== 'fire') {
-        if (kind !== 'water' && kind !== 'thick' && kind !== 'grain' && kind !== 'pebble' && kind !== 'snow' && kind !== 'gas') continue;
+        if (kind !== 'mercury' && kind !== 'water' && kind !== 'thick' && kind !== 'grain' && kind !== 'pebble' && kind !== 'snow' && kind !== 'gas') continue;
         if (kind === 'gas' ? HEAT_Q_TO_C[g.heat[i]] < 60 : g.type[i + w] !== 0) continue;
       }
       cells[kind] = (cells[kind] ?? 0) + 1;
@@ -662,7 +662,7 @@ export class SandboxSimulation {
     // estimate the real number of cells from the sample, smooth it, and let loudness grow
     // with the square root of the amount, like many small sources together
     const scale = (w * (h - 1)) / 700;
-    const FULL: Record<BedKind, number> = { water: 500, thick: 500, grain: 500, pebble: 350, snow: 500, fire: 700, lava: 900, gas: 900 };
+    const FULL: Record<BedKind, number> = { mercury: 350, water: 500, thick: 500, grain: 500, pebble: 350, snow: 500, fire: 700, lava: 900, gas: 900 };
     for (const kind of Object.keys(FULL) as BedKind[]) {
       const count = cells[kind] ?? 0;
       const amount = (this.flowAmount[kind] ?? 0) + (count * scale - (this.flowAmount[kind] ?? 0)) * 0.35;

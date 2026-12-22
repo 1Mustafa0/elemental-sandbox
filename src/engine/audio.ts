@@ -237,7 +237,7 @@ class SandboxAudio {
       src.start(0, Math.random() * 2);
       layer = this.layers[name] = { gain, pan: panner };
     }
-    const MAX: Record<BedKind, number> = { water: 0.14, thick: 0.22, grain: 0.15, pebble: 0.22, snow: 0.09, fire: 0.24, lava: 0.3, gas: 0.08 };
+    const MAX: Record<BedKind, number> = { mercury: 0.24, water: 0.14, thick: 0.22, grain: 0.15, pebble: 0.22, snow: 0.09, fire: 0.24, lava: 0.3, gas: 0.08 };
     const now = ctx.currentTime;
     const g = layer.gain.gain;
     g.cancelScheduledValues(now);

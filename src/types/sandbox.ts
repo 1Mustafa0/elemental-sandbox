@@ -75,6 +75,8 @@ export const MAT = {
   MOLTEN_GLASS: 34,
   MOLTEN_METAL: 116,
   MOLTEN_COPPER: 117,
+  MERCURY_SOLID: 118,
+  MERCURY_VAPOR: 119,
   // Flammables, Fuels & Explosives
   WOOD: 35,
   SAWDUST: 36,

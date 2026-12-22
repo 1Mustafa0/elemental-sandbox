@@ -1,20 +1,21 @@
 import { MAT } from '../types/sandbox';
 
 /** Sound families by the physical nature of a material. */
-export type BedKind = 'water' | 'thick' | 'grain' | 'pebble' | 'snow' | 'fire' | 'lava' | 'gas';
+export type BedKind = 'mercury' | 'water' | 'thick' | 'grain' | 'pebble' | 'snow' | 'fire' | 'lava' | 'gas';
 export type TouchKind = BedKind | 'metal' | 'glass' | 'wood' | 'stone' | 'plant' | 'click';
 
 const M = MAT;
 const FAMILY: [TouchKind, number[]][] = [
-  ['water', [M.WATER, M.SALT_WATER, M.ACID, M.LIQUID_NITROGEN, M.PETROL, M.MERCURY, M.LIQUID_GALLIUM]],
+  ['water', [M.WATER, M.SALT_WATER, M.ACID, M.LIQUID_NITROGEN, M.PETROL, M.LIQUID_GALLIUM]],
+  ['mercury', [M.MERCURY]],
   ['thick', [M.OIL, M.LIQUID_WAX, M.GOO, M.FROGSPAWN, M.NANOBOTS]],
   ['grain', [M.SAND, M.SALT, M.RUST, M.SILICON, M.CONCRETE, M.SOIL, M.WET_SOIL, M.SAWDUST, M.GUNPOWDER, M.THERMITE, M.SEED]],
   ['pebble', [M.GRAVEL, M.COAL, M.URANIUM]],
   ['snow', [M.SNOW, M.ASH]],
   ['lava', [M.LAVA, M.MOLTEN_GLASS, M.MOLTEN_METAL, M.MOLTEN_COPPER, M.VOLCANO]],
   ['fire', [M.FIRE, M.BLUE_FIRE]],
-  ['gas', [M.STEAM, M.SMOKE, M.NITROGEN_GAS, M.PROPANE, M.HYDROGEN]],
-  ['metal', [M.METAL, M.COPPER, M.PUMP, M.DRAIN, M.WIRE, M.MAGNESIUM, M.GALLIUM, M.HEATING_WIRE, M.CONVEYOR_L, M.CONVEYOR_R, M.FILTER, M.SLIDING_DOOR, M.TAP]],
+  ['gas', [M.STEAM, M.SMOKE, M.NITROGEN_GAS, M.PROPANE, M.HYDROGEN, M.MERCURY_VAPOR]],
+  ['metal', [M.MERCURY_SOLID, M.METAL, M.COPPER, M.PUMP, M.DRAIN, M.WIRE, M.MAGNESIUM, M.GALLIUM, M.HEATING_WIRE, M.CONVEYOR_L, M.CONVEYOR_R, M.FILTER, M.SLIDING_DOOR, M.TAP]],
   ['glass', [M.GLASS, M.DIAMOND, M.ICE, M.LCD, M.E_INK, M.NEON]],
   ['wood', [M.WOOD, M.BAMBOO, M.WICK, M.WAX, M.PARAFFIN, M.C4, M.FUSE]],
   ['stone', [M.WALL, M.INDESTRUCTIBLE, M.STONE, M.CONCRETE_SOLID, M.AEROGEL]],
@@ -87,6 +88,12 @@ export function makeBed(kind: BedKind, sr: number): Float32Array {
     // mostly soft, rounded droplets; very little noise so it does not sound gritty
     wash(450, 0.12);
     many(220, () => bubble(rnd(350, 1300), rnd(0.015, 0.05), rnd(0.02, 0.1), rnd(0.2, 0.7)));
+  } else if (kind === 'mercury') {
+    // heavy liquid metal: short, dull, low plops like beads knocking together, no splashing
+    many(70, () => {
+      bubble(rnd(130, 340), rnd(0.02, 0.05), rnd(0.15, 0.5), -0.25);
+      grain(rnd(0.002, 0.005), rnd(0.03, 0.12), 300, 1400);
+    });
   } else if (kind === 'thick') {
     wash(300, 0.3);
     many(40, () => bubble(rnd(130, 480), rnd(0.03, 0.09), rnd(0.08, 0.3), rnd(0.3, 0.8)));
