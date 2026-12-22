@@ -649,7 +649,7 @@ export const MATERIALS_LIST: MaterialDef[] = [
     properties: ['freezable', 'conduct heat'],
     color: [255, 150, 90],
     variance: 10,
-    density: 30,
+    density: 32,
     conductHeat: 0.75,
     conductElec: 0.6,
     defaultTemp: 1200,
