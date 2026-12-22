@@ -228,6 +228,21 @@ function isVineSupport(id: number): boolean {
   return !(id >= MAT.GRASS && id <= MAT.LOTUS_FLOWER);
 }
 
+/** Land plants die when buried under loose material or left under standing liquid. */
+function dieIfSmothered(grid: Grid, rng: XorShift32, x: number, y: number): boolean {
+  if (y < 1) return false;
+  const w = grid.width;
+  const above = grid.type[(y - 1) * w + x];
+  if (above === MAT.EMPTY) return false;
+  const buried = MAT_STATE[above] === STATE_POWDER && above !== MAT.SEED;
+  const drowned = isLiquid(above) && y > 1 && isLiquid(grid.type[(y - 2) * w + x]);
+  if (!buried && !drowned) return false;
+  grid.wakeCell(x, y);
+  if (!rng.chance(0.015)) return false;
+  grid.eraseCell(x, y);
+  return true;
+}
+
 export function processSpecialReaction(
   grid: Grid,
   rng: XorShift32,
@@ -928,6 +943,7 @@ export function processSpecialReaction(
       }
     }
   } else if (id === MAT.GRASS || id === MAT.BAMBOO || id === MAT.FLOWER) {
+    if (dieIfSmothered(grid, rng, x, y)) return true;
     // A plant cannot hang in the air: with nothing under it, it falls
     if (y < h - 1 && grid.type[i + w] === MAT.EMPTY) {
       grid.swapCells(i, i + w);
@@ -959,30 +975,59 @@ export function processSpecialReaction(
     }
     return true;
   } else if (id === MAT.VINE) {
-    // Climbs along any solid surface; from there it may trail down a few cells
-    const canGrow = (nx: number, ny: number): boolean => {
-      if (!grid.inBounds(nx, ny) || grid.type[ny * w + nx] !== MAT.EMPTY) return false;
+    if (dieIfSmothered(grid, rng, x, y)) return true;
+    // stems branch thinly so the plant stays open, not a solid rim (data is the burn timer: leave it)
+    const vinesAround = (cx: number, cy: number): number => {
+      let n = 0;
       for (let oy = -1; oy <= 1; oy++) {
         for (let ox = -1; ox <= 1; ox++) {
-          if (grid.inBounds(nx + ox, ny + oy) && isVineSupport(grid.type[(ny + oy) * w + nx + ox])) return true;
+          if ((ox || oy) && grid.inBounds(cx + ox, cy + oy) && grid.type[(cy + oy) * w + cx + ox] === MAT.VINE) n++;
         }
       }
+      return n;
+    };
+    const clings = (cx: number, cy: number): boolean => {
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          if (grid.inBounds(cx + ox, cy + oy) && isVineSupport(grid.type[(cy + oy) * w + cx + ox])) return true;
+        }
+      }
+      return false;
+    };
+    const stemTo = (nx: number, ny: number): boolean => {
+      if (!grid.inBounds(nx, ny) || grid.type[ny * w + nx] !== MAT.EMPTY || vinesAround(nx, ny) > 2) return false;
+      if (clings(nx, ny)) return true;
+      // a loose tip may trail a few cells downward
       if (nx !== x || ny !== y + 1) return false;
       let hanging = 0;
-      for (let k = 0; k < 6 && ny - 1 - k >= 0 && grid.type[(ny - 1 - k) * w + nx] === MAT.VINE; k++) hanging++;
-      return hanging < 6;
+      while (hanging < 6 && ny - 1 - hanging >= 0 && !clings(nx, ny - 1 - hanging) && grid.type[(ny - 1 - hanging) * w + nx] === MAT.VINE) hanging++;
+      return hanging < 5;
     };
     let room = false;
-    for (let d = 0; d < 4 && !room; d++) room = canGrow(x + DX4[d], y + DY4[d]);
+    for (let oy = -1; oy <= 1 && !room; oy++) for (let ox = -1; ox <= 1 && !room; ox++) room = stemTo(x + ox, y + oy);
     if (room) {
       grid.wakeCell(x, y);
-      if (rng.chance(0.03)) {
-        const d = rng.nextInt(4);
-        if (canGrow(x + DX4[d], y + DY4[d])) grid.setCell(x + DX4[d], y + DY4[d], MAT.VINE, rng);
+      if (rng.chance(0.08)) {
+        const nx = x + rng.nextInt(3) - 1;
+        // climbing is favoured over creeping down
+        const ny = y + (rng.chance(0.5) ? -1 : rng.nextInt(3) - 1);
+        if (stemTo(nx, ny)) {
+          grid.setCell(nx, ny, MAT.VINE, rng);
+          // sprout a leaf on the open side of the new stem now and then
+          const side = rng.chance(0.5) ? 1 : -1;
+          for (const dx of [side, -side]) {
+            const lx = nx + dx;
+            if (rng.chance(0.6) && grid.inBounds(lx, ny) && grid.type[ny * w + lx] === MAT.EMPTY && vinesAround(lx, ny) <= 3) {
+              grid.setCell(lx, ny, MAT.VINE, rng);
+              break;
+            }
+          }
+        }
       }
     }
     return true;
   } else if (id === MAT.MOSS) {
+    if (dieIfSmothered(grid, rng, x, y)) return true;
     for (let d = 0; d < 4; d++) {
       const nx = x + DX4[d];
       const ny = y + DY4[d];
