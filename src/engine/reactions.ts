@@ -221,6 +221,13 @@ let pipeSeen = new Uint32Array(0);
 let pipePar = new Int32Array(0);
 let pipeStamp = 0;
 
+/** Surfaces a vine can cling to: soil and any firm solid that is not itself a plant. */
+function isVineSupport(id: number): boolean {
+  if (id === MAT.SOIL || id === MAT.WET_SOIL) return true;
+  if (id === MAT.EMPTY || MAT_STATE[id] !== STATE_SOLID) return false;
+  return !(id >= MAT.GRASS && id <= MAT.LOTUS_FLOWER);
+}
+
 export function processSpecialReaction(
   grid: Grid,
   rng: XorShift32,
@@ -895,8 +902,9 @@ export function processSpecialReaction(
         const ny = y + DY4[d];
         if (!grid.inBounds(nx, ny)) continue;
         const sid = grid.type[ny * w + nx];
-        const okMoss = sid === MAT.STONE || sid === MAT.WALL || sid === MAT.WOOD;
-        const okVine = okMoss || sid === MAT.SOIL || sid === MAT.WET_SOIL;
+        const okMoss = sid === MAT.STONE || sid === MAT.WALL || sid === MAT.WOOD || sid === MAT.CONCRETE_SOLID;
+        const okVine = isVineSupport(sid);
+        if (species === 5 ? okMoss : okVine) grid.wakeCell(x, y);
         if ((species === 5 ? okMoss : okVine) && rng.chance(0.2)) {
           grid.setCell(x, y, species === 5 ? MAT.MOSS : MAT.VINE, rng);
           grid.wakeCell(x, y);
@@ -941,36 +949,52 @@ export function processSpecialReaction(
         grid.setCell(x, y - 1, id, rng);
       }
     }
+    // the tip of a young plant keeps being simulated until it reaches full height
+    if (y > 2 && grid.type[i - w] === MAT.EMPTY) {
+      const top = id === MAT.BAMBOO ? 18 : id === MAT.FLOWER ? 5 : 4;
+      let below = 0;
+      while (below <= top && y + below + 1 < h && grid.type[i + (below + 1) * w] === id) below++;
+      const root = y + below + 1 < h ? grid.type[i + (below + 1) * w] : MAT.EMPTY;
+      if (below < top && root === MAT.WET_SOIL) grid.wakeCell(x, y);
+    }
     return true;
   } else if (id === MAT.VINE) {
-    if (rng.chance(0.018)) {
-      const d = rng.nextInt(4);
-      const nx = x + DX4[d];
-      const ny = y + DY4[d];
-      if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.EMPTY) {
-        let nearSupport = false;
-        for (let sd = 0; sd < 4; sd++) {
-          const sx = nx + DX4[sd];
-          const sy = ny + DY4[sd];
-          if (grid.inBounds(sx, sy)) {
-            const sid = grid.type[sy * w + sx];
-            if (
-              sid === MAT.WALL ||
-              sid === MAT.STONE ||
-              sid === MAT.WOOD ||
-              sid === MAT.SOIL ||
-              sid === MAT.WET_SOIL
-            ) {
-              nearSupport = true;
-              break;
-            }
-          }
+    // Climbs along any solid surface; from there it may trail down a few cells
+    const canGrow = (nx: number, ny: number): boolean => {
+      if (!grid.inBounds(nx, ny) || grid.type[ny * w + nx] !== MAT.EMPTY) return false;
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          if (grid.inBounds(nx + ox, ny + oy) && isVineSupport(grid.type[(ny + oy) * w + nx + ox])) return true;
         }
-        if (nearSupport) grid.setCell(nx, ny, MAT.VINE, rng);
+      }
+      if (nx !== x || ny !== y + 1) return false;
+      let hanging = 0;
+      for (let k = 0; k < 6 && ny - 1 - k >= 0 && grid.type[(ny - 1 - k) * w + nx] === MAT.VINE; k++) hanging++;
+      return hanging < 6;
+    };
+    let room = false;
+    for (let d = 0; d < 4 && !room; d++) room = canGrow(x + DX4[d], y + DY4[d]);
+    if (room) {
+      grid.wakeCell(x, y);
+      if (rng.chance(0.03)) {
+        const d = rng.nextInt(4);
+        if (canGrow(x + DX4[d], y + DY4[d])) grid.setCell(x + DX4[d], y + DY4[d], MAT.VINE, rng);
       }
     }
     return true;
   } else if (id === MAT.MOSS) {
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX4[d];
+      const ny = y + DY4[d];
+      if (!grid.inBounds(nx, ny) || grid.type[ny * w + nx] !== MAT.EMPTY) continue;
+      let damp = false;
+      for (let k = 0; k < 4; k++) {
+        if (!grid.inBounds(nx + DX4[k], ny + DY4[k])) continue;
+        const sid = grid.type[(ny + DY4[k]) * w + nx + DX4[k]];
+        if (sid === MAT.STONE || sid === MAT.WALL || sid === MAT.WOOD) damp = true;
+      }
+      if (damp) grid.wakeCell(x, y);
+    }
     if (rng.chance(0.012)) {
       const d = rng.nextInt(4);
       const nx = x + DX4[d];
