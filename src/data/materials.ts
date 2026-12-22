@@ -243,7 +243,7 @@ export const MATERIALS_LIST: MaterialDef[] = [
     id: MAT.FILTER,
     key: 'filter',
     name: 'Sieve / Filter',
-    category: 'powder',
+    category: 'solid',
     state: 'Solid',
     properties: ['strong', 'acid resistant'],
     color: [118, 134, 146],
@@ -253,7 +253,7 @@ export const MATERIALS_LIST: MaterialDef[] = [
     conductElec: 0,
     acidResistant: true,
     strong: true,
-    description: 'Allows liquids and fine powders to sift through while blocking solid chunks and objects.',
+    description: 'A sieve: liquids and fine powders pass through it; gravel, coal and solids stay on top.',
   },
 
   // ======================== LIQUIDS & CRYOGENICS ========================

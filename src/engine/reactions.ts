@@ -456,14 +456,30 @@ export function processSpecialReaction(
   if (id === MAT.FILTER) {
     if (disabled) return true;
     if (y > 0 && y < h - 1) {
+      // Only the top cell of the mesh acts; it passes material through any thickness of filter
       const above = i - w;
-      const below = i + w;
       const aid = grid.type[above];
       if (
-        (isLiquid(aid) || aid === MAT.SAND || aid === MAT.SALT || aid === MAT.ASH || aid === MAT.SAWDUST) &&
-        grid.type[below] === MAT.EMPTY
+        isLiquid(aid) ||
+        aid === MAT.SAND ||
+        aid === MAT.SALT ||
+        aid === MAT.ASH ||
+        aid === MAT.SAWDUST ||
+        aid === MAT.RUST ||
+        aid === MAT.SILICON ||
+        aid === MAT.CONCRETE ||
+        aid === MAT.GUNPOWDER ||
+        aid === MAT.THERMITE
       ) {
-        grid.swapCells(above, below);
+        let below = i + w;
+        while (below < w * h && grid.type[below] === MAT.FILTER) below += w;
+        if (below < w * h && grid.type[below] === MAT.EMPTY) {
+          const by = (below / w) | 0;
+          grid.wakeCell(x, y);
+          grid.wakeCell(x, y - 1);
+          grid.swapCells(above, below);
+          grid.wakeCell(x, by);
+        }
       }
     }
     return true;
