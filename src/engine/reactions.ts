@@ -14,6 +14,7 @@ import {
   STATE_POWDER,
   celsiusToHeatQ,
   heatQToCelsius,
+  STATE_SOLID,
 } from './materialsTable';
 import { XorShift32 } from './rng';
 import {
@@ -1012,11 +1013,28 @@ export function processSpecialReaction(
         }
       }
     }
+    // Termites cannot fly: with nothing to hold on to they fall
+    const holds = (cx: number, cy: number): boolean => {
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          if ((ox === 0 && oy === 0) || !grid.inBounds(cx + ox, cy + oy)) continue;
+          const t = grid.type[(cy + oy) * w + cx + ox];
+          if (t !== MAT.EMPTY && t !== MAT.TERMITE && (MAT_STATE[t] === STATE_SOLID || MAT_STATE[t] === STATE_POWDER)) return true;
+        }
+      }
+      return false;
+    };
+    const under = y + 1 < grid.height ? grid.type[i + w] : MAT.WALL;
+    if (under === MAT.EMPTY && !holds(x, y)) {
+      grid.swapCells(i, i + w);
+      return true;
+    }
     const ox = rng.nextInt(3) - 1;
     const oy = rng.nextInt(3) - 1;
     if (grid.inBounds(x + ox, y + oy)) {
       const ni = (y + oy) * w + (x + ox);
-      if (grid.type[ni] === MAT.EMPTY) {
+      // crawl only along surfaces (ground, walls, wood)
+      if (grid.type[ni] === MAT.EMPTY && holds(x + ox, y + oy)) {
         grid.swapCells(i, ni);
         return true;
       }
