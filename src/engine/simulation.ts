@@ -5,7 +5,7 @@ import { MATERIAL_BY_ID } from '../data/materials';
 import { Entity, MAT, MatId, PresetLabel, SaveSlot, ViewMode, WorldSize } from '../types/sandbox';
 import { sandboxAudio, soundEvents } from './audio';
 import { findPressureBreaks } from './gasPressure';
-import { armNuke, advanceNuke, raiseCloud, type NukeBlast } from './nuke';
+import { armNuke, advanceNuke, burnWreckage, raiseCloud, type NukeBlast } from './nuke';
 import { BedKind, soundFamily } from './soundbank';
 import { EffectsSystem } from './effects';
 import { ElectronicsSolver, LaserRay, TeslaArc, LASER_DX, LASER_DY } from './electronics';
@@ -595,7 +595,7 @@ export class SandboxSimulation {
     this.blasts.push(blast);
     sandboxAudio.playNuke();
     this.shake = 1;
-    const r = blast.radius;
+    const r = Math.min(110, blast.radius);
     this.effects.spawnFlash(x, y, r * 3, 40, 1.0, 0.97, 0.85);
     this.effects.spawnFlash(x, y, r * 1.6, 70, 1.0, 0.6, 0.2);
     for (let k = 0; k < 90; k++) {
@@ -609,16 +609,20 @@ export class SandboxSimulation {
   private stepBlasts(): void {
     for (let k = this.blasts.length - 1; k >= 0; k--) {
       const b = this.blasts[k];
+      if (b.front >= b.radius) {
+        this.shake = Math.max(this.shake, (b.burn / 420) * 0.35);
+        if (!burnWreckage(this.grid, this.shockRng, b)) this.blasts.splice(k, 1);
+        continue;
+      }
       const running = advanceNuke(this.grid, this.shockRng, b);
-      this.shake = Math.max(this.shake, 0.85);
+      this.shake = 1;
       for (let e = this.entities.length - 1; e >= 0; e--) {
         const ent = this.entities[e];
-        if (Math.hypot(ent.x - b.x, ent.y - b.y) <= Math.min(b.front, b.radius * 1.1)) this.entities.splice(e, 1);
+        if (Math.hypot(ent.x - b.x, ent.y - b.y) <= b.front) this.entities.splice(e, 1);
       }
       if (!running) {
         raiseCloud(this.grid, this.shockRng, b);
-        sandboxAudio.playBoom(2);
-        this.blasts.splice(k, 1);
+        sandboxAudio.playNuke();
       }
     }
   }

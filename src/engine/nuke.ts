@@ -1,21 +1,23 @@
 import { MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 import type { XorShift32 } from './rng';
-import { MAT_STATE, STATE_GAS, STATE_LIQUID, STATE_POWDER, STATE_EMPTY } from './materialsTable';
+import { MAT_STATE, STATE_GAS, STATE_EMPTY } from './materialsTable';
 
 /** Uranium cells needed close together before a detonation is a nuclear one. */
 export const NUKE_MIN_MASS = 30;
 const MASS_REACH = 12;
 /** The front crosses this many cells per tick, so the blast is seen travelling. */
 const FRONT_SPEED = 5;
-/** Beyond the fireball the shockwave still throws loose things and shatters glass. */
-const SHOCK_REACH = 1.4;
+/** How long the wreckage keeps burning after the front has passed. */
+const BURN_TICKS = 420;
 
 export interface NukeBlast {
   x: number;
   y: number;
   radius: number;
   front: number;
+  /** Ticks of firestorm left once the front is done. */
+  burn: number;
 }
 
 /** A new blast sized by the uranium around (x, y), or null when the mass is too small. */
@@ -27,16 +29,17 @@ export function armNuke(grid: Grid, x: number, y: number): NukeBlast | null {
     }
   }
   if (mass < NUKE_MIN_MASS) return null;
-  return { x, y, radius: Math.min(90, Math.round(34 + Math.sqrt(mass) * 3)), front: 0 };
+  // the fireball reaches the farthest corner: nothing in the world is out of range
+  const radius = Math.ceil(Math.hypot(Math.max(x, grid.width - x), Math.max(y, grid.height - y)));
+  return { x, y, radius, front: 0, burn: BURN_TICKS };
 }
 
-/** Moves the blast front outwards once; returns false when it has finished. */
+/** Moves the blast front outwards once; returns false when it has covered the world. */
 export function advanceNuke(grid: Grid, rng: XorShift32, blast: NukeBlast): boolean {
   const { x: cx, y: cy, radius } = blast;
   const w = grid.width;
   const inner = blast.front;
-  const reach = Math.round(radius * SHOCK_REACH);
-  const outer = Math.min(reach, inner + FRONT_SPEED);
+  const outer = Math.min(radius, inner + FRONT_SPEED);
   blast.front = outer;
 
   for (let y = Math.max(0, cy - outer); y <= Math.min(grid.height - 1, cy + outer); y++) {
@@ -44,49 +47,48 @@ export function advanceNuke(grid: Grid, rng: XorShift32, blast: NukeBlast): bool
       const d = Math.hypot(x - cx, y - cy);
       // the first step also takes the centre cell
       if (d > outer || (inner > 0 && d <= inner)) continue;
-      const i = y * w + x;
-      const id = grid.type[i];
+      const id = grid.type[y * w + x];
       if (id === MAT.INDESTRUCTIBLE) continue;
-      const t = d / radius;
-      if (t <= 1) {
-        // ragged rim: some cells at the edge of the fireball survive, scorched
-        if (t > 0.85 && rng.chance((t - 0.85) * 4)) {
-          if (id !== MAT.EMPTY) grid.addHeatC(i, 900);
-        } else if (t < 0.45) {
-          if (rng.chance(0.2)) grid.setCell(x, y, MAT.BLUE_FIRE, rng, 2500);
-          else grid.eraseCell(x, y);
-        } else {
-          const roll = rng.nextFloat();
-          if (roll < 0.22) grid.setCell(x, y, MAT.FIRE, rng, 1500);
-          else if (roll < 0.34) grid.setCell(x, y, MAT.SMOKE, rng, 500);
-          else if (roll < 0.37 && MAT_STATE[id] !== STATE_EMPTY && MAT_STATE[id] !== STATE_GAS) grid.setCell(x, y, MAT.LAVA, rng, 1600);
-          else grid.eraseCell(x, y);
-        }
-        grid.wakeCell(x, y);
-        continue;
-      }
-      const s = MAT_STATE[id];
-      if (id === MAT.GLASS || id === MAT.ICE) {
-        grid.eraseCell(x, y);
-        grid.wakeCell(x, y);
-      } else if ((s === STATE_POWDER || s === STATE_LIQUID) && rng.chance(0.45)) {
-        const push = 3 + rng.nextInt(10);
-        const tx = Math.round(x + ((x - cx) / d) * push);
-        const ty = Math.round(y + ((y - cy) / d) * push - rng.nextInt(5));
-        if (grid.inBounds(tx, ty) && grid.type[ty * w + tx] === MAT.EMPTY) {
-          grid.swapCellsXY(x, y, i, tx, ty, ty * w + tx);
-          grid.wakeCell(tx, ty);
-        }
-        grid.wakeCell(x, y);
-      }
+      const roll = rng.nextFloat();
+      const matter = MAT_STATE[id] !== STATE_EMPTY && MAT_STATE[id] !== STATE_GAS;
+      if (roll < 0.26) grid.setCell(x, y, MAT.FIRE, rng, 1500);
+      else if (roll < 0.3 && d < radius * 0.4) grid.setCell(x, y, MAT.BLUE_FIRE, rng, 2500);
+      else if (roll < 0.42) grid.setCell(x, y, MAT.SMOKE, rng, 500);
+      // part of whatever stood here rains down as molten rubble
+      else if (roll < 0.52 && matter) grid.setCell(x, y, MAT.LAVA, rng, 1600);
+      else grid.eraseCell(x, y);
+      grid.wakeCell(x, y);
     }
   }
-  return outer < reach;
+  return outer < radius;
+}
+
+/** Fires keep breaking out over the wreckage, fewer and fewer as it burns out. */
+export function burnWreckage(grid: Grid, rng: XorShift32, blast: NukeBlast): boolean {
+  blast.burn--;
+  const w = grid.width;
+  const tries = Math.ceil((w * blast.burn) / BURN_TICKS / 2);
+  for (let k = 0; k < tries; k++) {
+    const x = rng.nextInt(w);
+    // drop down the column to the first surface and set it alight
+    for (let y = 1; y < grid.height; y++) {
+      const at = grid.type[y * w + x];
+      if (y < grid.height - 1 && (at === MAT.EMPTY || MAT_STATE[at] === STATE_GAS)) continue;
+      const above = y - 1 - rng.nextInt(3);
+      if (grid.inBounds(x, above) && grid.type[above * w + x] === MAT.EMPTY) {
+        grid.setCell(x, above, rng.chance(0.8) ? MAT.FIRE : MAT.SMOKE, rng, 900);
+        grid.wakeCell(x, above);
+      }
+      break;
+    }
+  }
+  return blast.burn > 0;
 }
 
 /** The mushroom cloud left rising over ground zero. */
 export function raiseCloud(grid: Grid, rng: XorShift32, blast: NukeBlast): void {
-  const { x: cx, y: cy, radius } = blast;
+  const { x: cx, y: cy } = blast;
+  const radius = Math.min(80, blast.radius);
   const blob = (bx: number, by: number, rx: number, ry: number, fire: number) => {
     for (let dy = -ry; dy <= ry; dy++) {
       for (let dx = -rx; dx <= rx; dx++) {
