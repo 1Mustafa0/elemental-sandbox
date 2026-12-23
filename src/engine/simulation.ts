@@ -67,6 +67,9 @@ export interface WorldSnapshot {
   entities: Entity[];
 }
 
+/** Air temperature right after a nuclear blast. */
+const FALLOUT_AIR_C = 250;
+
 export class SandboxSimulation {
   public readonly rng: XorShift32;
   /** Separate streams so cosmetic particles and shock sampling never shift the simulation's random sequence. */
@@ -157,6 +160,7 @@ export class SandboxSimulation {
   }
 
   public set ambientTemp(val: number) {
+    this.restAmbient = null; // the player's own setting overrides leftover blast heat
     this.grid.setAmbientTemp(val);
   }
 
@@ -206,6 +210,7 @@ export class SandboxSimulation {
   }
 
   public clear(): void {
+    if (this.restAmbient !== null) this.ambientTemp = this.restAmbient;
     this.grid.clear(this.rng);
     this.grid.mayHavePortals = false;
     this.entities.length = 0;
@@ -531,6 +536,12 @@ export class SandboxSimulation {
     );
     this.effects.step(this.fxRng);
     if (this.blasts.length) this.stepBlasts();
+    // the air cools by about a degree a second
+    if (this.restAmbient !== null && this.tickCount % 60 === 0) {
+      const next = Math.max(this.restAmbient, this.grid.ambientTemp - 1);
+      this.grid.setAmbientTemp(next);
+      if (next === this.restAmbient) this.restAmbient = null;
+    }
     if ((this.tickCount & 1) === 0) this.ambientEffects();
     if ((this.tickCount & 3) === 0) this.thermalShock();
     if (this.tickCount % 12 === 0) this.gasPressure();
@@ -586,6 +597,8 @@ export class SandboxSimulation {
   }
 
   private blasts: NukeBlast[] = [];
+  /** Air temperature to drift back to while the world is still hot from a nuclear blast. */
+  private restAmbient: number | null = null;
 
   private detonate(x: number, y: number): boolean {
     // uranium caught inside a blast that is already running is part of that blast
@@ -593,6 +606,8 @@ export class SandboxSimulation {
     const blast = armNuke(this.grid, x, y);
     if (!blast) return false;
     this.blasts.push(blast);
+    this.restAmbient ??= this.grid.ambientTemp;
+    this.grid.setAmbientTemp(FALLOUT_AIR_C);
     sandboxAudio.playNuke();
     this.shake = 1;
     const r = Math.min(110, blast.radius);
