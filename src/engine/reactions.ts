@@ -161,7 +161,7 @@ function mixAcid(grid: Grid, rng: XorShift32, x: number, y: number, i: number): 
     const fresh: number[] = [];
     for (let dy = -3; dy <= 3 && fresh.length < 2; dy++) {
       for (let dx = -3; dx <= 3 && fresh.length < 2; dx++) {
-        if (watery(x + dx, y + dy) && grid.data[(y + dy) * w + x + dx] === 0) fresh.push((y + dy) * w + x + dx);
+        if (watery(x + dx, y + dy) && grid.data[(y + dy) * w + x + dx] < SOLUTE_ROOM) fresh.push((y + dy) * w + x + dx);
       }
     }
     // convection brings fresh water from further off
@@ -169,12 +169,14 @@ function mixAcid(grid: Grid, rng: XorShift32, x: number, y: number, i: number): 
       const fx = x + rng.nextInt(51) - 25;
       const fy = y + rng.nextInt(49) - 40;
       const at = fy * w + fx;
-      if (watery(fx, fy) && grid.data[at] === 0 && !fresh.includes(at)) fresh.push(at);
+      if (watery(fx, fy) && grid.data[at] < SOLUTE_ROOM && !fresh.includes(at)) fresh.push(at);
     }
     if (fresh.length < 2) return false;
-    for (const k of fresh) grid.data[k] = 1;
+    // the acid does not vanish: it stays dissolved, tinting the water until it spreads out
+    for (const k of fresh) grid.data[k] += SOLUTE_SHARE;
     grid.type[i] = MAT.WATER;
-    grid.data[i] = 1;
+    grid.data[i] = SOLUTE_SHARE;
+    grid.hasSolute = true;
     if (grid.heat[i] < HEAT_45C_Q) grid.heat[i] = HEAT_45C_Q;
     return true;
   }
@@ -189,6 +191,10 @@ function mixAcid(grid: Grid, rng: XorShift32, x: number, y: number, i: number): 
   }
   return false;
 }
+
+/** A water cell takes dissolved acid while below ROOM; one acid cell is shared as three SHAREs. */
+const SOLUTE_ROOM = 70;
+const SOLUTE_SHARE = 67;
 
 const PUSH_REACH = 5000;
 let pushSeen = new Int32Array(0);

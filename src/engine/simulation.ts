@@ -529,6 +529,32 @@ export class SandboxSimulation {
     if ((this.tickCount & 1) === 0) this.ambientEffects();
     if ((this.tickCount & 3) === 0) this.thermalShock();
     if (this.tickCount % 12 === 0) this.gasPressure();
+    if (this.grid.hasSolute && (this.tickCount & 1) === 0) this.diffuseSolute();
+  }
+
+  /** Dissolved acid keeps spreading through still water until the solution is even. */
+  private diffuseSolute(): void {
+    const g = this.grid;
+    const w = g.width;
+    const h = g.height;
+    let found = false;
+    for (let i = 0; i < w * h; i++) {
+      const a = g.data[i];
+      if (a === 0 || (g.type[i] !== MAT.WATER && g.type[i] !== MAT.SALT_WATER)) continue;
+      found = true;
+      const x = (i % w) + this.shockRng.nextInt(11) - 5;
+      const y = ((i / w) | 0) + this.shockRng.nextInt(11) - 5;
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const k = y * w + x;
+      if (g.type[k] !== MAT.WATER && g.type[k] !== MAT.SALT_WATER) continue;
+      const sum = a + g.data[k];
+      const half = (sum + (this.shockRng.chance(0.5) ? 1 : 0)) >> 1;
+      g.data[i] = half;
+      g.data[k] = sum - half;
+      g.renderRowBandDirty[((i / w) | 0) >> CHUNK_SHIFT] = 1;
+      g.renderRowBandDirty[y >> CHUNK_SHIFT] = 1;
+    }
+    g.hasSolute = found;
   }
 
   private tapCharge = new Map<number, number>();

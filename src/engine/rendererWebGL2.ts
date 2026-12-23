@@ -492,6 +492,11 @@ void main() {
     col *= vec3(0.28, 0.28, 0.34);
   }
 
+  // dissolved acid tints the water; the tint fades as it spreads through more of it
+  if (dataByte > 0 && (id == ${MAT.WATER} || id == ${MAT.SALT_WATER})) {
+    col = mix(col, vec3(0.45, 0.95, 0.42), clamp(float(dataByte) / 120.0, 0.0, 0.7));
+  }
+
   outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 `;

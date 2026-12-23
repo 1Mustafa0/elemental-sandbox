@@ -87,6 +87,8 @@ export class Grid {
   public readonly pressureCandEmpty: Int32Array = new Int32Array(PRESSURE_BATCH_SWAPS);
   /** 1 where a cell lies in a sealed cavity (refreshed by the gas pressure pass). */
   public confined!: Uint8Array;
+  /** Set once any water holds dissolved acid (kept in that cell's data byte). */
+  public hasSolute = false;
   public pressureSeenStamp!: Int32Array;
   public pressureStamp = 1;
   public tickPressureBaseStamp = 1;
