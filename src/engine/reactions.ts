@@ -137,6 +137,59 @@ function splashOnWaterAdded(grid: Grid, rng: XorShift32, x: number, y: number): 
   return true;
 }
 
+/** Returns true when the acid cell moved or was diluted away. */
+function mixAcid(grid: Grid, rng: XorShift32, x: number, y: number, i: number): boolean {
+  const w = grid.width;
+  const watery = (cx: number, cy: number) => {
+    if (!grid.inBounds(cx, cy)) return false;
+    const t = grid.type[cy * w + cx];
+    return t === MAT.WATER || t === MAT.SALT_WATER;
+  };
+  if (!watery(x, y - 1) && !watery(x - 1, y) && !watery(x + 1, y) && !watery(x, y + 1)) return false;
+  grid.wakeCell(x, y);
+
+  let water = 0;
+  let acid = 0;
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      if (watery(x + dx, y + dy)) water++;
+      else if (grid.inBounds(x + dx, y + dy) && grid.type[(y + dy) * w + x + dx] === MAT.ACID) acid++;
+    }
+  }
+  // each acid cell needs two cells of fresh water to tame it, so equal parts stay partly acid
+  if (water > 2 * acid && water >= 8 && rng.chance(0.06)) {
+    const fresh: number[] = [];
+    for (let dy = -3; dy <= 3 && fresh.length < 2; dy++) {
+      for (let dx = -3; dx <= 3 && fresh.length < 2; dx++) {
+        if (watery(x + dx, y + dy) && grid.data[(y + dy) * w + x + dx] === 0) fresh.push((y + dy) * w + x + dx);
+      }
+    }
+    // convection brings fresh water from further off
+    for (let k = 0; k < 24 && fresh.length < 2; k++) {
+      const fx = x + rng.nextInt(51) - 25;
+      const fy = y + rng.nextInt(49) - 40;
+      const at = fy * w + fx;
+      if (watery(fx, fy) && grid.data[at] === 0 && !fresh.includes(at)) fresh.push(at);
+    }
+    if (fresh.length < 2) return false;
+    for (const k of fresh) grid.data[k] = 1;
+    grid.type[i] = MAT.WATER;
+    grid.data[i] = 1;
+    if (grid.heat[i] < HEAT_45C_Q) grid.heat[i] = HEAT_45C_Q;
+    return true;
+  }
+  if (rng.chance(0.03)) {
+    const tx = x + rng.nextInt(7) - 3;
+    const ty = y + rng.nextInt(13) - 8;
+    if (watery(tx, ty)) {
+      grid.swapCellsXY(x, y, i, tx, ty, ty * w + tx);
+      grid.wakeCell(tx, ty);
+      return true;
+    }
+  }
+  return false;
+}
+
 const PUSH_REACH = 5000;
 let pushSeen = new Int32Array(0);
 let pushQueue = new Int32Array(0);
@@ -866,24 +919,9 @@ export function processSpecialReaction(
     // Water poured onto a mass of concentrated acid flashes to steam and spits acid out.
     // Acid going into plenty of water stays calm, because the water soaks up the heat.
     if (id === MAT.ACID && splashOnWaterAdded(grid, rng, x, y)) return true;
-    // Acid is diluted only when it is mostly surrounded by water (a drop in a lot of water);
-    // a big acid body stays acid at its core. The diluted cell turns into water and warms up.
-    if (id === MAT.ACID) {
-      let wet = 0;
-      for (let d = 0; d < 4; d++) {
-        const nx = x + DX4[d];
-        const ny = y + DY4[d];
-        if (!grid.inBounds(nx, ny)) continue;
-        const nid = grid.type[ny * w + nx];
-        if (nid === MAT.WATER || nid === MAT.SALT_WATER) wet++;
-      }
-      if (wet >= 3 && rng.chance(0.05)) {
-        grid.type[i] = MAT.WATER;
-        if (grid.heat[i] < HEAT_45C_Q) grid.heat[i] = HEAT_45C_Q;
-        grid.wakeCell(x, y);
-        return true;
-      }
-    }
+    // Acid and water are miscible: they stir into each other across their boundary, and acid that
+    // finds itself in mostly water becomes warm dilute solution. A little water cannot do that.
+    if (id === MAT.ACID && mixAcid(grid, rng, x, y, i)) return true;
   }
 
   // ===== ACID CORROSION =====
