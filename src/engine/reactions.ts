@@ -1282,9 +1282,25 @@ export function processSpecialReaction(
       return false;
     };
     const under = y + 1 < grid.height ? grid.type[i + w] : MAT.WALL;
-    if (under === MAT.EMPTY && !holds(x, y)) {
-      grid.swapCells(i, i + w);
-      return true;
+    if (!holds(x, y)) {
+      if (under === MAT.EMPTY) {
+        grid.swapCells(i, i + w);
+        return true;
+      }
+      // Nothing but each other to stand on: insects do not stack into towers. They tumble off the
+      // sides, or walk across the others until they find a way down to real ground.
+      const first = rng.nextInt(2) === 0 ? -1 : 1;
+      for (const s of [first, -first]) {
+        if (x + s < 0 || x + s >= w || grid.type[i + s] !== MAT.EMPTY) continue;
+        if (y + 1 < h && grid.type[i + w + s] === MAT.EMPTY) {
+          grid.swapCells(i, i + w + s);
+          return true;
+        }
+        if (under === MAT.TERMITE) {
+          grid.swapCells(i, i + s);
+          return true;
+        }
+      }
     }
     const ox = rng.nextInt(3) - 1;
     const oy = rng.nextInt(3) - 1;
