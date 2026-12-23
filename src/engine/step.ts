@@ -1502,6 +1502,13 @@ function stepEntities(
       cellId === MAT.MOLTEN_GLASS ||
       cellId === MAT.MOLTEN_METAL ||
       cellId === MAT.MOLTEN_COPPER;
+    // creatures also cannot live in a dilute acid solution; the stronger it is, the faster
+    const solution = cellId === MAT.WATER || cellId === MAT.SALT_WATER ? grid.data[ci] : 0;
+    if (solution >= 12 && ent.kind !== 'bomb' && ent.kind !== 'ball' && ent.kind !== 'crate' && rng.chance(solution * 0.0002)) {
+      entities.splice(idx, 1);
+      continue;
+    }
+
     if (cellId === MAT.ACID || isMolten || (cellId === MAT.FIRE && ent.kind !== 'ball')) {
       if (ent.kind === 'bomb') {
         explodeGrid(grid, rng, cx, cy, 14, 1500, true, hooks);

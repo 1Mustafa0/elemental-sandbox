@@ -561,7 +561,8 @@ export class SandboxSimulation {
 
   /** Dilute acid still eats what acid eats, only slower the weaker it is, and it gets used up. */
   private corrodeWithSolution(i: number, strength: number): boolean {
-    if (!this.shockRng.chance(strength * 0.00015)) return false;
+    // gentle when weak, close to the pure acid's bite when the solution is strong
+    if (!this.shockRng.chance(strength * 0.0001 + strength * strength * 0.000002)) return false;
     const g = this.grid;
     const w = g.width;
     const d = this.shockRng.nextInt(4);

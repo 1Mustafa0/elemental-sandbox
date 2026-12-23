@@ -183,7 +183,8 @@ function mixAcid(grid: Grid, rng: XorShift32, x: number, y: number, i: number): 
   if (rng.chance(0.15)) {
     const tx = x + rng.nextInt(7) - 3;
     const ty = y + rng.nextInt(13) - 8;
-    if (watery(tx, ty)) {
+    // never scatter specks into solution that cannot take them: the rest stays one liquid layer
+    if (watery(tx, ty) && grid.data[ty * w + tx] < SOLUTE_ROOM) {
       grid.swapCellsXY(x, y, i, tx, ty, ty * w + tx);
       grid.wakeCell(tx, ty);
       return true;
@@ -192,8 +193,11 @@ function mixAcid(grid: Grid, rng: XorShift32, x: number, y: number, i: number): 
   return false;
 }
 
-/** A water cell takes dissolved acid while below ROOM; one acid cell is shared as three SHAREs. */
-const SOLUTE_ROOM = 70;
+/**
+ * Acid and water mix in any proportion, so water keeps taking acid until the solution is strong
+ * (the data byte holds up to 255); one acid cell is shared as three SHAREs.
+ */
+const SOLUTE_ROOM = 188;
 const SOLUTE_SHARE = 67;
 
 const PUSH_REACH = 5000;
