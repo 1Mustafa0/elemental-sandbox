@@ -80,6 +80,36 @@ class SandboxAudio {
     this.playTap(on ? 680 : 420, 0.06, 0.055);
   }
 
+  /** A nuclear detonation: sharp crack, a falling sub-bass thud and a long rolling rumble. */
+  public playNuke() {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(95, now);
+    osc.frequency.exponentialRampToValueAtTime(24, now + 2.4);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.32, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
+    osc.connect(gain);
+    gain.connect(this.dest(ctx));
+    osc.start(now);
+    osc.stop(now + 2.85);
+    for (const [freq, dur, delay, level] of [
+      [3200, 0.18, 0, 0.22],
+      [700, 1.6, 0.05, 0.26],
+      [320, 2.4, 0.5, 0.2],
+      [220, 1.8, 1.7, 0.1],
+    ]) {
+      setTimeout(() => {
+        this.lastAmbientAt = 0;
+        this.burst(freq, 0.6, dur, level, 'lowpass', 60);
+      }, delay * 1000);
+    }
+  }
+
   public playBoom(intensity = 1) {
     const ctx = this.ensureCtx();
     if (!ctx) return;
@@ -127,6 +157,7 @@ class SandboxAudio {
     }
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
+    src.loop = dur > 0.1; // the noise sample is short; repeat it for long sounds
     const f = ctx.createBiquadFilter();
     f.type = type;
     f.frequency.setValueAtTime(freq, now);

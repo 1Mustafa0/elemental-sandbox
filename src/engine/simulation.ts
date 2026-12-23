@@ -5,6 +5,7 @@ import { MATERIAL_BY_ID } from '../data/materials';
 import { Entity, MAT, MatId, PresetLabel, SaveSlot, ViewMode, WorldSize } from '../types/sandbox';
 import { sandboxAudio, soundEvents } from './audio';
 import { findPressureBreaks } from './gasPressure';
+import { armNuke, advanceNuke, raiseCloud, type NukeBlast } from './nuke';
 import { BedKind, soundFamily } from './soundbank';
 import { EffectsSystem } from './effects';
 import { ElectronicsSolver, LaserRay, TeslaArc, LASER_DX, LASER_DY } from './electronics';
@@ -111,6 +112,7 @@ export class SandboxSimulation {
         if (power >= 0.8) this.shake = Math.max(this.shake, Math.min(1, power / 3));
       },
       onSpark: () => sandboxAudio.playSpark(),
+      onNuke: (x, y) => this.detonate(x, y),
       spawnSpark: (x, y, vx, vy, life, r, g, b) =>
         this.effects.spawnSpark(x, y, vx, vy, life, r, g, b),
       spawnEmber: (x, y, vx, vy, life, r, g, b) =>
@@ -184,6 +186,7 @@ export class SandboxSimulation {
     this.entities.length = 0;
     this.electronics.clearOverlays();
     this.effects.clear();
+    this.blasts.length = 0;
     this.labels = [];
     this.tickCount = 0;
     this.nextEntityId = 1;
@@ -527,6 +530,7 @@ export class SandboxSimulation {
       this.stepHooks
     );
     this.effects.step(this.fxRng);
+    if (this.blasts.length) this.stepBlasts();
     if ((this.tickCount & 1) === 0) this.ambientEffects();
     if ((this.tickCount & 3) === 0) this.thermalShock();
     if (this.tickCount % 12 === 0) this.gasPressure();
@@ -579,6 +583,44 @@ export class SandboxSimulation {
     // a fizz of bubbles where it bites
     this.effects.spawnEmber(x + 0.5, y + 0.5, (Math.random() - 0.5) * 0.1, -0.2, 18, 0.7, 1.0, 0.7);
     return true;
+  }
+
+  private blasts: NukeBlast[] = [];
+
+  private detonate(x: number, y: number): boolean {
+    // uranium caught inside a blast that is already running is part of that blast
+    if (this.blasts.some((b) => Math.hypot(x - b.x, y - b.y) <= b.radius)) return true;
+    const blast = armNuke(this.grid, x, y);
+    if (!blast) return false;
+    this.blasts.push(blast);
+    sandboxAudio.playNuke();
+    this.shake = 1;
+    const r = blast.radius;
+    this.effects.spawnFlash(x, y, r * 3, 40, 1.0, 0.97, 0.85);
+    this.effects.spawnFlash(x, y, r * 1.6, 70, 1.0, 0.6, 0.2);
+    for (let k = 0; k < 90; k++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 1.5 + Math.random() * 4.5;
+      this.effects.spawnSpark(x, y, Math.cos(ang) * spd, Math.sin(ang) * spd - 1, 30 + ((Math.random() * 40) | 0), 1.0, 0.75, 0.3);
+    }
+    return true;
+  }
+
+  private stepBlasts(): void {
+    for (let k = this.blasts.length - 1; k >= 0; k--) {
+      const b = this.blasts[k];
+      const running = advanceNuke(this.grid, this.shockRng, b);
+      this.shake = Math.max(this.shake, 0.85);
+      for (let e = this.entities.length - 1; e >= 0; e--) {
+        const ent = this.entities[e];
+        if (Math.hypot(ent.x - b.x, ent.y - b.y) <= Math.min(b.front, b.radius * 1.1)) this.entities.splice(e, 1);
+      }
+      if (!running) {
+        raiseCloud(this.grid, this.shockRng, b);
+        sandboxAudio.playBoom(2);
+        this.blasts.splice(k, 1);
+      }
+    }
   }
 
   private tapCharge = new Map<number, number>();

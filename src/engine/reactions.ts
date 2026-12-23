@@ -54,6 +54,8 @@ const HEAT_1320C_Q = celsiusToHeatQ(1320);
 
 export interface ReactionHooks {
   onBoom?: (power: number) => void;
+  /** Starts a nuclear blast if there is enough uranium here; false means a normal explosion. */
+  onNuke?: (x: number, y: number) => boolean;
   spawnEntity: (kind: Entity['kind'], x: number, y: number, vx?: number, vy?: number) => Entity | null;
   entities: Entity[];
   spawnSpark?: (x: number, y: number, vx: number, vy: number, life?: number, r?: number, g?: number, b?: number) => void;

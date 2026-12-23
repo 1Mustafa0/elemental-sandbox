@@ -1102,6 +1102,8 @@ function stepThermals(
                 if (nextHeat[i] < 255) nextHeat[i]++;
               }
               if (qA > MAT_CRITICAL_HEAT_Q[id] && rng.chance(MAT_CRITICAL_PROB[id])) {
+                // a large enough mass of uranium goes off as a nuclear blast instead
+                if (id === MAT.URANIUM && hooks.onNuke?.(x, y)) return;
                 explodeGrid(
                   grid,
                   rng,
