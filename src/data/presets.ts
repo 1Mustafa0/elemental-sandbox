@@ -363,52 +363,108 @@ export const PRESETS: PresetDefinition[] = [
   },
   {
     id: 'reactor',
-    name: 'Nuclear Reactor',
-    subtitle: 'Water-cooled uranium core with a steel jacket, steam engines and a lamp. Drain the water to cause a meltdown',
+    name: 'Nuclear Power Station',
+    subtitle: 'Twin water-cooled cores under a concrete dome, turbines, control room and cooling tower. Drain the water to cause a meltdown',
     build: (w, h, setCell) => {
       const floorY = h - 10;
-      const cx = Math.floor(w * 0.4);
-      const x0 = cx - 25;
-      const x1 = cx + 25;
-      const lidY = floorY - 70;
+      const big = w >= 220;
+      const cx = Math.floor(w * (big ? 0.42 : 0.4));
+      const half = big ? 40 : 26;
+      const x0 = cx - half;
+      const x1 = cx + half;
+      const vesselH = Math.min(52, floorY - 40);
+      const lidY = floorY - vesselH;
       const waterTop = floorY - 25;
+      const labels: PresetLabel[] = [];
+      const rect = (ax: number, ay: number, bx: number, by: number, id: MatId, temp = 22) => {
+        for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) if (x >= 0 && x < w && y >= 0 && y < h) setCell(x, y, id, temp);
+      };
 
-      // Ground
-      for (let x = 0; x < w; x++) {
-        for (let y = floorY; y < h; y++) setCell(x, y, y > h - 6 ? MAT.INDESTRUCTIBLE : MAT.STONE, 22);
+      // Bedrock, stone and a concrete apron with a yellow-brick safety line
+      rect(0, floorY, w - 1, h - 7, MAT.STONE);
+      rect(0, h - 6, w - 1, h - 1, MAT.INDESTRUCTIBLE);
+      rect(x0 - 8, floorY, x1 + 8, floorY + 1, MAT.CONCRETE_SOLID);
+
+      // Containment dome: concrete walls and a rounded roof with a vent at the crown
+      const domeR = half + 8;
+      const springY = lidY + 6;
+      const domeRise = Math.min(34, springY - 8);
+      for (let x = cx - domeR; x <= cx + domeR; x++) {
+        const t = (x - cx) / domeR;
+        const top = springY - Math.round(domeRise * Math.sqrt(Math.max(0, 1 - t * t)));
+        const nextT = Math.min(1, (Math.abs(x - cx) + 1) / domeR);
+        const nextTop = springY - Math.round(domeRise * Math.sqrt(1 - nextT * nextT));
+        if (Math.abs(x - cx) > 2) rect(x, top, x, Math.max(top + 2, nextTop + 1), MAT.CONCRETE_SOLID);
       }
+      rect(cx - domeR, springY, cx - domeR + 2, floorY - 1, MAT.CONCRETE_SOLID);
+      rect(cx + domeR - 2, springY, cx + domeR, floorY - 1, MAT.CONCRETE_SOLID);
 
-      // Steel pressure vessel with a lid
-      for (let y = lidY; y < floorY; y++) {
-        setCell(x0, y, MAT.METAL, 22);
-        setCell(x1, y, MAT.METAL, 22);
-      }
-      for (let x = x0; x <= x1; x++) setCell(x, lidY, MAT.METAL, 22);
+      // Steel pressure vessel with a vented lid
+      rect(x0, lidY, x0, floorY - 1, MAT.METAL);
+      rect(x1, lidY, x1, floorY - 1, MAT.METAL);
+      rect(x0, lidY, cx - 3, lidY, MAT.METAL);
+      rect(cx + 3, lidY, x1, lidY, MAT.METAL);
 
-      // Coolant water
-      for (let x = x0 + 1; x < x1; x++) {
-        for (let y = waterTop; y < floorY; y++) setCell(x, y, MAT.WATER, 22);
-      }
+      // Coolant
+      rect(x0 + 1, waterTop, x1 - 1, floorY - 1, MAT.WATER);
 
-      // Fuel: 12x8 uranium core inside a 4-thick steel jacket. The jacket keeps the surrounding
-      // water from smothering the reaction while still carrying heat out to the coolant.
-      const coreW = 12;
-      const coreH = 8;
+      // Fuel cores: 10x7 uranium (12x8 ran away after a few minutes) inside a 4-thick steel jacket, which keeps the water from
+      // smothering the reaction while still carrying heat out to it
+      const coreW = 10;
+      const coreH = 7;
       const jacket = 4;
-      const coreX = cx - coreW / 2;
       const jacketTop = floorY - coreH - jacket;
-      for (let x = coreX - jacket; x < coreX + coreW + jacket; x++) {
-        for (let y = jacketTop; y < floorY; y++) setCell(x, y, MAT.METAL, 22);
-      }
-      for (let x = coreX; x < coreX + coreW; x++) {
-        for (let y = jacketTop + jacket; y < floorY; y++) setCell(x, y, MAT.URANIUM, 22);
+      for (const mid of big ? [cx - 21, cx + 21] : [cx]) {
+        const coreX = mid - coreW / 2;
+        rect(coreX - jacket, jacketTop, coreX + coreW + jacket - 1, floorY - 1, MAT.METAL);
+        rect(coreX, jacketTop + jacket, coreX + coreW - 1, floorY - 1, MAT.URANIUM);
       }
 
-      // Steam engines just above the water, wired out of the vessel to a lamp
+      // Turbines above the water, wired out to the control room on the left
       const engineY = floorY - 34;
       for (let x = x0 + 3; x < x1 - 2; x += 2) setCell(x, engineY, MAT.STEAM_ENGINE, 22);
-      for (let x = x0 + 3; x <= x1 + 10; x++) setCell(x, engineY + 1, MAT.WIRE, 22);
-      setCell(x1 + 11, engineY + 1, MAT.LED, 22);
+      const roomR = cx - domeR - 4;
+      const lampX = Math.max(6, roomR - 20);
+      rect(lampX, engineY + 1, x1 - 3, engineY + 1, MAT.WIRE);
+
+      // Control room with a row of indicator lamps
+      const roomTop = engineY - 8;
+      if (roomR - 4 > 10) {
+        const rx = Math.max(2, lampX - 3);
+        rect(rx, roomTop, roomR, roomTop + 1, MAT.WALL);
+        rect(rx, roomTop, rx + 1, floorY - 1, MAT.WALL);
+        for (let y = engineY + 6; y < floorY; y += 1) setCell(roomR, y, MAT.WALL, 22);
+        rect(rx + 3, floorY - 9, roomR - 3, floorY - 8, MAT.GLASS);
+        for (let x = lampX; x <= roomR - 2; x += 3) setCell(x, engineY, MAT.LED, 22);
+        labels.push({ x: (rx + roomR) / 2, y: roomTop - 4, text: 'Control room', size: 3, color: '#fde047' });
+      } else {
+        setCell(lampX, engineY, MAT.LED, 22);
+      }
+
+      // Cooling tower: a waisted concrete shell with steam rising from inside
+      const tx = Math.min(w - 26, cx + domeR + 36);
+      const towerH = Math.min(74, floorY - 24);
+      if (tx - 22 > cx + domeR) {
+        for (let k = 0; k < towerH; k++) {
+          const y = floorY - 1 - k;
+          const f = k / towerH - 0.68;
+          const r = Math.round(11 + 24 * f * f);
+          rect(tx - r - 1, y, tx - r, y, MAT.CONCRETE_SOLID);
+          rect(tx + r, y, tx + r + 1, y, MAT.CONCRETE_SOLID);
+        }
+        // a shallow basin, and a vapour plume from taps high enough that it leaves the mouth
+        for (let k = 0; k < 6; k++) {
+          const f = k / towerH - 0.68;
+          const r = Math.round(11 + 24 * f * f);
+          rect(tx - r + 1, floorY - 1 - k, tx + r - 1, floorY - 1 - k, MAT.WATER);
+        }
+        for (const dx of [-4, 0, 4]) setCell(tx + dx, floorY - 26, MAT.TAP, 60, MAT.SMOKE);
+        labels.push({ x: tx, y: floorY - towerH - 5, text: 'Cooling tower', size: 3, color: '#7dd3fc' });
+      }
+
+      labels.push({ x: cx, y: springY - domeRise - 5, text: 'Nuclear reactor', size: 4, color: '#86efac' });
+      labels.push({ x: cx, y: floorY + 5, text: 'Keep the cores under water!', size: 2.4, color: '#fca5a5' });
+      return { labels, focus: { x: 2, y: floorY - 100, w: w - 4, h: 112 } };
     },
   },
   {
