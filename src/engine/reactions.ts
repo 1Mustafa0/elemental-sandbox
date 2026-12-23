@@ -157,7 +157,7 @@ function mixAcid(grid: Grid, rng: XorShift32, x: number, y: number, i: number): 
     }
   }
   // each acid cell needs two cells of fresh water to tame it, so equal parts stay partly acid
-  if (water > 2 * acid && water >= 8 && rng.chance(0.06)) {
+  if (water > 2 * acid && water >= 8 && rng.chance(0.25)) {
     const fresh: number[] = [];
     for (let dy = -3; dy <= 3 && fresh.length < 2; dy++) {
       for (let dx = -3; dx <= 3 && fresh.length < 2; dx++) {
@@ -178,7 +178,7 @@ function mixAcid(grid: Grid, rng: XorShift32, x: number, y: number, i: number): 
     if (grid.heat[i] < HEAT_45C_Q) grid.heat[i] = HEAT_45C_Q;
     return true;
   }
-  if (rng.chance(0.03)) {
+  if (rng.chance(0.15)) {
     const tx = x + rng.nextInt(7) - 3;
     const ty = y + rng.nextInt(13) - 8;
     if (watery(tx, ty)) {
