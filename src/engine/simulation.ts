@@ -13,6 +13,7 @@ import { Grid } from './grid';
 import {
   HEAT_Q_TO_C,
   MFLAG_ACID_RESISTANT,
+  STATE_EMPTY,
   MAT_COLOR_B,
   MAT_COLOR_G,
   MAT_COLOR_R,
@@ -297,6 +298,7 @@ export class SandboxSimulation {
 
   /** Draw order of the pump pipe being painted (flow runs from the first cell drawn to the last). */
   private pumpOrder = 0;
+  private lastSowing = { x: 0, y: 0, tick: -1000 };
 
   public paintBrush(
     cx: number,
@@ -417,6 +419,11 @@ export class SandboxSimulation {
     if (toolId === MAT.PUMP) this.pumpOrder = (this.pumpOrder + 1) & 255;
     const seedSpecies = SPECIES[toolId] ?? 0;
     const placeSeed = seedSpecies !== 0;
+    // Sowing drops a small handful, not a brushful: one touch is a few plants
+    if ((placeSeed || toolId === MAT.SEED) && !isTapMode) {
+      this.sow(cx, cy, radius, seedSpecies);
+      return;
+    }
     const st = placeSeed ? STATE_POWDER : MAT_STATE[toolId];
     for (let dy = -radius; dy <= radius; dy++) {
       for (let dx = -radius; dx <= radius; dx++) {
@@ -451,17 +458,35 @@ export class SandboxSimulation {
                 continue;
               }
             }
-            if (placeSeed) {
-              this.setCell(nx, ny, MAT.SEED);
-              this.grid.data[ny * w + nx] = seedSpecies;
-            } else {
-              this.setCell(nx, ny, toolId);
-              if (toolId === MAT.PUMP) this.grid.data[ny * w + nx] = this.pumpOrder;
-              if (toolId === MAT.LASER) this.grid.data[ny * w + nx] = this.laserDir & 7;
-            }
+            this.setCell(nx, ny, toolId);
+            if (toolId === MAT.PUMP) this.grid.data[ny * w + nx] = this.pumpOrder;
+            if (toolId === MAT.LASER) this.grid.data[ny * w + nx] = this.laserDir & 7;
           }
         }
       }
+    }
+  }
+
+  private sow(cx: number, cy: number, radius: number, species: number): void {
+    const last = this.lastSowing;
+    // holding still or jittering does not keep adding; a drag sows as it travels
+    const since = this.tickCount - last.tick;
+    const near = Math.hypot(cx - last.x, cy - last.y) < radius + 3;
+    if (near && since >= 0 && since < 30) return;
+    this.lastSowing = { x: cx, y: cy, tick: this.tickCount };
+
+    let left = Math.max(1, Math.round(radius / 2));
+    for (let attempt = 0; attempt < 24 && left > 0; attempt++) {
+      const dx = this.rng.nextInt(radius * 2 + 1) - radius;
+      const dy = this.rng.nextInt(radius * 2 + 1) - radius;
+      const x = cx + dx;
+      const y = cy + dy;
+      if (dx * dx + dy * dy > radius * radius || !this.grid.inBounds(x, y)) continue;
+      const i = y * this.grid.width + x;
+      if (MAT_STATE[this.grid.type[i]] !== STATE_EMPTY && MAT_STATE[this.grid.type[i]] !== STATE_GAS) continue;
+      this.setCell(x, y, MAT.SEED);
+      this.grid.data[i] = species;
+      left--;
     }
   }
 
