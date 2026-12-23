@@ -16,6 +16,7 @@ import {
   heatQToCelsius,
   STATE_SOLID,
 } from './materialsTable';
+import { PART, growPart, isOrnament, ornamentHeld, plantHeight } from './plantShape';
 import { XorShift32 } from './rng';
 import {
   CHUNK_MASK,
@@ -1105,21 +1106,24 @@ export function processSpecialReaction(
           plant = r < 0.55 ? MAT.GRASS : r < 0.8 ? MAT.FLOWER : MAT.BAMBOO;
         }
         grid.setCell(x, y, plant, rng);
+        grid.seed[i] = PART.STEM;
         grid.wakeCell(x, y);
         return true;
       }
     }
   } else if (id === MAT.GRASS || id === MAT.BAMBOO || id === MAT.FLOWER) {
     if (dieIfSmothered(grid, rng, x, y)) return true;
+    const ornament = isOrnament(grid.seed[i]);
     // A plant cannot hang in the air: with nothing under it, it falls
-    if (y < h - 1 && grid.type[i + w] === MAT.EMPTY) {
+    if (y < h - 1 && grid.type[i + w] === MAT.EMPTY && !(ornament && ornamentHeld(grid, x, y, id))) {
       grid.swapCells(i, i + w);
       grid.wakeCell(x, y + 1);
       if (y > 0) grid.wakeCell(x, y - 1);
       return true;
     }
+    if (ornament) return true;
+    const maxH = plantHeight(id, x);
     if (rng.chance(0.014) && y > 2) {
-      const maxH = id === MAT.BAMBOO ? 18 : id === MAT.FLOWER ? 5 : 4;
       let stemBelow = 0;
       for (let k = 1; k <= maxH; k++) {
         if (y + k < h && grid.type[(y + k) * w + x] === id) stemBelow++;
@@ -1130,11 +1134,12 @@ export function processSpecialReaction(
       const onSoil = rootY < h && grid.type[rootY * w + x] === MAT.WET_SOIL;
       if (onSoil && stemBelow < maxH && grid.type[i - w] === MAT.EMPTY) {
         grid.setCell(x, y - 1, id, rng);
+        growPart(grid, rng, id, x, y - 1, stemBelow + 1);
       }
     }
     // the tip of a young plant keeps being simulated until it reaches full height
     if (y > 2 && grid.type[i - w] === MAT.EMPTY) {
-      const top = id === MAT.BAMBOO ? 18 : id === MAT.FLOWER ? 5 : 4;
+      const top = maxH;
       let below = 0;
       while (below <= top && y + below + 1 < h && grid.type[i + (below + 1) * w] === id) below++;
       const root = y + below + 1 < h ? grid.type[i + (below + 1) * w] : MAT.EMPTY;
@@ -1163,7 +1168,21 @@ export function processSpecialReaction(
     };
     const stemTo = (nx: number, ny: number): boolean => {
       if (!grid.inBounds(nx, ny) || grid.type[ny * w + nx] !== MAT.EMPTY || vinesAround(nx, ny) > 2) return false;
-      if (clings(nx, ny)) return true;
+      if (clings(nx, ny)) {
+        // over bare ground ivy only makes a short mat; walls and timber it covers freely
+        let firm = false;
+        for (let oy = -1; oy <= 1; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            if (!grid.inBounds(nx + ox, ny + oy)) continue;
+            const s = grid.type[(ny + oy) * w + nx + ox];
+            if (s !== MAT.SOIL && s !== MAT.WET_SOIL && isVineSupport(s)) firm = true;
+          }
+        }
+        if (firm) return true;
+        let mat = 0;
+        for (let ox = -8; ox <= 8; ox++) if (grid.inBounds(nx + ox, ny) && grid.type[ny * w + nx + ox] === MAT.VINE) mat++;
+        return mat < 6;
+      }
       // a loose tip may trail a few cells downward
       if (nx !== x || ny !== y + 1) return false;
       let hanging = 0;

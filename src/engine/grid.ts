@@ -1,3 +1,4 @@
+import { PART_MIN, isShapedPlant } from './plantShape';
 import { Entity, MAT, MatId, WorldSize } from '../types/sandbox';
 import {
   MAT_DEFAULT_HEAT_Q,
@@ -504,6 +505,9 @@ export class Grid {
     } else {
       this.heat[i] = this.ambientHeatQ;
     }
+
+    // shaped plants start unmarked: their parts live in the top of the grain range
+    if (isShapedPlant(id) && this.seed[i] >= PART_MIN) this.seed[i] -= 100;
 
     // Reset data & flags cleanly
     this.data[i] = 0;

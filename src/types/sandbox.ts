@@ -284,6 +284,8 @@ export interface SaveSlot {
   lifeB64: string;
   busB64: string;
   tapMatB64: string;
+  /** Leaf/petal/stem marks of shaped plants; absent in older saves. */
+  partB64?: string;
   entities: Entity[];
 }
 

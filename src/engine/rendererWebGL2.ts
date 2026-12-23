@@ -1,4 +1,5 @@
 import { MAT, ViewMode } from '../types/sandbox';
+import { PART_COLOR, PART_MIN } from './plantShape';
 import { EffectsSystem } from './effects';
 import { ElectronicsSolver } from './electronics';
 import { buildPaletteTextureData } from './materialsTable';
@@ -377,6 +378,11 @@ void main() {
     col += vec3(0.5, 0.7, 0.8) * band * 0.55;
     float sp = hash21(vec2(c) + floor(uTime * 3.0));
     if (sp > 0.985) col = vec3(1.0);
+  }
+
+  // grown plants: elecByte holds the part (leaf, petal, stem...)
+  if (elecByte >= ${PART_MIN} && (id == ${MAT.GRASS} || id == ${MAT.FLOWER} || id == ${MAT.BAMBOO})) {
+    ${Object.entries(PART_COLOR).map(([part, c]) => `if (elecByte == ${part}) col = vec3(${c.join('.0, ')}.0) / 255.0;`).join('\n    ')}
   }
 
   // 2. Stable per-cell color variation from hash of cell index (+/- 6% luminance)

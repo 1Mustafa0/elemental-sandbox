@@ -29,6 +29,7 @@ import {
   celsiusToHeatQ,
   heatQToCelsius,
 } from './materialsTable';
+import { PART_COLOR, PART_MIN, isShapedPlant } from './plantShape';
 import { explodeGrid } from './reactions';
 import { WebGL2SandboxRenderer } from './rendererWebGL2';
 import { XorShift32 } from './rng';
@@ -998,7 +999,10 @@ export class SandboxSimulation {
             buf[p] = typeArr[i];
             buf[p + 1] = dataArr[i];
             buf[p + 2] = heatArr[i];
-            if (hasSlots) {
+            if (isShapedPlant(typeArr[i])) {
+              // plants carry their part (leaf, petal...) where circuits carry voltage
+              buf[p + 3] = this.grid.seed[i] >= PART_MIN ? this.grid.seed[i] : 0;
+            } else if (hasSlots) {
               const s = cellToSlot[i];
               if (s !== -1) {
                 const vq = Math.min(31, Math.max(0, Math.round(slotVolt[s] * 2)));
@@ -1145,6 +1149,8 @@ export class SandboxSimulation {
         let b = MAT_COLOR_B[id];
         const vSeed = (seedArr[i] % 31) - 15;
         const varAmt = MAT_VARIANCE[id];
+
+        if (seedArr[i] >= PART_MIN && isShapedPlant(id)) [r, g, b] = PART_COLOR[seedArr[i]] ?? [r, g, b];
 
         if (varAmt > 0) {
           const delta = Math.round((vSeed / 15) * varAmt);
@@ -1614,6 +1620,7 @@ export class SandboxSimulation {
       lifeB64: u16ToB64(lifeU16),
       busB64: u8ToB64(busArr),
       tapMatB64: u8ToB64(tapArr),
+      partB64: u8ToB64(this.grid.seed.map((v, i) => (isShapedPlant(this.grid.type[i]) && v >= PART_MIN ? v : 0))),
       entities: this.entities.map(cloneEntity),
     };
   }
@@ -1658,6 +1665,11 @@ export class SandboxSimulation {
         this.grid.slotBus[s] = busArr[i];
         this.grid.slotTapMat[s] = tapArr[i];
       }
+    }
+
+    if (slot.partB64) {
+      const parts = b64ToU8(slot.partB64);
+      for (let i = 0; i < len; i++) if (parts[i] >= PART_MIN) this.grid.seed[i] = parts[i];
     }
 
     this.grid.wakeAllChunks();
