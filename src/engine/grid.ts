@@ -85,6 +85,8 @@ export class Grid {
   public readonly pressureQueue: Int32Array = new Int32Array(PRESSURE_BFS_MAX_CELLS);
   public readonly pressureCandLiq: Int32Array = new Int32Array(PRESSURE_BATCH_SWAPS);
   public readonly pressureCandEmpty: Int32Array = new Int32Array(PRESSURE_BATCH_SWAPS);
+  /** 1 where a cell lies in a sealed cavity (refreshed by the gas pressure pass). */
+  public confined!: Uint8Array;
   public pressureSeenStamp!: Int32Array;
   public pressureStamp = 1;
   public tickPressureBaseStamp = 1;

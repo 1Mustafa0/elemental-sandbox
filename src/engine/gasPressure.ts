@@ -51,6 +51,9 @@ export function findPressureBreaks(grid: Grid, charge: Map<number, number>): num
     queue = new Int32Array(n);
   }
   const type = grid.type;
+  if (!grid.confined || grid.confined.length !== n) grid.confined = new Uint8Array(n);
+  const confined = grid.confined;
+  confined.fill(0);
   const open = (id: number) => {
     const s = MAT_STATE[id];
     return s === STATE_EMPTY || s === STATE_GAS || s === STATE_LIQUID || s === STATE_POWDER;
@@ -92,7 +95,15 @@ export function findPressureBreaks(grid: Grid, charge: Map<number, number>): num
         queue[tail++] = k;
       }
     }
-    if (gas < MIN_GAS || volume > MAX_VOLUME) continue;
+    if (volume > MAX_VOLUME) continue;
+    // gas that has room to spread inside a sealed space is kept awake so it can fill it
+    const room = volume > gas;
+    for (let head = 0; head < tail; head++) {
+      const i = queue[head];
+      confined[i] = 1;
+      if (room && MAT_STATE[type[i]] === STATE_GAS) grid.wakeCell(i % w, (i / w) | 0);
+    }
+    if (gas < MIN_GAS) continue;
     // a gas tap that keeps feeding an already full space keeps raising the pressure
     let fed = 0;
     for (const t of taps) {

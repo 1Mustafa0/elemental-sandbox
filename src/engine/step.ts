@@ -779,7 +779,38 @@ function moveGas(
     }
   }
 
-  const rise = density < 0 ? -1 : 1;
+  // Diffusion: molecules wander in every direction and different gases mix. In a sealed space this
+  // dominates, so gas expands to fill it; in open air buoyancy still wins.
+  const sealed = grid.confined !== undefined && grid.confined[i] === 1;
+  // inside a sealed space buoyancy is only a gentle bias, so gas fills the whole volume
+  if (rng.chance(sealed ? 0.97 : 0.08)) {
+    const d = rng.nextInt(4);
+    const dx = d === 0 ? -1 : d === 1 ? 1 : 0;
+    const dy = d === 2 ? -1 : d === 3 ? 1 : 0;
+    const hop = sealed ? 1 + rng.nextInt(3) : 1;
+    let tx = x;
+    let ty = y;
+    for (let s = 1; s <= hop; s++) {
+      const nx = x + dx * s;
+      const ny = y + dy * s;
+      if (!grid.inBounds(nx, ny)) break;
+      const other = grid.type[ny * w + nx];
+      if (other !== MAT.EMPTY && (other === id || MAT_STATE[other] !== STATE_GAS)) break;
+      tx = nx;
+      ty = ny;
+    }
+    if (tx !== x || ty !== y) {
+      grid.swapCellsXY(x, y, i, tx, ty, ty * w + tx);
+      return;
+    }
+    if (sealed) {
+      grid.wakeCell(x, y);
+      return;
+    }
+  }
+
+  // a heavy gas that is hot enough is lighter than the air around it
+  const rise = density < 0 || HEAT_Q_TO_C[grid.heat[i]] > 150 ? -1 : 1;
   const rx = gx * rise;
   const ry = gy * rise;
 

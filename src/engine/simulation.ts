@@ -532,6 +532,40 @@ export class SandboxSimulation {
   }
 
   private tapCharge = new Map<number, number>();
+
+  /** The blast of escaping gas: throws the nearest gas out through a fresh hole. */
+  private ventGas(hx: number, hy: number): void {
+    const g = this.grid;
+    const w = g.width;
+    const at = (x: number, y: number) => (g.inBounds(x, y) ? g.type[y * w + x] : -1);
+    const isGas = (id: number) => id >= 0 && MAT_STATE[id] === STATE_GAS;
+    // the inside is the side that holds gas; the jet points away from it
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (!isGas(at(hx - dx, hy - dy))) continue;
+      let thrown = 0;
+      for (let depth = 1; depth <= 8 && thrown < 24; depth++) {
+        for (let side = -depth; side <= depth && thrown < 24; side++) {
+          const sx = hx - dx * depth + dy * side;
+          const sy = hy - dy * depth + dx * side;
+          if (!isGas(at(sx, sy))) continue;
+          const reach = 3 + this.shockRng.nextInt(12);
+          const spread = this.shockRng.nextInt(reach) - (reach >> 1);
+          const tx = hx + dx * reach + dy * spread;
+          const ty = hy + dy * reach + dx * spread;
+          if (at(tx, ty) !== MAT.EMPTY) continue;
+          g.swapCellsXY(sx, sy, sy * w + sx, tx, ty, ty * w + tx);
+          g.wakeCell(tx, ty);
+          thrown++;
+        }
+      }
+      for (let k = 0; k < 8; k++) {
+        const v = 0.8 + Math.random() * 1.6;
+        const j = (Math.random() - 0.5) * 0.9;
+        this.effects.spawnSpark(hx + 0.5, hy + 0.5, dx * v + dy * j, dy * v + dx * j, 16, 0.75, 0.82, 0.92);
+      }
+      return;
+    }
+  }
   /** Too much (or too hot) gas in a sealed space bursts its weakest wall. */
   private gasPressure(): void {
     const g = this.grid;
@@ -544,6 +578,7 @@ export class SandboxSimulation {
       const y = (i / w) | 0;
       if (g.type[i] === MAT.GLASS || g.type[i] === MAT.ICE) glass = true;
       this.setCell(x, y, MAT.EMPTY);
+      this.ventGas(x, y);
       for (let k = 0; k < 3; k++) {
         this.effects.spawnSpark(x + 0.5, y + 0.5, (Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.6, 14, 0.85, 0.85, 0.9);
       }
