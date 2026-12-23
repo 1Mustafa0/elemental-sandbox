@@ -494,7 +494,9 @@ void main() {
 
   // dissolved acid tints the water; the tint fades as it spreads through more of it
   if (dataByte > 0 && (id == ${MAT.WATER} || id == ${MAT.SALT_WATER})) {
-    col = mix(col, vec3(0.45, 0.95, 0.42), clamp(float(dataByte) / 120.0, 0.0, 0.7));
+    // visible across the whole range: faint teal when weak, nearly acid green when concentrated
+    float strength = clamp(float(dataByte) / 190.0, 0.0, 1.0);
+    col = mix(col, vec3(0.50, 0.96, 0.30), pow(strength, 0.75) * 0.92);
   }
 
   outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
