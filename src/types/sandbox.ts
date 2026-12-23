@@ -255,6 +255,12 @@ export interface BodyState {
   burn: number;
   hop: number;
   submerged: number;
+  /** Ticks of breath left, burning, knocked down, fleeing; highest point of the current fall. */
+  air?: number;
+  onFire?: number;
+  stun?: number;
+  panic?: number;
+  peak?: number;
 }
 
 export interface Entity {

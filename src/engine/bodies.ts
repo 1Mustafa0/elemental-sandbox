@@ -9,6 +9,7 @@ import {
   heatQToCelsius,
 } from './materialsTable';
 import { XorShift32 } from './rng';
+import { resetFall, thinkHuman } from './humanMind';
 import {
   BODY_AIR_DAMP,
   CELL_FLAG_DISABLED,
@@ -460,6 +461,7 @@ export function stepBodyEntity(
   if (ent.held) {
     bodyCentroid(b, tmpC);
     translateBody(b, ent.x - tmpC.x, ent.y - tmpC.y);
+    resetFall(b);
     return true;
   }
 
@@ -477,7 +479,10 @@ export function stepBodyEntity(
     ent.vy = 0;
   }
 
-  if (portalTeleport(grid, rng, b, ent)) return true;
+  if (portalTeleport(grid, rng, b, ent)) {
+    resetFall(b);
+    return true;
+  }
 
   // ---- environment sampling (once per tick) ----
   let totalDmg = 0;
@@ -561,7 +566,10 @@ export function stepBodyEntity(
   }
 
   if (b.kind === 'human') syncPelvis(b);
-  if (b.kind === 'human') humanMuscles(b, ent, grid, hooks, ux, uy, rx, ry, submerged);
+  if (b.kind === 'human') {
+    const pace = thinkHuman(ent, b, grid, rng, { ux, uy, rx, ry });
+    if (!b.stun) humanMuscles(b, ent, grid, hooks, ux, uy, rx, ry, submerged, pace);
+  }
 
   for (let i = 0; i < n; i++) pts[i].gt = (pts[i].gt ?? 99) + 1;
 
@@ -657,7 +665,8 @@ function humanMuscles(
   uy: number,
   rx: number,
   ry: number,
-  submerged: number
+  submerged: number,
+  pace: number
 ): void {
   const pts = b.pts;
   const head = pts[H_HEAD];
@@ -689,7 +698,7 @@ function humanMuscles(
   }
   const feetX = (lFoot.x + rFoot.x) * 0.5;
   const feetY = (lFoot.y + rFoot.y) * 0.5;
-  const walker = ent.kind === 'walker';
+  const walker = ent.kind === 'walker' && pace > 0;
   let stF = b.swing === 0 ? rFoot : lFoot;
   const otherF = stF === rFoot ? lFoot : rFoot;
   // the foot that really carries the weight is the one that touched ground most recently
@@ -778,7 +787,7 @@ function humanMuscles(
 
   // forward drive along the ground
   const pv = ((pelvis.x - pelvis.px) * rx + (pelvis.y - pelvis.py) * ry) * BODY_SUBSTEPS;
-  const want = dir * HUMAN_WALK_SPEED;
+  const want = dir * HUMAN_WALK_SPEED * pace;
   let dv = (want - pv) * TUNE.driveGain;
   dv = Math.max(-0.07, Math.min(0.07, dv));
   addPelvis(b, rx * dv, ry * dv);
@@ -786,7 +795,7 @@ function humanMuscles(
   addVel(head, rx * dv * 0.25, ry * dv * 0.25);
 
   // gait: one foot swings forward while the other grips the ground
-  b.swingT++;
+  b.swingT += pace > 1.2 ? 2 : 1;
   const swingFoot = b.swing === 0 ? lFoot : rFoot;
   const stanceFoot = b.swing === 0 ? rFoot : lFoot;
   const t = Math.min(1, b.swingT / HUMAN_SWING_TICKS);

@@ -1,0 +1,237 @@
+import { BodyState, Entity, MAT } from '../types/sandbox';
+import { Grid } from './grid';
+import { XorShift32 } from './rng';
+import { MAT_STATE, STATE_GAS, STATE_LIQUID, STATE_POWDER, STATE_SOLID, heatQToCelsius } from './materialsTable';
+
+/**
+ * What a person in the world senses and decides: danger, drops, deep water, breath,
+ * burns, shocks and hard landings. The muscles that carry the decisions out are in bodies.ts.
+ */
+
+const HEAD = 0;
+const NECK = 1;
+const PELVIS = 2;
+const FEET = [8, 10];
+
+/** Falls higher than this (cells) hurt; about three times as high kills. */
+const SAFE_DROP = 18;
+const DROP_DMG = 3;
+/** Ticks a person lasts with the head under water or sand. */
+export const AIR_TICKS = 600;
+const SIGHT = 18;
+
+interface Axes {
+  ux: number;
+  uy: number;
+  rx: number;
+  ry: number;
+}
+
+function at(grid: Grid, x: number, y: number): number {
+  const ix = Math.round(x);
+  const iy = Math.round(y);
+  return grid.inBounds(ix, iy) ? iy * grid.width + ix : -1;
+}
+
+/** Something a person would not walk into. */
+function isHazard(grid: Grid, i: number): boolean {
+  const id = grid.type[i];
+  if (id === MAT.EMPTY) return false;
+  if (id === MAT.FIRE || id === MAT.BLUE_FIRE || id === MAT.LAVA || id === MAT.ACID || id === MAT.LIGHTNING) return true;
+  if ((id === MAT.WATER || id === MAT.SALT_WATER) && grid.data[i] >= 40) return true;
+  return MAT_STATE[id] !== STATE_GAS && heatQToCelsius(grid.heat[i]) > 120;
+}
+
+const blocks = (grid: Grid, i: number): boolean =>
+  i < 0 || MAT_STATE[grid.type[i]] === STATE_SOLID || MAT_STATE[grid.type[i]] === STATE_POWDER;
+
+/** Horizontal offset (-1, 1 or 0) towards the nearest danger in sight, 0 when there is none. */
+function dangerSide(grid: Grid, px: number, py: number, a: Axes): number {
+  for (let r = 1; r <= SIGHT; r++) {
+    for (const side of [-1, 1]) {
+      for (let u = -4; u <= 6; u += 2) {
+        const i = at(grid, px + a.rx * r * side + a.ux * u, py + a.ry * r * side + a.uy * u);
+        if (i < 0 || !isHazard(grid, i)) continue;
+        // a wall in between hides it
+        let hidden = false;
+        for (let k = 1; k < r && !hidden; k++) {
+          const j = at(grid, px + a.rx * k * side + a.ux * Math.max(u, 0), py + a.ry * k * side + a.uy * Math.max(u, 0));
+          hidden = j >= 0 && MAT_STATE[grid.type[j]] === STATE_SOLID;
+        }
+        if (!hidden) return side;
+      }
+    }
+  }
+  return 0;
+}
+
+/** Is the ground a step ahead safe to walk onto? */
+function footingAhead(grid: Grid, px: number, py: number, a: Axes, dir: number): boolean {
+  const x = px + a.rx * dir * 3.5;
+  const y = py + a.ry * dir * 3.5;
+  let water = 0;
+  for (let d = 0; d <= SIGHT; d++) {
+    const i = at(grid, x - a.ux * d, y - a.uy * d);
+    if (i < 0) return true;
+    if (isHazard(grid, i)) return false;
+    if (MAT_STATE[grid.type[i]] === STATE_LIQUID) {
+      if (++water > 6) return false; // too deep to wade
+    } else if (blocks(grid, i)) return true;
+  }
+  return false; // a drop
+}
+
+function nearestShore(grid: Grid, px: number, py: number, a: Axes): number {
+  for (let r = 3; r <= 80; r++) {
+    for (const side of [-1, 1]) {
+      const i = at(grid, px + a.rx * r * side + a.ux * 2, py + a.ry * r * side + a.uy * 2);
+      if (i >= 0 && blocks(grid, i)) return side;
+    }
+  }
+  return 0;
+}
+
+/** Forget how high we were (after being carried or teleported). */
+export function resetFall(b: BodyState): void {
+  b.peak = undefined;
+}
+
+/**
+ * Updates senses, injuries and intentions for one tick.
+ * Returns how fast the person wants to walk, as a multiple of the normal pace (0 = stand).
+ */
+export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32, a: Axes): number {
+  if (!b.alive) return 0;
+  const pts = b.pts;
+  const pelvis = pts[PELVIS];
+  const walker = ent.kind === 'walker';
+  const swimming = b.submerged > pts.length / 2;
+  const grounded = b.groundTimer < 3;
+  let hurt = 0;
+
+  // ---- hard landings ----
+  const height = pelvis.x * a.ux + pelvis.y * a.uy;
+  if (b.submerged > 0) b.peak = height;
+  else if (grounded) {
+    const drop = (b.peak ?? height) - height;
+    // loose ground (sand, snow) takes some of the blow
+    const under = at(grid, pts[FEET[0]].x - a.ux * 1.5, pts[FEET[0]].y - a.uy * 1.5);
+    const safe = under >= 0 && MAT_STATE[grid.type[under]] === STATE_POWDER ? SAFE_DROP * 1.6 : SAFE_DROP;
+    if (drop > safe) {
+      b.health -= (drop - safe) * DROP_DMG;
+      // a bad landing knocks the wind out of them
+      if (drop > safe + 6) b.stun = Math.min(60, Math.round((drop - safe) * 2));
+    }
+    b.peak = height;
+  } else b.peak = Math.max(b.peak ?? height, height);
+
+  // ---- breath ----
+  const hi = at(grid, pts[HEAD].x, pts[HEAD].y);
+  const smothered =
+    hi >= 0 && (MAT_STATE[grid.type[hi]] === STATE_LIQUID || MAT_STATE[grid.type[hi]] === STATE_POWDER);
+  b.air = smothered ? Math.max(0, (b.air ?? AIR_TICKS) - 1) : Math.min(AIR_TICKS, (b.air ?? AIR_TICKS) + 6);
+  if (b.air === 0) hurt += 0.3;
+
+  // ---- fire, electricity, cold ----
+  let shocked = false;
+  let coldest = 0;
+  for (const p of pts) {
+    const i = at(grid, p.x, p.y);
+    if (i < 0) continue;
+    const id = grid.type[i];
+    if (id === MAT.FIRE || id === MAT.BLUE_FIRE || id === MAT.LAVA) b.onFire = 200;
+    if (grid.getVolt(i) > 1) shocked = true;
+    coldest = Math.min(coldest, heatQToCelsius(grid.heat[i]));
+  }
+  if (b.submerged > 0) b.onFire = 0;
+  if (b.onFire && b.onFire > 0) {
+    b.onFire--;
+    hurt += 0.1;
+  }
+  if (shocked) {
+    hurt += 0.6;
+    b.stun = Math.max(b.stun ?? 0, 20);
+    for (const p of pts) {
+      p.px += (rng.nextFloat() - 0.5) * 0.12;
+      p.py += (rng.nextFloat() - 0.5) * 0.12;
+    }
+  }
+  if (coldest < -25) hurt += (-25 - coldest) / 1500;
+
+  b.health -= hurt;
+  if (b.health <= 0) {
+    b.alive = false;
+    return 0;
+  }
+  if (hurt === 0 && !b.onFire) b.health = Math.min(100, b.health + 0.01);
+  if (b.stun && b.stun > 0) {
+    b.stun--;
+    return 0;
+  }
+
+  // ---- decisions ----
+  if (b.panic && b.panic > 0) b.panic--;
+  const beat = ent.timer + ent.id * 97;
+
+  if (swimming) {
+    // head up, then make for the nearest bank and clamber out
+    const k = 1 / 4;
+    for (const [n, f] of [[HEAD, 0.07], [NECK, 0.05]] as const) {
+      pts[n].px -= a.ux * f * k;
+      pts[n].py -= a.uy * f * k;
+    }
+    for (const n of FEET) {
+      const kick = Math.sin(beat * 0.3 + n) * 0.06 * k;
+      pts[n].px -= a.rx * kick;
+      pts[n].py -= a.ry * kick;
+    }
+    if (beat % 20 === 0) {
+      const side = nearestShore(grid, pelvis.x, pelvis.y, a);
+      if (side) ent.dir = side;
+    }
+    const dir = ent.dir >= 0 ? 1 : -1;
+    const ledge = blocks(grid, at(grid, pelvis.x + a.rx * dir * 3, pelvis.y + a.ry * dir * 3));
+    const strength = b.health < 35 ? 0.5 : 1;
+    for (const p of pts) {
+      p.px -= (a.rx * dir * 0.012 * strength + (ledge ? a.ux * 0.09 * strength : 0)) * k;
+      p.py -= (a.ry * dir * 0.012 * strength + (ledge ? a.uy * 0.09 * strength : 0)) * k;
+    }
+    return 0;
+  }
+
+  if (beat % 6 === 0) {
+    const side = dangerSide(grid, pelvis.x, pelvis.y, a);
+    if (side) {
+      ent.dir = -side;
+      b.panic = 90;
+    }
+  }
+  if (b.onFire) b.panic = 30;
+  const running = (b.panic ?? 0) > 0;
+
+  // a standing figure that is not a walker only runs when it has to
+  if (!walker) return 0;
+
+  if (grounded && !footingAhead(grid, pelvis.x, pelvis.y, a, ent.dir >= 0 ? 1 : -1)) {
+    const back = ent.dir >= 0 ? -1 : 1;
+    // someone on fire stops looking where they are going
+    if (!b.onFire) {
+      if (running || !footingAhead(grid, pelvis.x, pelvis.y, a, back)) return 0;
+      ent.dir = back;
+    }
+  }
+
+  // now and then people stop and look around
+  if (!running) {
+    const phase = beat % 720;
+    if (phase > 620) {
+      if (phase === 660 && (ent.id + Math.floor(beat / 720)) % 2 === 0) ent.dir *= -1;
+      return 0;
+    }
+  }
+  // caught off balance: stop and find their feet before going on
+  const lean = (pts[HEAD].x - pelvis.x) * a.ux + (pts[HEAD].y - pelvis.y) * a.uy;
+  if (grounded && lean < 4.2) return 0;
+  const pace = b.health < 35 ? 0.45 : b.health < 70 ? 0.7 : 1;
+  return running ? pace * 1.8 : pace;
+}

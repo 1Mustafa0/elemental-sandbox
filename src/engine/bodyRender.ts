@@ -184,13 +184,35 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     ctx.arc(ex, ey, Math.max(0.6, s * 0.24), 0, Math.PI * 2);
     ctx.fill();
   }
-  // damage tint
-  if (b.health < 60 && b.alive) {
-    ctx.globalAlpha = Math.min(0.45, (60 - b.health) / 120);
-    ctx.fillStyle = '#ff3b1f';
+  // frightened or hurting: mouth open
+  if (!dead && (b.panic || b.onFire || b.stun || (b.air ?? 600) < 240)) {
     ctx.beginPath();
-    ctx.arc(mid.x, mid.y - s * 2, s * 4.5, 0, Math.PI * 2);
+    ctx.arc(ex - Math.cos(ang) * s * 0.65, ey - Math.sin(ang) * s * 0.65, Math.max(0.6, s * 0.28), 0, Math.PI * 2);
     ctx.fill();
   }
+  // flames licking a burning person
+  if (b.onFire && !dead) {
+    const t = performance.now() / 90;
+    [hd, mid, P[H_NECK], P[H_L_HAND], P[H_R_HAND]].forEach((q, k) => {
+      const flick = 1 + Math.sin(t + k * 2.1) * 0.35;
+      ctx.fillStyle = k % 2 ? 'rgba(255,190,40,0.85)' : 'rgba(255,105,25,0.85)';
+      ctx.beginPath();
+      ctx.moveTo(q.x - s * 0.9, q.y);
+      ctx.quadraticCurveTo(q.x + Math.sin(t + k) * s * 0.6, q.y - s * 3.2 * flick, q.x + s * 0.9, q.y);
+      ctx.quadraticCurveTo(q.x, q.y + s * 0.9, q.x - s * 0.9, q.y);
+      ctx.fill();
+    });
+  }
+  // health and breath bars, only when they matter
+  const bar = (frac: number, color: string, row: number) => {
+    const wide = s * 5;
+    const by = Math.min(hd.y, mid.y) - s * (3.4 + row * 1.1);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(hd.x - wide / 2, by, wide, s * 0.7);
+    ctx.fillStyle = color;
+    ctx.fillRect(hd.x - wide / 2, by, wide * Math.max(0, Math.min(1, frac)), s * 0.7);
+  };
+  if (!dead && b.health < 99) bar(b.health / 100, b.health < 35 ? '#ef4444' : '#4ade80', 0);
+  if (!dead && (b.air ?? 600) < 590) bar((b.air ?? 600) / 600, '#38bdf8', 1);
   ctx.restore();
 }
