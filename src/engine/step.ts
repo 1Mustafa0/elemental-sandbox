@@ -119,6 +119,16 @@ let stepGx = 0;
 let stepGy = 1;
 let stepPx = 1;
 let stepPy = 0;
+let stepTick = 0;
+
+/** How readily each gas moves per tick in open air: the further its density is from air, the faster. */
+function gasPace(id: MatId): number {
+  if (id === MAT.HYDROGEN) return 1;
+  if (id === MAT.STEAM) return 0.85;
+  if (id === MAT.SMOKE) return 0.7;
+  if (id === MAT.PROPANE) return 0.55;
+  return 0.45;
+}
 let pressureProbesThisTick = 0;
 
 function getGravityAxes(gravityAngle: number): { gx: number; gy: number; px: number; py: number } {
@@ -814,6 +824,27 @@ function moveGas(
   const rx = gx * rise;
   const ry = gy * rise;
 
+  if (!sealed) {
+    const heatC = HEAT_Q_TO_C[grid.heat[i]];
+    // heavier or nearly air-weight gases drift lazily; hot gas is driven harder
+    if (!rng.chance(gasPace(id) + (heatC > 100 ? 0.25 : 0))) {
+      grid.wakeCell(x, y);
+      return;
+    }
+    // Turbulence: slowly shifting eddies pull neighbouring gas the same way, so plumes billow
+    if (rng.chance(0.45)) {
+      const eddy = Math.sin(x * 0.19 + y * 0.07 + stepTick * 0.035) + Math.sin(y * 0.16 - x * 0.05 - stepTick * 0.051);
+      const side = eddy > 0 ? 1 : -1;
+      const lift = rng.chance(id === MAT.PROPANE ? 0.4 : 0.7) ? 1 : 0;
+      const tx = x + rx * lift + px * side;
+      const ty = y + ry * lift + py * side;
+      if (grid.inBounds(tx, ty) && canDisplaceGas(density, grid.type[ty * w + tx])) {
+        grid.swapCellsXY(x, y, i, tx, ty, ty * w + tx);
+        return;
+      }
+    }
+  }
+
   // 1. Straight vertical rise (or sink for heavy gas like Propane)
   const vx = x + rx;
   const vy = y + ry;
@@ -1326,6 +1357,7 @@ function stepCells(
   stepGy = gy;
   stepPx = px;
   stepPy = py;
+  stepTick = tickCount;
   const flipAlt = (tickCount & 1) === 1;
   const scanYBottomToTop = gy !== 0 ? gy > 0 : flipAlt;
   const scanXRightToLeft = gy === 0 ? gx > 0 : flipAlt;
