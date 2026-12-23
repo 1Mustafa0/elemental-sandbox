@@ -61,6 +61,82 @@ export interface ReactionHooks {
   spawnFlash?: (x: number, y: number, maxRadius: number, life?: number, r?: number, g?: number, b?: number) => void;
 }
 
+/** A little water landing on a lot of acid: it boils instantly and throws acid droplets. */
+function splashOnWaterAdded(grid: Grid, rng: XorShift32, x: number, y: number): boolean {
+  const w = grid.width;
+  let drop = -1;
+  for (let d = 0; d < 4; d++) {
+    const nx = x + DX4_ACID[d];
+    const ny = y + DY4_ACID[d];
+    if (!grid.inBounds(nx, ny)) continue;
+    const nid = grid.type[ny * w + nx];
+    if (nid === MAT.WATER || nid === MAT.SALT_WATER) drop = ny * w + nx;
+  }
+  // data 1 marks acid that already went into a body of water: it has been tempered
+  if (drop < 0 || grid.data[y * w + x] === 1) return false;
+  // only a wide resting pool reacts this way, not a thin stream of acid being poured
+  for (let dx = -3; dx <= 3; dx++) {
+    if (!grid.inBounds(x + dx, y + 1)) continue;
+    const under = grid.type[(y + 1) * w + x + dx];
+    if (under === MAT.EMPTY || under === MAT.WATER || under === MAT.SALT_WATER) return false;
+  }
+  let acid = 0;
+  let water = 0;
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      if (!grid.inBounds(x + dx, y + dy)) continue;
+      const id = grid.type[(y + dy) * w + x + dx];
+      if (id === MAT.ACID) acid++;
+      else if (id === MAT.WATER || id === MAT.SALT_WATER) water++;
+    }
+  }
+  if (acid < 10 || water > 3 || !rng.chance(0.9)) return false;
+  // the water must be a fresh drop, not the underside of a pool
+  let body = 0;
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      const bx = (drop % w) + dx;
+      const by = ((drop / w) | 0) + dy;
+      if (!grid.inBounds(bx, by)) continue;
+      const id = grid.type[by * w + bx];
+      if (id === MAT.WATER || id === MAT.SALT_WATER) body++;
+    }
+  }
+  if (body > 12) {
+    grid.data[y * w + x] = 1;
+    return false;
+  }
+  const px = drop % w;
+  const py = (drop / w) | 0;
+  let air = false;
+  for (let d = 0; d < 4; d++) {
+    const nx = px + DX4_ACID[d];
+    const ny = py + DY4_ACID[d];
+    if (!grid.inBounds(nx, ny)) continue;
+    const id = grid.type[ny * w + nx];
+    if (id === MAT.EMPTY || id === MAT.STEAM) air = true;
+  }
+  if (!air) return false;
+
+  grid.setCell(drop % w, (drop / w) | 0, MAT.STEAM, rng, 130);
+  // fling this acid cell and a couple of its neighbours up into the air
+  for (let k = 0; k < 6; k++) {
+    const sx = k === 0 ? x : x + rng.nextInt(5) - 2;
+    const sy = k === 0 ? y : y + rng.nextInt(2);
+    if (!grid.inBounds(sx, sy) || grid.type[sy * w + sx] !== MAT.ACID) continue;
+    const tx = sx + rng.nextInt(17) - 8;
+    const ty = sy - 3 - rng.nextInt(9);
+    if (!grid.inBounds(tx, ty) || grid.type[ty * w + tx] !== MAT.EMPTY) continue;
+    grid.swapCellsXY(sx, sy, sy * w + sx, tx, ty, ty * w + tx);
+    grid.heat[ty * w + tx] = HEAT_45C_Q;
+    grid.wakeCell(tx, ty);
+  }
+  // some of the acid is used up diluting
+  if (grid.type[y * w + x] === MAT.ACID && rng.chance(0.15)) grid.setCell(x, y, MAT.WATER, rng, 95);
+  grid.wakeCell(x, y);
+  return true;
+}
+
 const PUSH_REACH = 5000;
 let pushSeen = new Int32Array(0);
 let pushQueue = new Int32Array(0);
@@ -787,6 +863,9 @@ export function processSpecialReaction(
         }
       }
     }
+    // Water poured onto a mass of concentrated acid flashes to steam and spits acid out.
+    // Acid going into plenty of water stays calm, because the water soaks up the heat.
+    if (id === MAT.ACID && splashOnWaterAdded(grid, rng, x, y)) return true;
     // Acid is diluted only when it is mostly surrounded by water (a drop in a lot of water);
     // a big acid body stays acid at its core. The diluted cell turns into water and warms up.
     if (id === MAT.ACID) {
