@@ -11,6 +11,7 @@ import { ElectronicsSolver, LaserRay, TeslaArc, LASER_DX, LASER_DY } from './ele
 import { Grid } from './grid';
 import {
   HEAT_Q_TO_C,
+  MFLAG_ACID_RESISTANT,
   MAT_COLOR_B,
   MAT_COLOR_G,
   MAT_COLOR_R,
@@ -542,6 +543,7 @@ export class SandboxSimulation {
       const a = g.data[i];
       if (a === 0 || (g.type[i] !== MAT.WATER && g.type[i] !== MAT.SALT_WATER)) continue;
       found = true;
+      if (a >= 2 && this.corrodeWithSolution(i, a)) continue;
       const x = (i % w) + this.shockRng.nextInt(11) - 5;
       const y = ((i / w) | 0) + this.shockRng.nextInt(11) - 5;
       if (x < 0 || y < 0 || x >= w || y >= h) continue;
@@ -555,6 +557,27 @@ export class SandboxSimulation {
       g.renderRowBandDirty[y >> CHUNK_SHIFT] = 1;
     }
     g.hasSolute = found;
+  }
+
+  /** Dilute acid still eats what acid eats, only slower the weaker it is, and it gets used up. */
+  private corrodeWithSolution(i: number, strength: number): boolean {
+    if (!this.shockRng.chance(strength * 0.00015)) return false;
+    const g = this.grid;
+    const w = g.width;
+    const d = this.shockRng.nextInt(4);
+    const x = (i % w) + (d === 0 ? -1 : d === 1 ? 1 : 0);
+    const y = ((i / w) | 0) + (d === 2 ? -1 : d === 3 ? 1 : 0);
+    if (!g.inBounds(x, y)) return false;
+    const t = g.type[y * w + x];
+    const s = MAT_STATE[t];
+    if (t === MAT.EMPTY || s === STATE_LIQUID || s === STATE_GAS) return false;
+    if (t === MAT.INDESTRUCTIBLE || (MAT_FLAGS[t] & MFLAG_ACID_RESISTANT) !== 0) return false;
+    g.eraseCell(x, y);
+    g.wakeCell(x, y);
+    g.data[i] = Math.max(0, strength - 15);
+    // a fizz of bubbles where it bites
+    this.effects.spawnEmber(x + 0.5, y + 0.5, (Math.random() - 0.5) * 0.1, -0.2, 18, 0.7, 1.0, 0.7);
+    return true;
   }
 
   private tapCharge = new Map<number, number>();
