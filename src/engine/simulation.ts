@@ -67,6 +67,9 @@ export interface WorldSnapshot {
 
 export class SandboxSimulation {
   public readonly rng: XorShift32;
+  /** Separate streams so cosmetic particles and shock sampling never shift the simulation's random sequence. */
+  private readonly fxRng: XorShift32;
+  private readonly shockRng: XorShift32;
   public readonly grid: Grid;
   public readonly electronics: ElectronicsSolver;
   public readonly effects: EffectsSystem = new EffectsSystem();
@@ -89,6 +92,8 @@ export class SandboxSimulation {
 
   constructor(worldSize: WorldSize = 'medium', ambientTemp = 22, seed = DEFAULT_SEED) {
     this.rng = new XorShift32(seed);
+    this.fxRng = new XorShift32(seed ^ 0x5f3759df);
+    this.shockRng = new XorShift32(seed ^ 0x2545f491);
     this.grid = new Grid(worldSize, ambientTemp, this.rng);
     this.electronics = new ElectronicsSolver(this.grid.size);
     this.renderPackBuffer = new Uint8Array(this.grid.size * 4);
@@ -166,6 +171,8 @@ export class SandboxSimulation {
 
   public setRngSeed(seed: number): void {
     this.rng.setSeed(seed);
+    this.fxRng.setSeed(seed ^ 0x5f3759df);
+    this.shockRng.setSeed(seed ^ 0x2545f491);
   }
 
   public resize(worldSize: WorldSize): void {
@@ -518,17 +525,18 @@ export class SandboxSimulation {
       this.gravityAngle,
       this.stepHooks
     );
-    this.effects.step(this.rng);
+    this.effects.step(this.fxRng);
     if ((this.tickCount & 1) === 0) this.ambientEffects();
     if ((this.tickCount & 3) === 0) this.thermalShock();
     if (this.tickCount % 12 === 0) this.gasPressure();
   }
 
+  private tapCharge = new Map<number, number>();
   /** Too much (or too hot) gas in a sealed space bursts its weakest wall. */
   private gasPressure(): void {
     const g = this.grid;
     const w = g.width;
-    const broken = findPressureBreaks(g);
+    const broken = findPressureBreaks(g, this.tapCharge);
     if (!broken.length) return;
     let glass = false;
     for (const i of broken) {
@@ -621,8 +629,8 @@ export class SandboxSimulation {
     const h = g.height;
     const samples = Math.max(60, (w * h) >> 4);
     for (let n = 0; n < samples; n++) {
-      const x = this.rng.nextInt(w);
-      const y = this.rng.nextInt(h);
+      const x = this.shockRng.nextInt(w);
+      const y = this.shockRng.nextInt(h);
       const i = y * w + x;
       if (g.type[i] === MAT.STONE) {
         // Hot rock quenched by something cold splits into gravel
@@ -635,7 +643,7 @@ export class SandboxSimulation {
           const wet = t === MAT.WATER || t === MAT.SALT_WATER || t === MAT.ICE || t === MAT.SNOW || t === MAT.LIQUID_NITROGEN;
           return wet && ts - HEAT_Q_TO_C[g.heat[k]] >= 200;
         });
-        if (quenched && this.rng.chance(0.7)) {
+        if (quenched && this.shockRng.chance(0.7)) {
           this.setCell(x, y, MAT.GRAVEL, ts);
           sandboxAudio.playMaterial(MAT.STONE);
           this.effects.spawnSpark(x + 0.5, y + 0.5, (Math.random() - 0.5) * 0.8, -0.5, 14, 0.8, 0.78, 0.72);
@@ -649,7 +657,7 @@ export class SandboxSimulation {
       if (x < w - 1) worst = Math.max(worst, Math.abs(tg - HEAT_Q_TO_C[g.heat[i + 1]]) * (g.type[i + 1] === 0 ? 0 : 1));
       if (y > 0) worst = Math.max(worst, Math.abs(tg - HEAT_Q_TO_C[g.heat[i - w]]) * (g.type[i - w] === 0 ? 0 : 1));
       if (y < h - 1) worst = Math.max(worst, Math.abs(tg - HEAT_Q_TO_C[g.heat[i + w]]) * (g.type[i + w] === 0 ? 0 : 1));
-      if (worst >= 150 && this.rng.chance(0.05)) {
+      if (worst >= 150 && this.shockRng.chance(0.05)) {
         this.setCell(x, y, MAT.SAND, tg);
         sandboxAudio.playGlassBreak((x / w) * 2 - 1);
         this.effects.spawnSpark(x + 0.5, y + 0.5, (Math.random() - 0.5) * 0.8, -0.4, 12, 0.8, 0.9, 1.0);

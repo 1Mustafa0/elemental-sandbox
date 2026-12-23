@@ -42,7 +42,7 @@ let stamp = 0;
  * Finds gas trapped in sealed cavities and returns the wall cells its pressure breaks.
  * A cavity is everything reachable without crossing a solid; only empty and gas cells count as volume.
  */
-export function findPressureBreaks(grid: Grid): number[] {
+export function findPressureBreaks(grid: Grid, charge: Map<number, number>): number[] {
   const w = grid.width;
   const h = grid.height;
   const n = w * h;
@@ -66,6 +66,8 @@ export function findPressureBreaks(grid: Grid): number[] {
     let volume = 0;
     let gas = 0;
     let push = 0;
+    let empty = 0;
+    const taps: number[] = [];
     for (let head = 0; head < tail; head++) {
       const i = queue[head];
       const s = MAT_STATE[type[i]];
@@ -74,17 +76,33 @@ export function findPressureBreaks(grid: Grid): number[] {
         volume++;
         // one water cell boils into one steam cell here, but real steam expands far more, so it pushes harder
         push += ((HEAT_Q_TO_C[grid.heat[i]] + 273) / 293) * (type[i] === MAT.STEAM ? 1.8 : 1);
-      } else if (s === STATE_EMPTY) volume++;
+      } else if (s === STATE_EMPTY) {
+        volume++;
+        empty++;
+      }
       const x = i % w;
       for (let d = 0; d < 4; d++) {
         const k = d === 0 ? (x > 0 ? i - 1 : -1) : d === 1 ? (x < w - 1 ? i + 1 : -1) : d === 2 ? i - w : i + w;
-        if (k < 0 || k >= n || seen[k] === mark || !open(type[k])) continue;
+        if (k < 0 || k >= n || seen[k] === mark) continue;
+        if (!open(type[k])) {
+          if (s === STATE_GAS && type[k] === MAT.TAP && MAT_STATE[grid.getTapMat(k)] === STATE_GAS && !taps.includes(k)) taps.push(k);
+          continue;
+        }
         seen[k] = mark;
         queue[tail++] = k;
       }
     }
     if (gas < MIN_GAS || volume > MAX_VOLUME) continue;
-    const pressure = push / volume;
+    // a gas tap that keeps feeding an already full space keeps raising the pressure
+    let fed = 0;
+    for (const t of taps) {
+      if (empty <= volume * 0.03) {
+        const c = (charge.get(t) ?? 0) + 0.03;
+        charge.set(t, c);
+        fed += c;
+      } else charge.delete(t);
+    }
+    const pressure = push / volume + fed;
     if (pressure < 0.9) continue;
 
     // wall cells next to the gas that have somewhere outside to burst into

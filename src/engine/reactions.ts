@@ -61,6 +61,39 @@ export interface ReactionHooks {
   spawnFlash?: (x: number, y: number, maxRadius: number, life?: number, r?: number, g?: number, b?: number) => void;
 }
 
+const PUSH_REACH = 5000;
+let pushSeen = new Int32Array(0);
+let pushQueue = new Int32Array(0);
+let pushStamp = 0;
+
+/** Adds one gas cell at the nearest empty spot connected to the source through its own gas. */
+function pushGas(grid: Grid, rng: XorShift32, from: number, gas: MatId): void {
+  const w = grid.width;
+  const n = w * grid.height;
+  if (pushSeen.length < n) {
+    pushSeen = new Int32Array(n);
+    pushQueue = new Int32Array(n);
+  }
+  const mark = ++pushStamp;
+  pushSeen[from] = mark;
+  pushQueue[0] = from;
+  let tail = 1;
+  for (let head = 0; head < tail && head < PUSH_REACH; head++) {
+    const i = pushQueue[head];
+    const x = i % w;
+    for (let d = 0; d < 4; d++) {
+      const k = d === 0 ? (x > 0 ? i - 1 : -1) : d === 1 ? (x < w - 1 ? i + 1 : -1) : d === 2 ? i - w : i + w;
+      if (k < 0 || k >= n || pushSeen[k] === mark) continue;
+      pushSeen[k] = mark;
+      if (grid.type[k] === MAT.EMPTY) {
+        grid.setCell(k % w, (k / w) | 0, gas, rng);
+        return;
+      }
+      if (grid.type[k] === gas) pushQueue[tail++] = k;
+    }
+  }
+}
+
 function isFluidOrPowder(id: MatId): boolean {
   const st = MAT_STATE[id];
   return st === STATE_POWDER || st === STATE_LIQUID;
@@ -277,20 +310,25 @@ export function processSpecialReaction(
     }
     if (src > 0) {
       grid.wakeCell(x, y);
-      if (tickCount % 3 === 0) {
+      // a pressurised gas line delivers faster than a dripping liquid tap
+      if (MAT_STATE[src] === STATE_GAS || tickCount % 3 === 0) {
         if (src === MAT.ENT_FROG || src === MAT.ENT_FIREFLY) {
           if (rng.chance(0.12) && y + 1 < h && grid.type[i + w] === MAT.EMPTY) {
             hooks.spawnEntity(src === MAT.ENT_FROG ? 'frog' : 'firefly', x, y + 1);
           }
         } else {
+          let placed = false;
           for (let d = 0; d < 4; d++) {
             const nx = x + DX4_ACID[d];
             const ny = y + DY4_ACID[d];
             if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.EMPTY) {
               grid.setCell(nx, ny, src, rng);
+              placed = true;
               break;
             }
           }
+          // the line is under pressure: it shoves gas out to wherever there is still room
+          if (!placed && MAT_STATE[src] === STATE_GAS) pushGas(grid, rng, i, src);
         }
       }
     }
