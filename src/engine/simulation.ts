@@ -72,6 +72,26 @@ export interface WorldSnapshot {
 /** Air temperature right after a nuclear blast. */
 const FALLOUT_AIR_C = 250;
 
+/** Brightness offset that makes steel read as a brushed, riveted girder rather than stone. Mirrored in the WebGL shader. */
+function steelShade(x: number, y: number): number {
+  const row = y % 8;
+  const column = x % 16;
+  const n = Math.sin(Math.floor((x + y * 7) / 6) * 12.9898 + y * 78.233) * 43758.5453;
+  let k = (n - Math.floor(n) - 0.5) * 0.07;
+  if (row === 0) k += 0.22;
+  else if (row === 1) k += 0.09;
+  else if (row === 6) k -= 0.07;
+  else if (row === 7) k -= 0.24;
+  if (column === 0) k -= 0.18;
+  else if (column === 1) k += 0.11;
+  if (column === 3 || column === 13) {
+    if (row === 3) k += 0.34;
+    else if (row === 4) k -= 0.26;
+  }
+  const sheen = Math.abs(((x - y + 4800) % 48) - 24);
+  return k + Math.max(0, 1 - sheen / 7) * 0.17;
+}
+
 export class SandboxSimulation {
   public readonly rng: XorShift32;
   /** Separate streams so cosmetic particles and shock sampling never shift the simulation's random sequence. */
@@ -1152,7 +1172,12 @@ export class SandboxSimulation {
 
         if (seedArr[i] >= PART_MIN && isShapedPlant(id)) [r, g, b] = PART_COLOR[seedArr[i]] ?? [r, g, b];
 
-        if (varAmt > 0) {
+        if (id === MAT.METAL) {
+          const k = 1 + steelShade(x, y);
+          r = Math.min(255, r * k);
+          g = Math.min(255, g * k);
+          b = Math.min(255, b * k);
+        } else if (varAmt > 0) {
           const delta = Math.round((vSeed / 15) * varAmt);
           r = Math.max(0, Math.min(255, r + delta));
           g = Math.max(0, Math.min(255, g + delta));

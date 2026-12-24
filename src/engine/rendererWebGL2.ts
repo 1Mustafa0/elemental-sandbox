@@ -385,10 +385,30 @@ void main() {
     ${Object.entries(PART_COLOR).map(([part, c]) => `if (elecByte == ${part}) col = vec3(${c.join('.0, ')}.0) / 255.0;`).join('\n    ')}
   }
 
+  // rolled steel: smooth brushed girder with plate seams, rivets and a diagonal sheen (see steelShade)
+  bool isSteel = uMode == 0 && id == ${MAT.METAL};
+  if (isSteel) {
+    int row = c.y % 8;
+    int column = c.x % 16;
+    float k = (hash21(vec2(float((c.x + c.y * 7) / 6), float(c.y))) - 0.5) * 0.07;
+    if (row == 0) k += 0.22;
+    else if (row == 1) k += 0.09;
+    else if (row == 6) k -= 0.07;
+    else if (row == 7) k -= 0.24;
+    if (column == 0) k -= 0.18;
+    else if (column == 1) k += 0.11;
+    bool rivetColumn = column == 3 || column == 13;
+    if (rivetColumn && row == 3) k += 0.34;
+    if (rivetColumn && row == 4) k -= 0.26;
+    float sheen = abs(float((c.x - c.y + 4800) % 48) - 24.0);
+    k += max(0.0, 1.0 - sheen / 7.0) * 0.17;
+    col *= 1.0 + k;
+  }
+
   // 2. Stable per-cell color variation from hash of cell index (+/- 6% luminance)
   float cellHash = hash11(cellIdx * 1.13 + 7.91) * 2.0 - 1.0;
   float varAmt = uLumaVar * clamp(pProp.r * 2.0, 0.35, 1.0);
-  col *= (1.0 + cellHash * varAmt);
+  if (!isSteel) col *= (1.0 + cellHash * varAmt);
 
   // Neighbor lookups for top-left / bottom-right edge bevels and liquid surface line
   int topId = c.y > 0 ? int(floor(texelFetch(uCellTex, c + ivec2(0, -1), 0).r * 255.0 + 0.5)) : 0;

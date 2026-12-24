@@ -16,7 +16,7 @@ const MATTER: Record<string, { kind: 'powder' | 'solid' | 'liquid' | 'gas' | 'fl
   acid: { kind: 'liquid', look: 'bubbles' }, liquid_nitrogen: { kind: 'liquid', look: 'frost' },
   oil: { kind: 'liquid' }, paraffin: { kind: 'liquid' }, petrol: { kind: 'liquid' }, lava: { kind: 'liquid', look: 'glow' },
   wall: { kind: 'solid', look: 'brick' }, indestructible: { kind: 'solid', look: 'bolted' },
-  metal: { kind: 'solid', look: 'metal' }, copper: { kind: 'solid', look: 'metal' }, gallium: { kind: 'solid', look: 'metal' },
+  metal: { kind: 'solid', look: 'steel' }, copper: { kind: 'solid', look: 'metal' }, gallium: { kind: 'solid', look: 'metal' },
   magnesium: { kind: 'solid', look: 'metal' }, glass: { kind: 'solid', look: 'glass' }, ice: { kind: 'solid', look: 'glass' },
   aerogel: { kind: 'solid', look: 'glass' }, diamond: { kind: 'solid', look: 'gem' }, stone: { kind: 'solid', look: 'chunky' },
   wood: { kind: 'solid', look: 'grain' }, wax: { kind: 'solid' },
@@ -107,6 +107,11 @@ function build(key: string, base: RGB, variance: number): { cells: Cell[]; extra
       } else if (look === 'metal') {
         if ((y - y0) % 4 === 1) c = shade(base, 0.38);
         if ((x - y) % 7 === 0 && y > y0 + 2) c = shade(c, 0.15);
+      } else if (look === 'steel') {
+        // I-beam: bright flanges, recessed shaded web
+        const flange = y <= y0 + 2 || y >= y1 - 2;
+        c = shade(base, flange ? (y === y0 || y === y1 - 2 ? 0.45 : y === y1 ? -0.4 : 0.15) : (y === y0 + 3 ? -0.45 : -0.18));
+        if ((x - y + 14) % 9 === 0) c = shade(c, 0.28);
       } else if (look === 'chunky') {
         if (rnd() < 0.22) c = shade(base, rnd() < 0.5 ? -0.3 : 0.25);
       } else if (look === 'glass') {
@@ -116,6 +121,7 @@ function build(key: string, base: RGB, variance: number): { cells: Cell[]; extra
       }
       put(x, y, c);
     }
+    if (look === 'steel') for (const bx of [4, 8, 11]) for (const by of [4, 12]) { put(bx, by, shade(base, 0.75)); put(bx, by + 1, shade(base, -0.5)); }
     if (look === 'bolted') for (const [bx, by] of [[3, 4], [12, 4], [3, 12], [12, 12]]) put(bx, by, [230, 200, 80]);
     if (look === 'bolted') for (let i = 0; i < 6; i++) { put(5 + i, 5 + i, [230, 90, 90]); put(10 - i, 5 + i, [230, 90, 90]); }
     if (look === 'glass') { put(4, 5, [255, 255, 255]); put(4, 6, [255, 255, 255]); put(5, 4, [255, 255, 255]); put(10, 11, [255, 255, 255], 0.8); put(11, 10, [255, 255, 255], 0.8); }
