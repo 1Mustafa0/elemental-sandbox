@@ -68,7 +68,7 @@ function hallSite(grid: Grid, b: BodyState, people: Entity[], y: number): boolea
   // homes come first: no public building while a neighbour still needs the ground for one
   if (people.some((o) => o.kind === 'walker' && o.body?.alive && (o.body.built ?? 0) < HOUSE_COST)) return false;
   if (b.hallX !== undefined && b.hallY !== undefined) {
-    if (hallBuilt(grid, b.hallX, b.hallY) > 0 || buildingPlot(grid, b.hallX, y, HALL_WIDE, HALL_ROWS, HALL_YARD) >= 0) return true;
+    if (hallBuilt(grid, b.hallX, b.hallY) > 0 || buildingPlot(grid, b.hallX, y, HALL_WIDE, HALL_ROWS, HALL_YARD, true) >= 0) return true;
     b.hallX = undefined;
   }
   for (const o of people) {
@@ -83,7 +83,7 @@ function hallSite(grid: Grid, b: BodyState, people: Entity[], y: number): boolea
   for (let r = 0; r <= 140; r++) {
     for (const s of [-1, 1]) {
       const x = from + r * s;
-      const floor = buildingPlot(grid, x, y, HALL_WIDE, HALL_ROWS, HALL_YARD);
+      const floor = buildingPlot(grid, x, y, HALL_WIDE, HALL_ROWS, HALL_YARD, true);
       if (floor < 0 || !canWalk(grid, Math.round(b.pts[2].x), x + 6, y)) continue;
       b.hallX = x;
       b.hallY = floor;
@@ -144,6 +144,12 @@ export function choosePurpose(
 ): boolean {
   // finish what was started
   if (isPurpose(b.goal) && b.to !== undefined) return true;
+  // building for everyone satisfies both the wish to be useful and to achieve something
+  const raiseHall = (): boolean => {
+    if (!hallSite(grid, b, people, y) || hallBuilt(grid, b.hallX!, b.hallY!) >= HALL_ROWS) return false;
+    if ((b.wood ?? 0) < 1) return pick('wood', seek(grid, x, y, b.avoid, isTimber));
+    return pick('project', b.hallX! + 5);
+  };
   const wants: Array<['company' | 'worth' | 'growth', number]> = [
     ['company', b.company ?? 100], ['worth', b.worth ?? 100], ['growth', b.growth ?? 100],
   ];
@@ -172,15 +178,12 @@ export function choosePurpose(
         } else if (pick('help', Math.round(needy.body!.pts[2].x))) return true;
       } else {
         // nobody needs a house: do something everyone benefits from
+        if (raiseHall()) return true;
         const spot = plantingSpot(grid, x, y);
         if (spot >= 0 && pick('plant', spot)) return true;
       }
     } else {
-      if (hallSite(grid, b, people, y) && hallBuilt(grid, b.hallX!, b.hallY!) < HALL_ROWS) {
-        if ((b.wood ?? 0) < 1) {
-          if (pick('wood', seek(grid, x, y, b.avoid, isTimber))) return true;
-        } else if (pick('project', b.hallX! + 5)) return true;
-      }
+      if (raiseHall()) return true;
       const spot = plantingSpot(grid, x, y);
       if (spot >= 0 && pick('plant', spot)) return true;
     }

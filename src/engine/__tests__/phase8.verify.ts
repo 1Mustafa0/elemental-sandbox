@@ -1,0 +1,42 @@
+/** A tap keeps delivering to both sides, a sealed one does not, and drinking uses water up. */
+import assert from 'node:assert/strict';
+import { SandboxSimulation } from '../simulation';
+import { PRESETS } from '../../data/presets';
+import { MAT } from '../../types/sandbox';
+
+const water = (sim: SandboxSimulation, side = (_x: number) => true) => {
+  let n = 0;
+  for (let i = 0; i < sim.grid.size; i++) if (sim.grid.type[i] === MAT.WATER && side(i % sim.width)) n++;
+  return n;
+};
+function tap(y: number, radius: number) {
+  const sim = new SandboxSimulation('medium', 22, 5);
+  sim.clear();
+  for (let x = 0; x < sim.width; x++) for (let cy = 120; cy < 160; cy++) sim.setCell(x, cy, MAT.STONE);
+  sim.paintBrush(120, y, radius, MAT.WATER, true);
+  for (let t = 0; t < 900; t++) sim.step();
+  return sim;
+}
+
+{
+  const sim = tap(119, 0);
+  const left = water(sim, (x) => x < 120);
+  const right = water(sim, (x) => x > 120);
+  assert.ok(left > 50 && right > 50, `keeps flowing (${left}/${right})`);
+  assert.ok(Math.abs(left - right) < (left + right) * 0.2, `no favourite side (${left}/${right})`);
+  console.log('PASS a tap on the floor floods both ways');
+}
+assert.equal(water(tap(135, 2)), 0, 'a tap sealed in rock has nowhere to go');
+console.log('PASS a sealed tap stays dry');
+
+{
+  const sim = new SandboxSimulation('medium', 22, 0xabc123);
+  sim.clear();
+  PRESETS.find((p) => p.id === 'village')!.build(sim.width, sim.height, (x, y, id, t) => sim.setCell(x, y, id, t), (k, x, y) => sim.spawnEntity(k, x, y));
+  const before = water(sim);
+  for (let t = 0; t < 18000; t++) sim.step();
+  const after = water(sim);
+  assert.ok(after < before - 25, `the pool drops (${before} to ${after})`);
+  assert.ok(sim.entities.every((e) => e.body!.alive && e.body!.health > 90), 'and they are well');
+  console.log('PASS drinking lowers the pool', before, after);
+}

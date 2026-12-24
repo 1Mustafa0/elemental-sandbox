@@ -120,7 +120,7 @@ export function floorOf(grid: Grid, x: number, y: number): number {
 }
 
 /** Level, clear ground for a house whose left post stands at x. Returns the floor row or -1. */
-export function buildingPlot(grid: Grid, x: number, y: number, wide = WIDE, tall = HOUSE_COST, yard = EAVE + 4): number {
+export function buildingPlot(grid: Grid, x: number, y: number, wide = WIDE, tall = HOUSE_COST, yard = EAVE + 4, clears = false): number {
   const floor = floorOf(grid, x, y);
   if (floor < tall + 2) return -1;
   // with a yard between neighbours
@@ -131,7 +131,8 @@ export function buildingPlot(grid: Grid, x: number, y: number, wide = WIDE, tall
     for (let h = 1; h <= tall; h++) {
       const id = grid.type[(floor - h) * grid.width + cx];
       // not through someone's house, and not in the middle of a grove
-      if (id !== MAT.EMPTY && id !== MAT.GRASS && id !== MAT.SEED) return -1;
+      const lowPlant = clears && (id === MAT.FLOWER || id === MAT.VINE || id === MAT.MOSS);
+      if (id !== MAT.EMPTY && id !== MAT.GRASS && id !== MAT.SEED && !lowPlant) return -1;
     }
   }
   return floor;
@@ -163,6 +164,31 @@ function give(b: BodyState): void {
   b.avoidT = 900;
   b.goal = undefined;
   b.to = undefined;
+}
+
+/** Water used up: by one mouthful, and by watering one spot of the garden. */
+const DRINK_CELLS = 2;
+const WATERING_CELLS = 3;
+
+/** Take water off the top of the pool around column x, so its level really drops. */
+export function drawWater(grid: Grid, x: number, y: number, cells: number): number {
+  let taken = 0;
+  while (taken < cells) {
+    let best = -1;
+    for (let r = 0; r <= 10; r++) {
+      for (const s of r ? [-1, 1] : [1]) {
+        const i = inColumn(grid, x + r * s, y, isDrink);
+        if (i >= 0 && (best < 0 || i / grid.width < ((best / grid.width) | 0))) best = i;
+      }
+    }
+    if (best < 0) break;
+    const bx = best % grid.width;
+    const by = (best / grid.width) | 0;
+    grid.eraseCell(bx, by);
+    grid.wakeCell(bx, by);
+    taken++;
+  }
+  return taken;
 }
 
 /** Choose what to do next, by what matters most. */
@@ -312,9 +338,10 @@ export function liveLife(
     const floor = floorOf(grid, b.to, y);
     if (floor > 1 && grid.type[(floor - 1) * grid.width + b.to] === MAT.EMPTY) {
       const i = floor * grid.width + b.to;
-      // watered by hand, then sown
-      if (grid.type[i] === MAT.SOIL && seek(grid, x, y, undefined, isDrink) >= 0) {
-        grid.setCell(b.to, floor, MAT.WET_SOIL, rng);
+      // watered by hand with water carried from the pool, then sown
+      if (grid.type[i] === MAT.SOIL) {
+        const source = seek(grid, x, y, undefined, isDrink);
+        if (source >= 0 && drawWater(grid, source, y, WATERING_CELLS) > 0) grid.setCell(b.to, floor, MAT.WET_SOIL, rng);
       }
       grid.setCell(b.to, floor - 1, MAT.SEED, rng);
       grid.data[(floor - 1) * grid.width + b.to] = 1;
@@ -336,8 +363,9 @@ export function liveLife(
   }
   const cx = i % grid.width;
   const cy = (i / grid.width) | 0;
-  // a mouthful is much less than a cell of water, so a pool lasts
-  if (goal !== 'drink' || rng.chance(0.25)) {
+  // every mouthful is water gone from the pool
+  if (goal === 'drink') drawWater(grid, cx, y, DRINK_CELLS);
+  else {
     grid.eraseCell(cx, cy);
     grid.wakeCell(cx, cy);
   }

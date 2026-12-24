@@ -418,6 +418,59 @@ function dieIfSmothered(grid: Grid, rng: XorShift32, x: number, y: number): bool
   return true;
 }
 
+/** How far a tap's pressure reaches, and how many blocked taps may push in one tick. */
+const TAP_REACH = 3000;
+const TAP_PER_TICK = 8;
+let tapTick = -1;
+let tapPushes = 0;
+let tapSeen = new Int32Array(0);
+let tapStamp = 0;
+const tapQueue = new Int32Array(TAP_REACH);
+
+/**
+ * A tap whose mouth is under its own liquid still delivers: it forces the water along to the
+ * nearest free spot no higher than itself. So a tap fills a floor or a tank up to its own level.
+ */
+function pushLiquid(grid: Grid, rng: XorShift32, tick: number, from: number, id: MatId): void {
+  if (tick !== tapTick) {
+    tapTick = tick;
+    tapPushes = 0;
+  }
+  // taps take turns when there are many of them
+  if (tapPushes >= TAP_PER_TICK || !rng.chance(0.6)) return;
+  tapPushes++;
+  const w = grid.width;
+  const h = grid.height;
+  if (tapSeen.length !== w * h) tapSeen = new Int32Array(w * h);
+  const stamp = ++tapStamp;
+  const level = (from / w) | 0;
+  const flip = rng.chance(0.5) ? -1 : 1;
+  let head = 0;
+  let tail = 0;
+  tapQueue[tail++] = from;
+  tapSeen[from] = stamp;
+  while (head < tail) {
+    const cur = tapQueue[head++];
+    const cx = cur % w;
+    const cy = (cur / w) | 0;
+    for (let d = 0; d < 4; d++) {
+      const nx = cx + (d === 1 ? -flip : d === 2 ? flip : 0);
+      const ny = cy + (d === 0 ? 1 : d === 3 ? -1 : 0);
+      if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+      const ni = ny * w + nx;
+      if (tapSeen[ni] === stamp) continue;
+      tapSeen[ni] = stamp;
+      const t = grid.type[ni];
+      if (t === MAT.EMPTY) {
+        if (ny >= level) {
+          grid.setCell(nx, ny, id, rng);
+          return;
+        }
+      } else if ((t === id || (t === MAT.TAP && grid.getTapMat(ni) === id)) && tail < TAP_REACH) tapQueue[tail++] = ni;
+    }
+  }
+}
+
 export function processSpecialReaction(
   grid: Grid,
   rng: XorShift32,
@@ -460,8 +513,10 @@ export function processSpecialReaction(
           }
         } else {
           let placed = false;
+          // down first, then either side with no favourite, then up
+          const flip = rng.chance(0.5) ? -1 : 1;
           for (let d = 0; d < 4; d++) {
-            const nx = x + DX4_ACID[d];
+            const nx = x + DX4_ACID[d] * flip;
             const ny = y + DY4_ACID[d];
             if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.EMPTY) {
               grid.setCell(nx, ny, src, rng);
@@ -471,6 +526,7 @@ export function processSpecialReaction(
           }
           // the line is under pressure: it shoves gas out to wherever there is still room
           if (!placed && MAT_STATE[src] === STATE_GAS) pushGas(grid, rng, i, src);
+          else if (!placed && MAT_STATE[src] === STATE_LIQUID) pushLiquid(grid, rng, tickCount, i, src);
         }
       }
     }
