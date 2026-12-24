@@ -381,7 +381,7 @@ void main() {
   }
 
   // grown plants: elecByte holds the part (leaf, petal, stem...)
-  if (elecByte >= ${PART_MIN} && (id == ${MAT.GRASS} || id == ${MAT.FLOWER} || id == ${MAT.BAMBOO})) {
+  if (elecByte >= ${PART_MIN} && (id == ${MAT.GRASS} || id == ${MAT.FLOWER} || id == ${MAT.BAMBOO} || id == ${MAT.WOOD})) {
     ${Object.entries(PART_COLOR).map(([part, c]) => `if (elecByte == ${part}) col = vec3(${c.join('.0, ')}.0) / 255.0;`).join('\n    ')}
   }
 

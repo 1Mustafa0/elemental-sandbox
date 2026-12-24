@@ -107,7 +107,8 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   const dir = ent.dir >= 0 ? 1 : -1;
   if (dead) ctx.globalAlpha = 0.9;
 
-  const lw = s * 1.25;
+  const lw = s * 1.3;
+  const woman = ent.id % 2 === 0;
   // back limbs first (the side away from the walking direction reads as "far")
   const farLeft = dir > 0;
   const legs = farLeft
@@ -132,12 +133,15 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   // far arm + far leg
   limb(ctx, arms[0], lw * 0.85, shirt, ink);
   dot(ctx, arms[0][2].x, arms[0][2].y, s * 0.55, skin, ink * 0.8);
-  limb(ctx, legs[0], lw * 0.95, pants, ink);
+  limb(ctx, legs[0], lw * 0.95, woman ? skin : pants, ink);
   dot(ctx, legs[0][2].x, legs[0][2].y, s * 0.7, '#2b2a33', ink * 0.8);
 
   // torso (hips -> neck) with a darker belt line
   const mid = P[H_PELVIS];
-  limb(ctx, [mid, P[H_NECK]], lw * 1.9, shirt, ink);
+  const neckPt = P[H_NECK];
+  // shoulders wider than the waist
+  limb(ctx, [mid, neckPt], lw * 1.55, shirt, ink);
+  limb(ctx, [{ x: (mid.x + neckPt.x) / 2, y: (mid.y + neckPt.y) / 2 }, neckPt], lw * 1.95, shirt, ink);
   ctx.strokeStyle = 'rgba(0,0,0,0.28)';
   ctx.lineWidth = Math.max(0.8, s * 0.35);
   ctx.beginPath();
@@ -146,14 +150,46 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   ctx.stroke();
 
   // near leg + arm
-  limb(ctx, legs[1], lw * 0.95, pants, ink);
+  limb(ctx, legs[1], lw * 0.95, woman ? skin : pants, ink);
   dot(ctx, legs[1][2].x, legs[1][2].y, s * 0.7, '#2b2a33', ink * 0.8);
+  if (woman) {
+    // a dress down to the knees
+    const k1 = legs[0][1];
+    const k2 = legs[1][1];
+    const ax = mid.x - neckPt.x;
+    const ay = mid.y - neckPt.y;
+    const al = Math.hypot(ax, ay) || 1;
+    const px = -ay / al;
+    const py = ax / al;
+    const hemX = mid.x + (ax / al) * s * 2.3;
+    const hemY = mid.y + (ay / al) * s * 2.3;
+    const spread = Math.max(s * 1.5, Math.abs((k1.x - k2.x) * px + (k1.y - k2.y) * py) / 2 + s);
+    ctx.fillStyle = shirt;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = ink;
+    ctx.beginPath();
+    ctx.moveTo(mid.x - (ax / al) * s + px * s * 0.8, mid.y - (ay / al) * s + py * s * 0.8);
+    ctx.lineTo(hemX + px * spread, hemY + py * spread);
+    ctx.lineTo(hemX - px * spread, hemY - py * spread);
+    ctx.lineTo(mid.x - (ax / al) * s - px * s * 0.8, mid.y - (ay / al) * s - py * s * 0.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
   limb(ctx, arms[1], lw * 0.85, shirt, ink);
   dot(ctx, arms[1][2].x, arms[1][2].y, s * 0.55, skin, ink * 0.8);
 
   // head
   const hd = P[H_HEAD];
   const nk = P[H_NECK];
+  limb(ctx, [nk, hd], lw * 0.6, skin, ink * 0.6);
+  if (woman) {
+    // long hair falls behind the head
+    const back = Math.atan2(hd.y - nk.y, hd.x - nk.x) - (Math.PI / 2) * dir;
+    const bx = hd.x + Math.cos(back) * s * 0.8;
+    const by = hd.y + Math.sin(back) * s * 0.8;
+    limb(ctx, [{ x: bx, y: by }, { x: bx + (nk.x - hd.x) * 1.1, y: by + (nk.y - hd.y) * 1.1 }], s * 1.3, ent.id % 4 === 0 ? '#3b2a1e' : '#8a4b22', ink * 0.5);
+  }
   dot(ctx, hd.x, hd.y, s * 1.35, skin, ink);
   // hair cap oriented away from the neck
   const ang = Math.atan2(hd.y - nk.y, hd.x - nk.x);
@@ -161,7 +197,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   ctx.arc(hd.x, hd.y, s * 1.35, ang - 1.35, ang + 1.35);
   ctx.lineTo(hd.x, hd.y);
   ctx.closePath();
-  ctx.fillStyle = ent.id % 2 ? '#3b2a1e' : '#d8a23c';
+  ctx.fillStyle = woman ? (ent.id % 4 === 0 ? '#3b2a1e' : '#8a4b22') : ent.id % 4 === 1 ? '#2a1d16' : '#c9932f';
   ctx.fill();
   // face: eye on the facing side, X eyes when dead
   const fx = Math.cos(ang + Math.PI / 2) * dir;

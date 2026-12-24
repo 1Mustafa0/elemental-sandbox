@@ -1,6 +1,7 @@
 import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
 import { Grid } from './grid';
 import { XorShift32 } from './rng';
+import { PART, PART_MIN } from './plantShape';
 import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID } from './materialsTable';
 
 /**
@@ -10,17 +11,40 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID } from './
 
 export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep';
 
-/** Timber for one shelter: a back wall and a roof. */
-const WALL = 15;
-const ROOF = 12;
-export const HOUSE_COST = WALL + ROOF;
-/** Colour grain that marks timber someone built with, so nobody chops a house down. */
-const BUILT = 239;
+/**
+ * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
+ * It goes up one row at a time; each row costs a load of timber.
+ */
+const WIDE = 17;
+const WALL = 13;
+const EAVE = 2;
+const ROOF_ROWS = 6;
+export const HOUSE_COST = WALL + ROOF_ROWS;
+
+function houseRow(row: number): Array<[number, number]> {
+  const cells: Array<[number, number]> = [];
+  if (row < WALL) {
+    for (let dx = 0; dx < WIDE; dx++) {
+      let part: number = PART.BOARD;
+      if (dx === 0 || dx === WIDE - 1 || row === WALL - 1) part = PART.BEAM;
+      else if (dx >= 3 && dx <= 7 && row < 11) part = dx === 6 && row === 5 ? PART.WINDOW : PART.DOOR;
+      else if (dx >= 10 && dx <= 13 && row >= 5 && row <= 8) part = dx === 11 || row === 6 ? PART.BEAM : PART.WINDOW;
+      cells.push([dx, part]);
+    }
+  } else {
+    const r = row - WALL;
+    const from = -EAVE + Math.round(r * 1.9);
+    const to = WIDE - 1 + EAVE - Math.round(r * 1.9);
+    for (let dx = from; dx <= to; dx++) cells.push([dx, r % 2 ? PART.ROOF_DARK : PART.ROOF]);
+  }
+  return cells;
+}
+
 /** How far people can spot things. */
 const SIGHT = 240;
 
-/** A shelter's own wall has a way through: its people are never shut in or out by it. */
-export const isDoorway = (grid: Grid, i: number): boolean => grid.type[i] === MAT.WOOD && grid.seed[i] === BUILT;
+/** People walk in and out of houses: built timber never shuts them in. */
+export const isDoorway = (grid: Grid, i: number): boolean => grid.type[i] === MAT.WOOD && grid.seed[i] >= PART_MIN;
 
 /** Plants are walked past, not climbed over. */
 export const isPassablePlant = (id: number): boolean =>
@@ -33,7 +57,7 @@ interface Axes {
 
 const isFood = (grid: Grid, i: number): boolean => grid.type[i] === MAT.GRASS || grid.type[i] === MAT.FLOWER;
 const isTimber = (grid: Grid, i: number): boolean =>
-  (grid.type[i] === MAT.WOOD && grid.seed[i] !== BUILT) || grid.type[i] === MAT.BAMBOO;
+  (grid.type[i] === MAT.WOOD && !isDoorway(grid, i)) || grid.type[i] === MAT.BAMBOO;
 const isDrink = (grid: Grid, i: number): boolean => grid.type[i] === MAT.WATER && grid.data[i] < 10;
 
 /** First cell of column x, within reach of someone whose pelvis is at y, that satisfies `want`. */
@@ -94,14 +118,17 @@ function floorOf(grid: Grid, x: number, y: number): number {
   return -1;
 }
 
-/** Level, clear ground for a shelter whose wall stands at x. Returns the floor row or -1. */
+/** Level, clear ground for a house whose left post stands at x. Returns the floor row or -1. */
 function buildingPlot(grid: Grid, x: number, y: number): number {
   const floor = floorOf(grid, x, y);
-  if (floor < WALL + 2) return -1;
-  for (let dx = 0; dx <= ROOF; dx++) {
-    if (floorOf(grid, x + dx, y) !== floor) return -1;
-    for (let h = 1; h <= WALL; h++) {
-      const id = grid.type[(floor - h) * grid.width + x + dx];
+  if (floor < WALL + ROOF_ROWS + 2) return -1;
+  // with a yard between neighbours
+  for (let dx = -EAVE - 4; dx < WIDE + EAVE + 4; dx++) {
+    const cx = x + dx;
+    if (cx < 0 || cx >= grid.width) return -1;
+    if (floorOf(grid, cx, y) !== floor) return -1;
+    for (let h = 1; h <= HOUSE_COST; h++) {
+      const id = grid.type[(floor - h) * grid.width + cx];
       // not through someone's house, and not in the middle of a grove
       if (id !== MAT.EMPTY && id !== MAT.GRASS && id !== MAT.SEED) return -1;
     }
@@ -109,15 +136,10 @@ function buildingPlot(grid: Grid, x: number, y: number): number {
   return floor;
 }
 
-/** The n-th piece of the shelter: the wall from the ground up, then the roof outwards. */
-function piece(n: number, x: number, floor: number): [number, number] {
-  return n < WALL ? [x, floor - 1 - n] : [x + 1 + (n - WALL), floor - WALL];
-}
-
 function garden(grid: Grid, home: number, x0: number, y: number, skip: number | undefined): number {
   let green = 0;
   let spot = -1;
-  for (let x = home + ROOF + 3; x <= home + ROOF + 26; x++) {
+  for (let x = home + WIDE + 4; x <= home + WIDE + 26; x++) {
     if (skip !== undefined && Math.abs(x - skip) < 6) continue;
     const floor = floorOf(grid, x, y);
     if (floor < 2) continue;
@@ -158,7 +180,7 @@ function decide(grid: Grid, b: BodyState, x: number, y: number): void {
   const built = (b.built ?? 0) >= HOUSE_COST;
   if ((b.tired ?? 0) > 70) {
     // if the way home is shut, sleep where they are
-    const bed = built && b.home !== undefined ? b.home + 6 : x;
+    const bed = built && b.home !== undefined ? b.home + 9 : x;
     if (pick('sleep', skip !== undefined && Math.abs(bed - skip) < 6 ? x : bed)) return;
   }
   const thirst = b.thirst ?? 0;
@@ -171,16 +193,16 @@ function decide(grid: Grid, b: BodyState, x: number, y: number): void {
     const need = HOUSE_COST - (b.built ?? 0);
     if (wood >= need) {
       if (b.home !== undefined) {
-        if (pick('build', b.home + 6)) return;
+        if (pick('build', b.home + 9)) return;
       } else {
         // look for a level plot nearby
         for (let r = 0; r <= 60; r++) {
           for (let s = -1; s <= 1; s += 2) {
             const wx = x + r * s;
-            if (buildingPlot(grid, wx, y) >= 0 && canWalk(grid, x, wx + 6, y)) {
+            if (buildingPlot(grid, wx, y) >= 0 && canWalk(grid, x, wx + 9, y)) {
               b.home = wx;
               b.homeY = buildingPlot(grid, wx, y);
-              if (pick('build', wx + 6)) return;
+              if (pick('build', wx + 9)) return;
             }
           }
         }
@@ -236,7 +258,7 @@ export function liveLife(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32,
     if (b.tired <= 1) b.goal = undefined;
     return 'stay';
   }
-  if (beat % (goal === 'build' ? 10 : 24) !== 0) return 'stay';
+  if (beat % (goal === 'build' ? 30 : 24) !== 0) return 'stay';
 
   if (goal === 'build') {
     const n = b.built ?? 0;
@@ -250,17 +272,19 @@ export function liveLife(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32,
       b.goal = undefined;
       return 'stay';
     }
-    const [wx, wy] = piece(n, b.home, b.homeY);
-    if (grid.inBounds(wx, wy)) {
+    const wy = b.homeY - 1 - n;
+    for (const [dx, part] of houseRow(n)) {
+      const wx: number = b.home + dx;
+      if (!grid.inBounds(wx, wy)) continue;
       const i = wy * grid.width + wx;
       const id = grid.type[i];
       if (id === MAT.EMPTY || MAT_STATE[id] === STATE_GAS || MAT_STATE[id] === STATE_EMPTY || isPassablePlant(id)) {
         grid.setCell(wx, wy, MAT.WOOD as MatId, rng);
-        grid.seed[i] = BUILT;
+        grid.seed[i] = part;
         grid.wakeCell(wx, wy);
-        b.wood = (b.wood ?? 0) - 1;
       }
     }
+    b.wood = (b.wood ?? 0) - 1;
     b.built = n + 1;
     return 'stay';
   }

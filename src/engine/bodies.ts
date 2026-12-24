@@ -11,6 +11,7 @@ import {
 import { XorShift32 } from './rng';
 import { isSwimming, resetFall, thinkHuman } from './humanMind';
 import { poseHuman } from './humanPose';
+import { isDoorway } from './humanLife';
 import {
   BODY_AIR_DAMP,
   CELL_FLAG_DISABLED,
@@ -254,7 +255,7 @@ function solidAt(grid: Grid, x: number, y: number): boolean {
   if (ix < 0 || iy < 0 || ix >= grid.width || iy >= grid.height) return true;
   const i = iy * grid.width + ix;
   const id = grid.type[i];
-  if (id === MAT.EMPTY || id === MAT.SILK_WEB) return false;
+  if (id === MAT.EMPTY || id === MAT.SILK_WEB || isDoorway(grid, i)) return false;
   if (id === MAT.SLIDING_DOOR && grid.data[i] === 1) return false;
   const st = MAT_STATE[id];
   return st === STATE_SOLID || st === STATE_POWDER;

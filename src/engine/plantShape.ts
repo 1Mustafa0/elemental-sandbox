@@ -17,9 +17,17 @@ export const PART = {
   NODE: 247,
   SIDE: 248,
   SIDE_NODE: 249,
+  // parts of a house people built (all of them are timber cells)
+  ROOF_DARK: 240,
+  BOARD: 250,
+  BEAM: 251,
+  ROOF: 252,
+  WINDOW: 253,
+  DOOR: 254,
 } as const;
 
-export const isShapedPlant = (id: number): boolean => id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO;
+export const isShapedPlant = (id: number): boolean =>
+  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.WOOD;
 
 /** Parts that hang off the main column: they never grow by themselves. */
 export const isOrnament = (part: number): boolean =>
@@ -43,6 +51,12 @@ export const PART_COLOR: Record<number, [number, number, number]> = {
   [PART.NODE]: [62, 122, 38],
   [PART.SIDE]: [138, 214, 84],
   [PART.SIDE_NODE]: [62, 122, 38],
+  [PART.ROOF_DARK]: [138, 52, 44],
+  [PART.BOARD]: [122, 92, 72],
+  [PART.BEAM]: [92, 58, 34],
+  [PART.ROOF]: [178, 70, 54],
+  [PART.WINDOW]: [246, 214, 128],
+  [PART.DOOR]: [78, 48, 30],
 };
 
 function add(grid: Grid, rng: XorShift32, x: number, y: number, id: MatId, part: number): void {
