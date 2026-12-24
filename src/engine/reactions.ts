@@ -432,8 +432,8 @@ const tapSpots = new Int32Array(TAP_BATCH);
  * holds it is full, then spills over.
  */
 function pushLiquid(grid: Grid, rng: XorShift32, tick: number, from: number, id: MatId): void {
-  // one search per tick; when there are many taps they take turns
-  if (tick === tapTick || !rng.chance(0.6)) return;
+  // searching a big body of water is work: a few times a second is plenty, and taps take turns
+  if (tick - tapTick < 6 && tick >= tapTick) return;
   tapTick = tick;
   const w = grid.width;
   const h = grid.height;
@@ -472,8 +472,8 @@ function pushLiquid(grid: Grid, rng: XorShift32, tick: number, from: number, id:
       } else if (t === id || (t === MAT.TAP && grid.getTapMat(ni) === id)) tapQueue[tail++] = ni;
     }
   }
-  // lowest first, never more than two at once so one tap stays gentle
-  for (let n = 0; n < 2 && found > 0; n++) {
+  // lowest first, never more than four at once so one tap stays gentle
+  for (let n = 0; n < 4 && found > 0; n++) {
     let low = 0;
     for (let k = 1; k < found; k++) if (((tapSpots[k] / w) | 0) > ((tapSpots[low] / w) | 0)) low = k;
     const ni = tapSpots[low];

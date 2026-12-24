@@ -7,6 +7,8 @@ export const FIXED_HZ = 60;
 export const FIXED_DT_MS = 1000 / FIXED_HZ;
 /** Maximum fixed simulation steps executed in a single animation frame to prevent spiral of death. */
 export const MAX_STEPS_PER_FRAME = 4;
+/** Simulation time allowed in one frame before the rest is dropped. */
+export const STEP_BUDGET_MS = 10;
 /** Maximum frame delta clamped before feeding the accumulator (prevents huge catch-up after tab switch). */
 export const MAX_FRAME_DELTA_MS = 100;
 

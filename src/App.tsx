@@ -5,7 +5,7 @@ import { PRESETS } from './data/presets';
 import { sandboxAudio } from './engine/audio';
 import { WebGL2SandboxRenderer } from './engine/rendererWebGL2';
 import { CellInspectInfo, SandboxSimulation, WorldSnapshot } from './engine/simulation';
-import { FIXED_DT_MS, MAX_FRAME_DELTA_MS, MAX_STEPS_PER_FRAME } from './engine/tuning';
+import { FIXED_DT_MS, MAX_FRAME_DELTA_MS, MAX_STEPS_PER_FRAME, STEP_BUDGET_MS } from './engine/tuning';
 import { MAT_STATE, STATE_SOLID } from './engine/materialsTable';
 import { Toolbox } from './components/Toolbox';
 import { TitleScreen } from './components/TitleScreen';
@@ -415,6 +415,10 @@ export default function App() {
     let prevGridW = 0;
     let prevGridH = 0;
 
+    let frameAvg = 16;
+    let lowRes = false;
+    let lowResAt = 0;
+
     const frame = (now: number) => {
       rafId = requestAnimationFrame(frame);
       const rawDelta = now - lastTime;
@@ -430,7 +434,12 @@ export default function App() {
       const rect = container.getBoundingClientRect();
       const targetW = Math.max(1, Math.floor(rect.width));
       const targetH = Math.max(1, Math.floor(rect.height));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // a phone that cannot keep up draws at a lower resolution until it can
+      frameAvg += (rawDelta > MAX_FRAME_DELTA_MS ? 0 : (rawDelta - frameAvg) * 0.05);
+      if (!lowRes && frameAvg > 30) lowRes = true;
+      else if (lowRes && frameAvg < 18 && now - lowResAt > 8000) lowRes = false;
+      if (lowRes && frameAvg > 30) lowResAt = now;
+      const dpr = Math.min(window.devicePixelRatio || 1, lowRes ? 1 : 2);
       const glW = Math.max(1, Math.floor(targetW * dpr));
       const glH = Math.max(1, Math.floor(targetH * dpr));
 
@@ -472,10 +481,16 @@ export default function App() {
             });
           }
         }
+        const began = performance.now();
         while (accumulatorMs >= FIXED_DT_MS && steps < MAX_STEPS_PER_FRAME) {
           sim.step();
           accumulatorMs -= FIXED_DT_MS;
           steps++;
+          // when the world is heavy, run it slower rather than let the picture stutter
+          if (performance.now() - began > STEP_BUDGET_MS) {
+            accumulatorMs = 0;
+            break;
+          }
         }
         if (steps === MAX_STEPS_PER_FRAME && accumulatorMs >= FIXED_DT_MS) {
           accumulatorMs = 0;
