@@ -272,7 +272,14 @@ export interface BodyState {
   hunger?: number;
   tired?: number;
   goal?: string;
-  act?: 'work' | 'sleep' | 'reach' | 'roll';
+  act?: 'work' | 'sleep' | 'reach' | 'roll' | 'talk';
+  /** Once needs are met: company, usefulness and achievement (0-100), and whom or what with. */
+  company?: number;
+  worth?: number;
+  growth?: number;
+  friend?: number;
+  hallX?: number;
+  hallY?: number;
   to?: number;
   best?: number;
   stuck?: number;

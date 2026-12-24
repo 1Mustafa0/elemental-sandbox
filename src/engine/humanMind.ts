@@ -147,7 +147,9 @@ export function resetFall(b: BodyState): void {
  * Updates senses, injuries and intentions for one tick.
  * Returns how fast the person wants to walk, as a multiple of the normal pace (0 = stand).
  */
-export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32, a: Axes): number {
+export function thinkHuman(
+  ent: Entity, b: BodyState, grid: Grid, rng: XorShift32, a: Axes, people: Entity[] = []
+): number {
   if (!b.alive) return 0;
   const pts = b.pts;
   const pelvis = pts[PELVIS];
@@ -224,10 +226,11 @@ export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift3
   if (b.panic && b.panic > 0) b.panic--;
   const beat = ent.timer + ent.id * 97;
 
-  // a walker in the water swims (humanSwim.ts)
-  if (walker && a.uy < -0.9 && (swimming || b.swim)) return 0;
+  // a walker in deep water swims (humanSwim.ts); in shallow water life goes on
+  const byPose = walker && a.uy < -0.9;
+  if (byPose && b.swim) return 0;
 
-  if (swimming) {
+  if (swimming && !byPose) {
     // head up, then make for the nearest bank and clamber out
     const k = 1 / 4;
     for (const [n, f] of [[HEAD, 0.07], [NECK, 0.05]] as const) {
@@ -285,7 +288,7 @@ export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift3
   // with nothing to fear, get on with the day
   let plan: 'walk' | 'stay' | 'free' = 'free';
   if (running || !grounded) b.act = undefined;
-  else plan = liveLife(ent, b, grid, rng, a);
+  else plan = liveLife(ent, b, grid, rng, a, people);
   if (plan === 'stay') return 0;
 
   const heading = ent.dir >= 0 ? 1 : -1;

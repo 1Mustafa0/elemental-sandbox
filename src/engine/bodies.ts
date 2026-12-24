@@ -577,7 +577,7 @@ export function stepBodyEntity(
 
   if (b.kind === 'human') syncPelvis(b);
   if (b.kind === 'human') {
-    let pace = thinkHuman(ent, b, grid, rng, { ux, uy, rx, ry });
+    let pace = thinkHuman(ent, b, grid, rng, { ux, uy, rx, ry }, hooks.entities);
     const awake = ent.kind === 'walker' && b.alive && !b.stun;
     // swimming is something a person does, under ordinary gravity
     if (awake && uy < -0.9 && swimStep(ent, b, grid)) {
@@ -591,7 +591,8 @@ export function stepBodyEntity(
     }
     if (!awake) endSwim(b);
     else if (hooks.entities) pace = lookAfterOthers(ent, b, grid, hooks.entities, pace);
-    const upright = awake && !isSwimming(b, grid);
+    // deep water was handled above, so in water that can be stood in they get to their feet
+    const upright = awake && (uy < -0.9 || !isSwimming(b, grid));
     if (upright && poseHuman(ent, b, grid, { ux, uy, rx, ry }, pace)) {
       const under = cellId(grid, pts[H_PELVIS].x - ux * 6, pts[H_PELVIS].y - uy * 6);
       const belt = under === MAT.CONVEYOR_R ? 0.2 : under === MAT.CONVEYOR_L ? -0.2 : 0;

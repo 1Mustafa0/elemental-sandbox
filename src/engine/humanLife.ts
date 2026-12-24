@@ -2,6 +2,7 @@ import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
 import { Grid } from './grid';
 import { XorShift32 } from './rng';
 import { PART, PART_MIN } from './plantShape';
+import { choosePurpose, doPurpose, feelWants, isPurpose } from './humanPurpose';
 import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID } from './materialsTable';
 
 /**
@@ -9,7 +10,7 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID } from './
  * They drink, eat, gather timber, put up a shelter, tend a small garden and sleep.
  */
 
-export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter';
+export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -56,7 +57,7 @@ interface Axes {
 }
 
 const isFood = (grid: Grid, i: number): boolean => grid.type[i] === MAT.GRASS || grid.type[i] === MAT.FLOWER;
-const isTimber = (grid: Grid, i: number): boolean =>
+export const isTimber = (grid: Grid, i: number): boolean =>
   (grid.type[i] === MAT.WOOD && !isDoorway(grid, i)) || grid.type[i] === MAT.BAMBOO;
 const isDrink = (grid: Grid, i: number): boolean => grid.type[i] === MAT.WATER && grid.data[i] < 10;
 
@@ -76,7 +77,7 @@ function inColumn(grid: Grid, x: number, y: number, want: (g: Grid, i: number) =
   return -1;
 }
 
-function seek(grid: Grid, x: number, y: number, skip: number | undefined, want: (g: Grid, i: number) => boolean): number {
+export function seek(grid: Grid, x: number, y: number, skip: number | undefined, want: (g: Grid, i: number) => boolean): number {
   const shut = [false, false];
   for (let r = 0; r <= SIGHT; r++) {
     for (let s = -1; s <= 1; s += 2) {
@@ -100,7 +101,7 @@ function isWall(grid: Grid, x: number, y: number): boolean {
   return (st === STATE_SOLID || st === STATE_POWDER) && !isPassablePlant(id) && !isDoorway(grid, i);
 }
 
-function canWalk(grid: Grid, from: number, to: number, y: number): boolean {
+export function canWalk(grid: Grid, from: number, to: number, y: number): boolean {
   const step = to > from ? 1 : -1;
   if (Math.abs(to - from) <= 2) return true;
   for (let x = from + step * 2; (to - x) * step > 0; x += step) if (isWall(grid, x, y)) return false;
@@ -108,26 +109,26 @@ function canWalk(grid: Grid, from: number, to: number, y: number): boolean {
 }
 
 /** Top ground cell of column x near height y, or -1. */
-function floorOf(grid: Grid, x: number, y: number): number {
+export function floorOf(grid: Grid, x: number, y: number): number {
   if (x < 0 || x >= grid.width) return -1;
   for (let cy = Math.max(1, y); cy <= Math.min(grid.height - 1, y + 10); cy++) {
     const id = grid.type[cy * grid.width + x];
     const st = MAT_STATE[id];
-    if ((st === STATE_SOLID || st === STATE_POWDER) && !isPassablePlant(id)) return cy;
+    if ((st === STATE_SOLID || st === STATE_POWDER) && !isPassablePlant(id) && !isDoorway(grid, cy * grid.width + x)) return cy;
   }
   return -1;
 }
 
 /** Level, clear ground for a house whose left post stands at x. Returns the floor row or -1. */
-function buildingPlot(grid: Grid, x: number, y: number): number {
+export function buildingPlot(grid: Grid, x: number, y: number, wide = WIDE, tall = HOUSE_COST, yard = EAVE + 4): number {
   const floor = floorOf(grid, x, y);
-  if (floor < WALL + ROOF_ROWS + 2) return -1;
+  if (floor < tall + 2) return -1;
   // with a yard between neighbours
-  for (let dx = -EAVE - 4; dx < WIDE + EAVE + 4; dx++) {
+  for (let dx = -yard; dx < wide + yard; dx++) {
     const cx = x + dx;
     if (cx < 0 || cx >= grid.width) return -1;
     if (floorOf(grid, cx, y) !== floor) return -1;
-    for (let h = 1; h <= HOUSE_COST; h++) {
+    for (let h = 1; h <= tall; h++) {
       const id = grid.type[(floor - h) * grid.width + cx];
       // not through someone's house, and not in the middle of a grove
       if (id !== MAT.EMPTY && id !== MAT.GRASS && id !== MAT.SEED) return -1;
@@ -165,7 +166,7 @@ function give(b: BodyState): void {
 }
 
 /** Choose what to do next, by what matters most. */
-function decide(grid: Grid, b: BodyState, x: number, y: number): void {
+function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, people: Entity[]): void {
   const skip = b.avoid;
   const pick = (goal: Goal, to: number): boolean => {
     if (to < 0) return false;
@@ -213,7 +214,11 @@ function decide(grid: Grid, b: BodyState, x: number, y: number): void {
       }
     }
     if (wood < need && pick('wood', seek(grid, x, y, skip, isTimber))) return;
-  } else if (b.home !== undefined && pick('farm', garden(grid, b.home, x, y, skip))) return;
+  } else {
+    if (b.home !== undefined && !isPurpose(b.goal) && pick('farm', garden(grid, b.home, x, y, skip))) return;
+    // everything needed is there: now for what makes a life
+    if (thirst <= 45 && hunger <= 45 && choosePurpose(grid, ent, b, x, y, people, pick)) return;
+  }
   b.goal = undefined;
   b.to = undefined;
 }
@@ -222,7 +227,9 @@ function decide(grid: Grid, b: BodyState, x: number, y: number): void {
  * One tick of daily life for someone with their feet on the ground.
  * Returns 'walk' (ent.dir points where to go), 'stay' while busy, or 'free' with nothing to do.
  */
-export function liveLife(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32, a: Axes): 'walk' | 'stay' | 'free' {
+export function liveLife(
+  ent: Entity, b: BodyState, grid: Grid, rng: XorShift32, a: Axes, people: Entity[] = []
+): 'walk' | 'stay' | 'free' {
   const p = b.pts[2];
   const x = Math.round(b.ax ?? p.x);
   const y = Math.round(b.ay ?? p.y);
@@ -232,7 +239,7 @@ export function liveLife(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32,
   if (b.avoidT && --b.avoidT === 0) b.avoid = undefined;
 
   const beat = ent.timer + ent.id * 13;
-  if (beat % 30 === 0 && !(b.goal === 'sleep' && (b.tired ?? 0) > 5)) decide(grid, b, x, y);
+  if (beat % 30 === 0 && !(b.goal === 'sleep' && (b.tired ?? 0) > 5)) decide(grid, ent, b, x, y, people);
   const goal = b.goal as Goal | undefined;
   if (!goal || b.to === undefined) return 'free';
 
@@ -254,6 +261,10 @@ export function liveLife(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32,
     return 'walk';
   }
   b.stuck = 0;
+  if (isPurpose(goal)) {
+    ent.dir = dx >= 0 ? 1 : -1;
+    return doPurpose(grid, ent, b, people, rng);
+  }
   if (goal !== 'sleep') ent.dir = dx >= 0 ? 1 : -1;
   if (goal === 'shelter') {
     if (!b.chilled) b.goal = undefined;
@@ -338,13 +349,15 @@ export function liveLife(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32,
     if (b.hunger < 5) b.goal = undefined;
   } else {
     b.wood = (b.wood ?? 0) + 2;
-    if (b.wood >= HOUSE_COST - (b.built ?? 0)) b.goal = undefined;
+    // a housed person fetches timber for others, so takes a proper load
+    if (b.wood >= ((b.built ?? 0) >= HOUSE_COST ? 6 : HOUSE_COST - (b.built ?? 0))) b.goal = undefined;
   }
   return 'stay';
 }
 
 /** Needs grow with time. Going without wears a person down but does not kill. */
 export function feelNeeds(ent: Entity, b: BodyState): void {
+  feelWants(ent, b);
   // people do not all get thirsty at the same moment
   const own = 0.8 + ((ent.id * 37) % 40) / 100;
   b.thirst = Math.min(100, (b.thirst ?? 20 + ((ent.id * 29) % 30)) + 0.008 * own);

@@ -116,3 +116,14 @@ for (const [name, x, gap] of [['falls in and climbs out', 100, 2], ['climbs a ba
   assert.ok(!e.body!.chilled, 'mild weather is not cold');
   console.log('PASS nobody shivers on a mild day');
 }
+
+{
+  const { sim, pool, person } = world();
+  pool(60, 140, 4, 0);
+  const e = person(100, 80);
+  run(sim, [e], 30, () => false);
+  e.body!.stun = 90;
+  const r = run(sim, [e], 1500, () => false);
+  assert.ok(e.body!.alive && r.air > 300 && (e.body!.air ?? 0) > 500, `gets up out of shallow water (${r.air})`);
+  console.log('PASS someone knocked down in shallow water gets up');
+}
