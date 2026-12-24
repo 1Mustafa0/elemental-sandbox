@@ -261,6 +261,9 @@ export interface BodyState {
   stun?: number;
   panic?: number;
   peak?: number;
+  /** Walk cycle position and how firmly the standing pose has been regained. */
+  gait?: number;
+  rise?: number;
 }
 
 export interface Entity {

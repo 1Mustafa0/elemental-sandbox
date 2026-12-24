@@ -1,0 +1,151 @@
+import { BodyState, Entity, MAT } from '../types/sandbox';
+import { Grid } from './grid';
+import { MAT_STATE, STATE_POWDER, STATE_SOLID } from './materialsTable';
+import { BODY_SUBSTEPS, HUMAN_WALK_SPEED } from './tuning';
+
+/**
+ * How a person who is on their feet stands and walks: a drawn walk cycle with planted feet
+ * and bending knees. Falling, being thrown, swimming and dying are left to the ragdoll physics.
+ */
+
+const STRIDE = 1.5;
+const THIGH = 2.6;
+const SHIN = 2.45;
+/** Pelvis sits this far above the centre of the ground cell. */
+const STAND = 6;
+/** Highest ledge that can simply be stepped onto. */
+const MAX_STEP_UP = 3;
+
+interface Axes {
+  ux: number;
+  uy: number;
+  rx: number;
+  ry: number;
+}
+
+function solid(grid: Grid, x: number, y: number): boolean {
+  const ix = Math.round(x);
+  const iy = Math.round(y);
+  if (!grid.inBounds(ix, iy)) return true;
+  const i = iy * grid.width + ix;
+  const id = grid.type[i];
+  if (id === MAT.EMPTY || id === MAT.SILK_WEB || (id === MAT.SLIDING_DOOR && grid.data[i] === 1)) return false;
+  return MAT_STATE[id] === STATE_SOLID || MAT_STATE[id] === STATE_POWDER;
+}
+
+/** Height (along "up") of the ground under (x, y), looking from a little above down to `reach` below. */
+function groundAt(grid: Grid, x: number, y: number, a: Axes, from: number, reach: number): number | null {
+  for (let d = from; d >= -reach; d--) {
+    const sx = x + a.ux * d;
+    const sy = y + a.uy * d;
+    if (solid(grid, sx, sy)) return Math.round(sx) * a.ux + Math.round(sy) * a.uy;
+  }
+  return null;
+}
+
+/**
+ * Places the body for one tick of standing or walking. Returns false when the person has no
+ * footing, so physics should take over.
+ */
+export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: number): boolean {
+  const pts = b.pts;
+  const pelvis = pts[2];
+  let px = pelvis.x;
+  let py = pelvis.y;
+  const along = (x: number, y: number) => x * a.rx + y * a.ry;
+  const up = (x: number, y: number) => x * a.ux + y * a.uy;
+
+  const here = groundAt(grid, px, py, a, -2, 9);
+  if (here === null) return false;
+  const height = up(px, py);
+  // still in the air above it
+  if (height - here > STAND + 2) return false;
+
+  // walk on unless something too tall is in the way
+  let dir = ent.dir >= 0 ? 1 : -1;
+  let speed = HUMAN_WALK_SPEED * pace;
+  if (speed > 0) {
+    const ax = px + a.rx * dir * 2;
+    const ay = py + a.ry * dir * 2;
+    const ahead = groundAt(grid, ax, ay, a, 0, 9);
+    const headroom = !solid(grid, ax + a.ux * 2, ay + a.uy * 2);
+    if (ahead !== null && (ahead - here > MAX_STEP_UP || !headroom)) {
+      ent.dir = dir = -dir;
+      speed = 0;
+    }
+  }
+
+  // the body rises and sinks over steps instead of jumping
+  let lift = here + STAND - height;
+  lift = Math.max(-0.45, Math.min(0.45, lift));
+  px += a.rx * dir * speed + a.ux * lift;
+  py += a.ry * dir * speed + a.uy * lift;
+
+  const moving = speed > 0;
+  b.gait = (b.gait ?? (ent.id * 0.37) % 1) + speed / (STRIDE * 4);
+  b.rise = Math.min(0.65, (b.rise ?? 0.1) + 0.025);
+  const k = b.rise;
+
+  const R = along(px, py);
+  const U = up(px, py) + (moving ? Math.abs(Math.sin(b.gait * Math.PI * 2)) * 0.25 - 0.1 : 0);
+  // targets are built in (forward, up) and turned back into world cells
+  const wx = (r: number, u: number) => r * a.rx + u * a.ux;
+  const wy = (r: number, u: number) => r * a.ry + u * a.uy;
+  const put = (n: number, r: number, u: number) => {
+    const p = pts[n];
+    p.x += (wx(r, u) - p.x) * k;
+    p.y += (wy(r, u) - p.y) * k;
+    p.px = p.x - (a.rx * dir * speed) / BODY_SUBSTEPS;
+    p.py = p.y - (a.ry * dir * speed) / BODY_SUBSTEPS;
+    p.gt = 0;
+  };
+
+  const lean = dir * Math.min(0.7, speed * 1.1);
+  const neckR = R + lean;
+  const neckU = U + 3.35;
+  put(2, R, U);
+  put(11, R - 0.45, U);
+  put(12, R + 0.45, U);
+  put(1, neckR, neckU);
+  put(0, neckR + dir * 0.2, neckU + 1.6);
+
+  const reachOf: number[] = [];
+  for (let leg = 0; leg < 2; leg++) {
+    const hipR = R + (leg === 0 ? -0.45 : 0.45);
+    let rel = leg === 0 ? -0.6 : 0.6;
+    let step = 0;
+    if (moving) {
+      const c = (b.gait + leg * 0.5) % 1;
+      if (c < 0.5) rel = dir * STRIDE * (1 - 4 * c); // planted: stays put while the body passes over it
+      else {
+        rel = dir * STRIDE * (-1 + 4 * (c - 0.5));
+        step = Math.sin((c - 0.5) * Math.PI * 2) * 1.1;
+      }
+    }
+    reachOf.push(rel);
+    const footR = R + rel;
+    const under = groundAt(grid, wx(footR, U), wy(footR, U), a, -1, 9);
+    const footU = Math.max(U - (THIGH + SHIN) + 0.05, (under !== null ? under + 1 : U - 5) + step);
+    // knee from the two leg lengths, always bending forwards
+    let dr = footR - hipR;
+    let du = footU - U;
+    const d = Math.max(0.4, Math.min(THIGH + SHIN - 0.01, Math.hypot(dr, du)));
+    const n = Math.hypot(dr, du) || 1;
+    dr /= n;
+    du /= n;
+    const t = (THIGH * THIGH - SHIN * SHIN + d * d) / (2 * d);
+    const bend = Math.sqrt(Math.max(0, THIGH * THIGH - t * t));
+    put(leg === 0 ? 7 : 9, hipR + dr * t - du * bend * dir, U + du * t + dr * bend * dir);
+    put(leg === 0 ? 8 : 10, footR, footU);
+  }
+
+  // arms hang and swing against the opposite leg
+  for (let arm = 0; arm < 2; arm++) {
+    const side = arm === 0 ? -0.35 : 0.35;
+    const swing = moving ? reachOf[1 - arm] * 0.75 : side;
+    put(arm === 0 ? 3 : 5, neckR + swing * 0.4 - dir * 0.25, neckU - 1.9);
+    put(arm === 0 ? 4 : 6, neckR + swing, neckU - 3.5);
+  }
+  b.groundTimer = 0;
+  return true;
+}

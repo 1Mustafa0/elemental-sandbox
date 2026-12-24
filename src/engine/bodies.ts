@@ -10,6 +10,7 @@ import {
 } from './materialsTable';
 import { XorShift32 } from './rng';
 import { resetFall, thinkHuman } from './humanMind';
+import { poseHuman } from './humanPose';
 import {
   BODY_AIR_DAMP,
   CELL_FLAG_DISABLED,
@@ -475,6 +476,8 @@ export function stepBodyEntity(
       ivy = (ivy / sp) * ENTITY_MAX_SPEED;
     }
     impulseBody(b, ivx, ivy);
+    // a real shove knocks a person off their feet
+    if (b.kind === 'human' && sp > 0.4) b.stun = Math.max(b.stun ?? 0, 30);
     ent.vx = 0;
     ent.vy = 0;
   }
@@ -568,7 +571,23 @@ export function stepBodyEntity(
   if (b.kind === 'human') syncPelvis(b);
   if (b.kind === 'human') {
     const pace = thinkHuman(ent, b, grid, rng, { ux, uy, rx, ry });
-    if (!b.stun) humanMuscles(b, ent, grid, hooks, ux, uy, rx, ry, submerged, pace);
+    const upright = ent.kind === 'walker' && b.alive && !b.stun && submerged <= n / 2;
+    if (upright && poseHuman(ent, b, grid, { ux, uy, rx, ry }, pace)) {
+      const under = cellId(grid, pts[H_PELVIS].x - ux * 6, pts[H_PELVIS].y - uy * 6);
+      const belt = under === MAT.CONVEYOR_R ? 0.2 : under === MAT.CONVEYOR_L ? -0.2 : 0;
+      if (belt) translateBody(b, belt, 0);
+      if (ent.timer % 20 === 0) hooks.toggleSwitchAt(Math.round(pts[H_PELVIS].x), Math.round(pts[H_PELVIS].y), 3);
+      bodyCentroid(b, tmpC);
+      ent.x = tmpC.x;
+      ent.y = tmpC.y;
+      ent.vx = 0;
+      ent.vy = 0;
+      ent.glow += 0.08;
+      return true;
+    }
+    b.rise = undefined;
+    // walkers in mid-air or knocked down are pure ragdoll
+    if (!b.stun && ent.kind !== 'walker') humanMuscles(b, ent, grid, hooks, ux, uy, rx, ry, submerged, pace);
   }
 
   for (let i = 0; i < n; i++) pts[i].gt = (pts[i].gt ?? 99) + 1;
