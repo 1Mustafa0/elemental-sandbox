@@ -15,7 +15,9 @@ const SHIN = 2.45;
 /** Pelvis sits this far above the centre of the ground cell. */
 const STAND = 6;
 /** Highest ledge that can simply be stepped onto. */
-const MAX_STEP_UP = 3;
+const MAX_STEP_UP = 4;
+/** Out of a pool people haul themselves up further than they would step. */
+const MAX_CLIMB_OUT = 8;
 
 interface Axes {
   ux: number;
@@ -38,9 +40,14 @@ function solid(grid: Grid, x: number, y: number): boolean {
 /** Height (along "up") of the ground under (x, y), looking from a little above down to `reach` below. */
 function groundAt(grid: Grid, x: number, y: number, a: Axes, from: number, reach: number): number | null {
   for (let d = from; d >= -reach; d--) {
-    const sx = x + a.ux * d;
-    const sy = y + a.uy * d;
-    if (solid(grid, sx, sy)) return Math.round(sx) * a.ux + Math.round(sy) * a.uy;
+    if (!solid(grid, x + a.ux * d, y + a.uy * d)) continue;
+    // started inside the ground: climb to its surface
+    let top = d;
+    while (top === d && top < from + 8 && solid(grid, x + a.ux * (top + 1), y + a.uy * (top + 1))) {
+      top++;
+      d++;
+    }
+    return Math.round(x + a.ux * top) * a.ux + Math.round(y + a.uy * top) * a.uy;
   }
   return null;
 }
@@ -52,8 +59,10 @@ function groundAt(grid: Grid, x: number, y: number, a: Axes, from: number, reach
 export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: number): boolean {
   const pts = b.pts;
   const pelvis = pts[2];
-  let px = pelvis.x;
-  let py = pelvis.y;
+  // bent or lying hips say nothing about where the ground is, so the stance is kept apart
+  const fresh = b.rise === undefined || b.ax === undefined;
+  let px = fresh ? pelvis.x : b.ax!;
+  let py = fresh ? pelvis.y : b.ay!;
   const along = (x: number, y: number) => x * a.rx + y * a.ry;
   const up = (x: number, y: number) => x * a.ux + y * a.uy;
 
@@ -71,7 +80,8 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
     const ay = py + a.ry * dir * 2;
     const ahead = groundAt(grid, ax, ay, a, 0, 9);
     const headroom = !solid(grid, ax + a.ux * 2, ay + a.uy * 2);
-    if (ahead !== null && (ahead - here > MAX_STEP_UP || !headroom)) {
+    const wading = b.submerged > 0;
+    if (ahead !== null && (ahead - here > (wading ? MAX_CLIMB_OUT : MAX_STEP_UP) || !headroom)) {
       ent.dir = dir = -dir;
       speed = 0;
     }
@@ -83,6 +93,8 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
   px += a.rx * dir * speed + a.ux * lift;
   py += a.ry * dir * speed + a.uy * lift;
 
+  b.ax = px;
+  b.ay = py;
   const moving = speed > 0;
   b.gait = (b.gait ?? (ent.id * 0.37) % 1) + speed / (STRIDE * 4);
   b.rise = Math.min(0.65, (b.rise ?? 0.1) + 0.025);

@@ -113,10 +113,11 @@ function piece(n: number, x: number, floor: number): [number, number] {
   return n < WALL ? [x, floor - 1 - n] : [x + 1 + (n - WALL), floor - WALL];
 }
 
-function garden(grid: Grid, home: number, y: number): number {
+function garden(grid: Grid, home: number, x0: number, y: number, skip: number | undefined): number {
   let green = 0;
   let spot = -1;
   for (let x = home + ROOF + 3; x <= home + ROOF + 26; x++) {
+    if (skip !== undefined && Math.abs(x - skip) < 6) continue;
     const floor = floorOf(grid, x, y);
     if (floor < 2) continue;
     const id = grid.type[floor * grid.width + x];
@@ -126,7 +127,7 @@ function garden(grid: Grid, home: number, y: number): number {
       continue;
     }
     const tight = isPassablePlant(grid.type[(floor - 1) * grid.width + x - 1] ?? 0);
-    if (spot < 0 && !tight && (id === MAT.SOIL || id === MAT.WET_SOIL)) spot = x;
+    if (spot < 0 && !tight && (id === MAT.SOIL || id === MAT.WET_SOIL) && canWalk(grid, x0, x, y)) spot = x;
   }
   return green < 7 ? spot : -1;
 }
@@ -155,7 +156,9 @@ function decide(grid: Grid, b: BodyState, x: number, y: number): void {
   };
   const built = (b.built ?? 0) >= HOUSE_COST;
   if ((b.tired ?? 0) > 70) {
-    if (pick('sleep', built && b.home !== undefined ? b.home + 6 : x)) return;
+    // if the way home is shut, sleep where they are
+    const bed = built && b.home !== undefined ? b.home + 6 : x;
+    if (pick('sleep', skip !== undefined && Math.abs(bed - skip) < 6 ? x : bed)) return;
   }
   const thirst = b.thirst ?? 0;
   const hunger = b.hunger ?? 0;
@@ -183,7 +186,7 @@ function decide(grid: Grid, b: BodyState, x: number, y: number): void {
       }
     }
     if (wood < need && pick('wood', seek(grid, x, y, skip, isTimber))) return;
-  } else if (b.home !== undefined && pick('farm', garden(grid, b.home, y))) return;
+  } else if (b.home !== undefined && pick('farm', garden(grid, b.home, x, y, skip))) return;
   b.goal = undefined;
   b.to = undefined;
 }
@@ -194,8 +197,8 @@ function decide(grid: Grid, b: BodyState, x: number, y: number): void {
  */
 export function liveLife(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32, a: Axes): 'walk' | 'stay' | 'free' {
   const p = b.pts[2];
-  const x = Math.round(p.x);
-  const y = Math.round(p.y);
+  const x = Math.round(b.ax ?? p.x);
+  const y = Math.round(b.ay ?? p.y);
   b.act = undefined;
   // building and reaching assume ordinary gravity
   if (a.uy > -0.9) return 'free';
@@ -208,7 +211,10 @@ export function liveLife(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32,
 
   const dx = b.to - x;
   const reach = goal === 'build' || goal === 'sleep' ? 2 : 4;
-  if (Math.abs(dx) > reach) {
+  // nobody lies down in a pool: keep going until they are out of it
+  const wetBed = goal === 'sleep' && b.submerged > 0;
+  if (Math.abs(dx) > reach || wetBed) {
+    if (wetBed && Math.abs(dx) <= reach) return 'walk';
     ent.dir = dx > 0 ? 1 : -1;
     // not getting any closer: something is in the way
     if (b.best === undefined || Math.abs(dx) < b.best - 2) {

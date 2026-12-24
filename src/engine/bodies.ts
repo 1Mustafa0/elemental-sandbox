@@ -463,6 +463,7 @@ export function stepBodyEntity(
     bodyCentroid(b, tmpC);
     translateBody(b, ent.x - tmpC.x, ent.y - tmpC.y);
     resetFall(b);
+    b.rise = undefined;
     return true;
   }
 
@@ -484,6 +485,7 @@ export function stepBodyEntity(
 
   if (portalTeleport(grid, rng, b, ent)) {
     resetFall(b);
+    b.rise = undefined;
     return true;
   }
 
@@ -575,7 +577,10 @@ export function stepBodyEntity(
     if (upright && poseHuman(ent, b, grid, { ux, uy, rx, ry }, pace)) {
       const under = cellId(grid, pts[H_PELVIS].x - ux * 6, pts[H_PELVIS].y - uy * 6);
       const belt = under === MAT.CONVEYOR_R ? 0.2 : under === MAT.CONVEYOR_L ? -0.2 : 0;
-      if (belt) translateBody(b, belt, 0);
+      if (belt) {
+        translateBody(b, belt, 0);
+        b.ax! += belt;
+      }
       if (ent.timer % 20 === 0) hooks.toggleSwitchAt(Math.round(pts[H_PELVIS].x), Math.round(pts[H_PELVIS].y), 3);
       bodyCentroid(b, tmpC);
       ent.x = tmpC.x;

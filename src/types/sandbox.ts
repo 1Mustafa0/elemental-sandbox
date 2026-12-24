@@ -264,6 +264,9 @@ export interface BodyState {
   /** Walk cycle position and how firmly the standing pose has been regained. */
   gait?: number;
   rise?: number;
+  /** Where the hips are when standing upright; bending and lying are measured from here. */
+  ax?: number;
+  ay?: number;
   /** Daily life: needs, what is being done about them, timber carried and the shelter built. */
   thirst?: number;
   hunger?: number;
