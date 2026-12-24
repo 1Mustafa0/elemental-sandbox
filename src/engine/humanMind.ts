@@ -1,6 +1,7 @@
 import { BodyState, Entity, MAT } from '../types/sandbox';
 import { Grid } from './grid';
 import { XorShift32 } from './rng';
+import { STAND_DEPTH, bankOn, depthAt, surfaceAt } from './humanSwim';
 import { feelNeeds, isDoorway, isPassablePlant, liveLife } from './humanLife';
 import { MAT_STATE, STATE_GAS, STATE_LIQUID, STATE_POWDER, STATE_SOLID, heatQToCelsius } from './materialsTable';
 
@@ -64,6 +65,44 @@ function dangerSide(grid: Grid, px: number, py: number, a: Axes): number {
     }
   }
   return 0;
+}
+
+/** Which way is water deep enough to put a burning person out, if any is near. */
+function waterSide(grid: Grid, px: number, py: number, a: Axes): number {
+  for (let r = 2; r <= 45; r++) {
+    for (const side of [-1, 1]) {
+      for (let d = 0; d <= 10; d++) {
+        const i = at(grid, px + a.rx * r * side - a.ux * d, py + a.ry * r * side - a.uy * d);
+        if (i < 0) break;
+        const id = grid.type[i];
+        if ((id === MAT.WATER && grid.data[i] < 40) || id === MAT.SALT_WATER) return side;
+        if (blocks(grid, i)) break;
+      }
+    }
+  }
+  return 0;
+}
+
+function burningHere(grid: Grid, pts: BodyState['pts']): boolean {
+  return pts.some((p) => {
+    const i = at(grid, p.x, p.y);
+    return i >= 0 && (grid.type[i] === MAT.FIRE || grid.type[i] === MAT.BLUE_FIRE || grid.type[i] === MAT.LAVA);
+  });
+}
+
+/** Deep water ahead that a fit swimmer would take on: clean, not too cold, with a far bank to reach. */
+function canCross(grid: Grid, b: BodyState, px: number, py: number, dir: number): boolean {
+  if (b.health < 60 || (b.stamina ?? 100) < 50 || (b.tired ?? 0) > 80) return false;
+  const x = Math.round(px) + dir * 4;
+  const surface = surfaceAt(grid, x, py + 8);
+  if (surface < 0 || depthAt(grid, x, surface) < STAND_DEPTH) return false;
+  const i = surface * grid.width + x;
+  const id = grid.type[i];
+  if (!b.onFire && ((id !== MAT.WATER && id !== MAT.SALT_WATER) || grid.data[i] >= 40)) return false;
+  const temp = heatQToCelsius(grid.heat[i]);
+  if (temp < 10 || temp > 45) return false;
+  const far = bankOn(grid, x, surface, dir, 8);
+  return far !== null && far.far <= 90;
 }
 
 /** Is the ground a step ahead safe to walk onto? */
@@ -143,6 +182,7 @@ export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift3
   // ---- fire, electricity, cold ----
   let shocked = false;
   let coldest = 0;
+  let around = 100;
   for (const p of pts) {
     const i = at(grid, p.x, p.y);
     if (i < 0) continue;
@@ -150,6 +190,7 @@ export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift3
     if (id === MAT.FIRE || id === MAT.BLUE_FIRE || id === MAT.LAVA) b.onFire = 200;
     if (grid.getVolt(i) > 1) shocked = true;
     coldest = Math.min(coldest, heatQToCelsius(grid.heat[i]));
+    around = Math.min(around, heatQToCelsius(grid.heat[i]));
   }
   if (b.submerged > 0) b.onFire = 0;
   if (b.onFire && b.onFire > 0) {
@@ -165,6 +206,7 @@ export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift3
     }
   }
   if (coldest < -25) hurt += (-25 - coldest) / 1500;
+  b.chilled = around < 2 || (b.chilled === true && around < 10);
 
   b.health -= hurt;
   if (b.health <= 0) {
@@ -181,6 +223,9 @@ export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift3
   if (walker) feelNeeds(ent, b);
   if (b.panic && b.panic > 0) b.panic--;
   const beat = ent.timer + ent.id * 97;
+
+  // a walker in the water swims (humanSwim.ts)
+  if (walker && a.uy < -0.9 && (swimming || b.swim)) return 0;
 
   if (swimming) {
     // head up, then make for the nearest bank and clamber out
@@ -221,13 +266,35 @@ export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift3
   // a standing figure that is not a walker only runs when it has to
   if (!walker) return 0;
 
+  // on fire: into water if there is some close by, otherwise drop and roll
+  b.rolling = false;
+  if (b.onFire && grounded) {
+    const wet = waterSide(grid, pelvis.x, pelvis.y, a);
+    if (wet) {
+      ent.dir = wet;
+      return 1.8;
+    }
+    if (!burningHere(grid, pts)) {
+      b.rolling = true;
+      b.act = 'roll';
+      b.onFire = Math.max(0, b.onFire - 3);
+      return 0;
+    }
+  }
+
   // with nothing to fear, get on with the day
   let plan: 'walk' | 'stay' | 'free' = 'free';
   if (running || !grounded) b.act = undefined;
   else plan = liveLife(ent, b, grid, rng, a);
   if (plan === 'stay') return 0;
 
-  if (grounded && !footingAhead(grid, pelvis.x, pelvis.y, a, ent.dir >= 0 ? 1 : -1)) {
+  const heading = ent.dir >= 0 ? 1 : -1;
+  if (grounded && !footingAhead(grid, pelvis.x, pelvis.y, a, heading)) {
+    // a swimmer crosses water that lies between them and where they are going (or from danger)
+    if ((plan === 'walk' || running) && a.uy < -0.9 && canCross(grid, b, pelvis.x, pelvis.y, heading)) {
+      b.cross = heading;
+      return 1;
+    }
     const back = ent.dir >= 0 ? -1 : 1;
     if (plan === 'walk') b.stuck = (b.stuck ?? 0) + 4;
     // someone on fire stops looking where they are going

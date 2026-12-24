@@ -114,10 +114,12 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
     p.gt = 0;
   };
 
-  if (b.act === 'sleep' && !moving) {
+  if ((b.act === 'sleep' || b.act === 'roll') && !moving) {
     // stretched out on the ground
     const g = here + 1.2;
-    const at = (n: number, r: number, u: number) => put(n, R + dir * r, g + u);
+    // rolling: rock to and fro along the ground to smother the flames
+    const roll = b.act === 'roll' ? Math.sin(ent.timer * 0.4) * 1.6 : 0;
+    const at = (n: number, r: number, u: number) => put(n, R + dir * r + roll, g + u + Math.abs(roll) * 0.15);
     at(2, 0, 0);
     at(11, -0.3, 0);
     at(12, 0.3, 0);
@@ -134,7 +136,8 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
     b.groundTimer = 0;
     return true;
   }
-  const crouch = b.act === 'work' && !moving ? 1 : 0;
+  const reaching = b.act === 'reach' && !moving;
+  const crouch = (b.act === 'work' || reaching) && !moving ? 1 : 0;
   // bending to a task, the hands move
   const busy = crouch ? Math.sin(ent.timer * 0.35) * 0.45 : 0;
   const lean = dir * (crouch ? 2.1 : Math.min(0.7, speed * 1.1));
@@ -181,7 +184,11 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
   for (let arm = 0; arm < 2; arm++) {
     const side = arm === 0 ? -0.35 : 0.35;
     const swing = moving ? reachOf[1 - arm] * 0.75 : side;
-    if (crouch) {
+    if (reaching) {
+      // both arms out and down towards the person in the water
+      put(arm === 0 ? 3 : 5, neckR + dir * 1.7, neckU - 0.9);
+      put(arm === 0 ? 4 : 6, neckR + dir * 3.4, neckU - 1.8 - arm * 0.4);
+    } else if (crouch) {
       const h = arm === 0 ? busy : -busy;
       put(arm === 0 ? 3 : 5, neckR + dir * 0.7, neckU - 1.7);
       put(arm === 0 ? 4 : 6, neckR + dir * (1.6 + h), neckU - 3.1 - h);

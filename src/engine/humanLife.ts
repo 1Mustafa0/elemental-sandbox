@@ -9,7 +9,7 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID } from './
  * They drink, eat, gather timber, put up a shelter, tend a small garden and sleep.
  */
 
-export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep';
+export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -178,13 +178,17 @@ function decide(grid: Grid, b: BodyState, x: number, y: number): void {
     return true;
   };
   const built = (b.built ?? 0) >= HOUSE_COST;
+  const thirst = b.thirst ?? 0;
+  const hunger = b.hunger ?? 0;
+  // the order that keeps someone alive: warmth first, then water, food and only then rest
+  if (b.chilled && built && b.home !== undefined && pick('shelter', b.home + 9)) return;
+  if (thirst > 75 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
+  if (hunger > 85 && pick('eat', seek(grid, x, y, skip, isFood))) return;
   if ((b.tired ?? 0) > 70) {
     // if the way home is shut, sleep where they are
     const bed = built && b.home !== undefined ? b.home + 9 : x;
     if (pick('sleep', skip !== undefined && Math.abs(bed - skip) < 6 ? x : bed)) return;
   }
-  const thirst = b.thirst ?? 0;
-  const hunger = b.hunger ?? 0;
   if (thirst > 45 && thirst >= hunger && pick('drink', seek(grid, x, y, skip, isDrink))) return;
   if (hunger > 45 && pick('eat', seek(grid, x, y, skip, isFood))) return;
   if (thirst > 45 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
@@ -251,6 +255,10 @@ export function liveLife(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32,
   }
   b.stuck = 0;
   if (goal !== 'sleep') ent.dir = dx >= 0 ? 1 : -1;
+  if (goal === 'shelter') {
+    if (!b.chilled) b.goal = undefined;
+    return 'stay';
+  }
   b.act = goal === 'sleep' ? 'sleep' : 'work';
 
   if (goal === 'sleep') {

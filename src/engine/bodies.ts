@@ -10,6 +10,8 @@ import {
 } from './materialsTable';
 import { XorShift32 } from './rng';
 import { isSwimming, resetFall, thinkHuman } from './humanMind';
+import { endSwim, swimStep } from './humanSwim';
+import { lookAfterOthers } from './humanSocial';
 import { poseHuman } from './humanPose';
 import { isDoorway } from './humanLife';
 import {
@@ -80,6 +82,8 @@ const envDamage = new Float32Array(MAX_POINTS);
 
 export interface BodyStepHooks {
   toggleSwitchAt: (cx: number, cy: number, radius: number) => void;
+  /** Everyone in the world, so people can warn and help each other. */
+  entities?: Entity[];
 }
 
 function pt(x: number, y: number, w = 1, grip = 0.25): BodyPoint {
@@ -573,8 +577,21 @@ export function stepBodyEntity(
 
   if (b.kind === 'human') syncPelvis(b);
   if (b.kind === 'human') {
-    const pace = thinkHuman(ent, b, grid, rng, { ux, uy, rx, ry });
-    const upright = ent.kind === 'walker' && b.alive && !b.stun && !isSwimming(b, grid);
+    let pace = thinkHuman(ent, b, grid, rng, { ux, uy, rx, ry });
+    const awake = ent.kind === 'walker' && b.alive && !b.stun;
+    // swimming is something a person does, under ordinary gravity
+    if (awake && uy < -0.9 && swimStep(ent, b, grid)) {
+      bodyCentroid(b, tmpC);
+      ent.x = tmpC.x;
+      ent.y = tmpC.y;
+      ent.vx = 0;
+      ent.vy = 0;
+      b.rise = b.climb === undefined && b.swim ? undefined : b.rise;
+      return true;
+    }
+    if (!awake) endSwim(b);
+    else if (hooks.entities) pace = lookAfterOthers(ent, b, grid, hooks.entities, pace);
+    const upright = awake && !isSwimming(b, grid);
     if (upright && poseHuman(ent, b, grid, { ux, uy, rx, ry }, pace)) {
       const under = cellId(grid, pts[H_PELVIS].x - ux * 6, pts[H_PELVIS].y - uy * 6);
       const belt = under === MAT.CONVEYOR_R ? 0.2 : under === MAT.CONVEYOR_L ? -0.2 : 0;

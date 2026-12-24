@@ -272,7 +272,7 @@ export interface BodyState {
   hunger?: number;
   tired?: number;
   goal?: string;
-  act?: 'work' | 'sleep';
+  act?: 'work' | 'sleep' | 'reach' | 'roll';
   to?: number;
   best?: number;
   stuck?: number;
@@ -282,6 +282,19 @@ export interface BodyState {
   home?: number;
   homeY?: number;
   built?: number;
+  /** Swimming: where the neck is, the way out, and strength left. */
+  swim?: { x: number; y: number; top: number; side: number; x1: number; y0: number; t: number; far: number };
+  climb?: number;
+  stamina?: number;
+  resting?: boolean;
+  /** Heading across the water on purpose (-1 or 1). */
+  cross?: number;
+  /** In trouble in the water, and being given a hand from the bank. */
+  help?: boolean;
+  helped?: number;
+  /** Feeling the cold, and rolling on the ground to put a fire out. */
+  chilled?: boolean;
+  rolling?: boolean;
 }
 
 export interface Entity {
