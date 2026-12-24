@@ -40,3 +40,19 @@ console.log('PASS a sealed tap stays dry');
   assert.ok(sim.entities.every((e) => e.body!.alive && e.body!.health > 90), 'and they are well');
   console.log('PASS drinking lowers the pool', before, after);
 }
+
+{
+  const sim = new SandboxSimulation('medium', 22, 5);
+  sim.clear();
+  for (let x = 0; x < sim.width; x++) for (let y = 120; y < 160; y++) sim.setCell(x, y, MAT.STONE);
+  for (let y = 100; y < 120; y++) {
+    sim.setCell(100, y, MAT.STONE);
+    sim.setCell(140, y, MAT.STONE);
+  }
+  sim.paintBrush(120, 115, 0, MAT.WATER, true);
+  for (let t = 0; t < 6000; t++) sim.step();
+  const tank = water(sim, (x) => x > 100 && x < 140);
+  assert.ok(tank > 39 * 15, `rises well above the tap (${tank})`);
+  assert.ok(water(sim, (x) => x < 100 || x > 140) > 100, 'and spills over the walls');
+  console.log('PASS a tap keeps running under water');
+}

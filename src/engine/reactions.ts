@@ -418,35 +418,35 @@ function dieIfSmothered(grid: Grid, rng: XorShift32, x: number, y: number): bool
   return true;
 }
 
-/** How far a tap's pressure reaches, and how many blocked taps may push in one tick. */
-const TAP_REACH = 3000;
-const TAP_PER_TICK = 8;
+/** A blocked tap gets to push once per delivery tick, for up to this many of them at once. */
+const TAP_BATCH = 6;
 let tapTick = -1;
-let tapPushes = 0;
 let tapSeen = new Int32Array(0);
+let tapQueue = new Int32Array(0);
 let tapStamp = 0;
-const tapQueue = new Int32Array(TAP_REACH);
+const tapSpots = new Int32Array(TAP_BATCH);
 
 /**
- * A tap whose mouth is under its own liquid still delivers: it forces the water along to the
- * nearest free spot no higher than itself. So a tap fills a floor or a tank up to its own level.
+ * A tap whose mouth is under its own liquid still delivers, as a mains tap does: it forces the
+ * liquid along to the lowest free spots it can reach, so the level keeps rising until whatever
+ * holds it is full, then spills over.
  */
 function pushLiquid(grid: Grid, rng: XorShift32, tick: number, from: number, id: MatId): void {
-  if (tick !== tapTick) {
-    tapTick = tick;
-    tapPushes = 0;
-  }
-  // taps take turns when there are many of them
-  if (tapPushes >= TAP_PER_TICK || !rng.chance(0.6)) return;
-  tapPushes++;
+  // one search per tick; when there are many taps they take turns
+  if (tick === tapTick || !rng.chance(0.6)) return;
+  tapTick = tick;
   const w = grid.width;
   const h = grid.height;
-  if (tapSeen.length !== w * h) tapSeen = new Int32Array(w * h);
+  if (tapSeen.length !== w * h) {
+    tapSeen = new Int32Array(w * h);
+    tapQueue = new Int32Array(w * h);
+  }
   const stamp = ++tapStamp;
-  const level = (from / w) | 0;
   const flip = rng.chance(0.5) ? -1 : 1;
   let head = 0;
   let tail = 0;
+  let found = 0;
+  let worst = 0; // the highest of the spots kept, replaced first
   tapQueue[tail++] = from;
   tapSeen[from] = stamp;
   while (head < tail) {
@@ -462,12 +462,23 @@ function pushLiquid(grid: Grid, rng: XorShift32, tick: number, from: number, id:
       tapSeen[ni] = stamp;
       const t = grid.type[ni];
       if (t === MAT.EMPTY) {
-        if (ny >= level) {
-          grid.setCell(nx, ny, id, rng);
-          return;
+        if (found < TAP_BATCH) tapSpots[found++] = ni;
+        else if (ny > ((tapSpots[worst] / w) | 0)) tapSpots[worst] = ni;
+        else continue;
+        if (found === TAP_BATCH) {
+          worst = 0;
+          for (let k = 1; k < TAP_BATCH; k++) if (tapSpots[k] / w < tapSpots[worst] / w) worst = k;
         }
-      } else if ((t === id || (t === MAT.TAP && grid.getTapMat(ni) === id)) && tail < TAP_REACH) tapQueue[tail++] = ni;
+      } else if (t === id || (t === MAT.TAP && grid.getTapMat(ni) === id)) tapQueue[tail++] = ni;
     }
+  }
+  // lowest first, never more than two at once so one tap stays gentle
+  for (let n = 0; n < 2 && found > 0; n++) {
+    let low = 0;
+    for (let k = 1; k < found; k++) if (((tapSpots[k] / w) | 0) > ((tapSpots[low] / w) | 0)) low = k;
+    const ni = tapSpots[low];
+    grid.setCell(ni % w, (ni / w) | 0, id, rng);
+    tapSpots[low] = tapSpots[--found];
   }
 }
 
