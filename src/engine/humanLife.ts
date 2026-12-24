@@ -102,7 +102,8 @@ function buildingPlot(grid: Grid, x: number, y: number): number {
     if (floorOf(grid, x + dx, y) !== floor) return -1;
     for (let h = 1; h <= WALL; h++) {
       const id = grid.type[(floor - h) * grid.width + x + dx];
-      if (id !== MAT.EMPTY && !isPassablePlant(id)) return -1;
+      // not through someone's house, and not in the middle of a grove
+      if (id !== MAT.EMPTY && id !== MAT.GRASS && id !== MAT.SEED) return -1;
     }
   }
   return floor;
@@ -240,6 +241,12 @@ export function liveLife(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32,
   if (goal === 'build') {
     const n = b.built ?? 0;
     if (b.home === undefined || b.homeY === undefined || n >= HOUSE_COST || (b.wood ?? 0) <= 0) {
+      b.goal = undefined;
+      return 'stay';
+    }
+    // someone else started on this ground first: find another plot
+    if (n === 0 && buildingPlot(grid, b.home, y) < 0) {
+      b.home = undefined;
       b.goal = undefined;
       return 'stay';
     }

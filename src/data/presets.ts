@@ -85,6 +85,51 @@ export const PRESETS: PresetDefinition[] = [
     },
   },
   {
+    id: 'village',
+    name: 'The Village',
+    subtitle: 'People who drink, gather bamboo, build homes, farm and sleep on their own',
+    build: (w, h, setCell, spawnEntity) => {
+      const ground = Math.floor(h * 0.74);
+      const soil = 6;
+      const rect = (x0: number, y0: number, x1: number, y1: number, id: MatId) => {
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) setCell(x, y, id);
+      };
+      // one level field: stone underneath, wet soil on top so things grow
+      rect(0, ground + soil, w - 1, h - 1, MAT.STONE);
+      rect(0, ground, w - 1, ground + soil - 1, MAT.WET_SOIL);
+
+      // a shallow stone-lined pool of clean water
+      const poolL = 6;
+      const poolR = poolL + Math.floor(w * 0.15);
+      rect(poolL - 1, ground, poolR + 1, ground + 5, MAT.STONE);
+      rect(poolL, ground, poolR, ground + 4, MAT.WATER);
+
+      // wild food
+      const tuft = (x: number, tall: number) => {
+        rect(x, ground - tall, x, ground - 1, MAT.GRASS);
+      };
+      for (let k = 0; k < 7; k++) tuft(poolR + 6 + k * 3, 2 + (k % 3));
+      for (let k = 0; k < 3; k++) rect(poolR + 8 + k * 7, ground - 6, poolR + 8 + k * 7, ground - 1, MAT.FLOWER);
+
+      // a bamboo grove: timber that can be walked through and grows again
+      for (let k = 0; k < 7; k++) {
+        const x = w - 8 - k * 5;
+        rect(x, ground - 13 - ((k * 3) % 5), x + 1, ground - 1, MAT.BAMBOO);
+      }
+
+      const people = w >= 200 ? [0.36, 0.5, 0.62] : [0.4, 0.58];
+      for (const f of people) spawnEntity('walker', Math.floor(w * f), ground - 7);
+
+      return {
+        labels: [
+          { x: w / 2, y: ground - 40, text: 'The village', size: 4, color: '#86efac' },
+          { x: w / 2, y: ground + 12, text: 'Give them water, plants and bamboo, then watch', size: 2.4, color: '#a3e635' },
+        ],
+        focus: { x: 0, y: ground - 46, w, h: 62 },
+      };
+    },
+  },
+  {
     id: 'steam_tesla',
     name: 'Steam Engine & Tesla Lab',
     subtitle: 'Boil water into steam to power a Steam Engine, Neon tubes, and a Tesla Coil',
