@@ -203,6 +203,14 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
       ctx.fill();
     });
   }
+  // what this person is up to
+  const icon = b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️' } as Record<string, string>)[b.goal ?? ''];
+  if (!dead && icon && !b.panic) {
+    ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(icon, hd.x, Math.min(hd.y, mid.y) - s * 5);
+  }
   // health and breath bars, only when they matter
   const bar = (frac: number, color: string, row: number) => {
     const wide = s * 5;

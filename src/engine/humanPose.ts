@@ -1,6 +1,7 @@
 import { BodyState, Entity, MAT } from '../types/sandbox';
 import { Grid } from './grid';
 import { MAT_STATE, STATE_POWDER, STATE_SOLID } from './materialsTable';
+import { isDoorway, isPassablePlant } from './humanLife';
 import { BODY_SUBSTEPS, HUMAN_WALK_SPEED } from './tuning';
 
 /**
@@ -29,7 +30,8 @@ function solid(grid: Grid, x: number, y: number): boolean {
   if (!grid.inBounds(ix, iy)) return true;
   const i = iy * grid.width + ix;
   const id = grid.type[i];
-  if (id === MAT.EMPTY || id === MAT.SILK_WEB || (id === MAT.SLIDING_DOOR && grid.data[i] === 1)) return false;
+  if (isDoorway(grid, i)) return false;
+  if (id === MAT.EMPTY || id === MAT.SILK_WEB || isPassablePlant(id) || (id === MAT.SLIDING_DOOR && grid.data[i] === 1)) return false;
   return MAT_STATE[id] === STATE_SOLID || MAT_STATE[id] === STATE_POWDER;
 }
 
@@ -100,12 +102,36 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
     p.gt = 0;
   };
 
-  const lean = dir * Math.min(0.7, speed * 1.1);
+  if (b.act === 'sleep' && !moving) {
+    // stretched out on the ground
+    const g = here + 1.2;
+    const at = (n: number, r: number, u: number) => put(n, R + dir * r, g + u);
+    at(2, 0, 0);
+    at(11, -0.3, 0);
+    at(12, 0.3, 0);
+    at(1, 3.3, 0.1);
+    at(0, 4.9, 0.4);
+    at(3, 2, -0.1);
+    at(4, 0.6, -0.1);
+    at(5, 2.2, 0.3);
+    at(6, 1, 0.1);
+    at(7, -2.5, 0.3);
+    at(9, -2.5, -0.1);
+    at(8, -4.9, 0);
+    at(10, -4.8, -0.1);
+    b.groundTimer = 0;
+    return true;
+  }
+  const crouch = b.act === 'work' && !moving ? 1 : 0;
+  // bending to a task, the hands move
+  const busy = crouch ? Math.sin(ent.timer * 0.35) * 0.45 : 0;
+  const lean = dir * (crouch ? 2.1 : Math.min(0.7, speed * 1.1));
+  const hipU = U - crouch * 1.7;
   const neckR = R + lean;
-  const neckU = U + 3.35;
-  put(2, R, U);
-  put(11, R - 0.45, U);
-  put(12, R + 0.45, U);
+  const neckU = hipU + 3.35 - crouch * 0.7;
+  put(2, R, hipU);
+  put(11, R - 0.45, hipU);
+  put(12, R + 0.45, hipU);
   put(1, neckR, neckU);
   put(0, neckR + dir * 0.2, neckU + 1.6);
 
@@ -128,14 +154,14 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
     const footU = Math.max(U - (THIGH + SHIN) + 0.05, (under !== null ? under + 1 : U - 5) + step);
     // knee from the two leg lengths, always bending forwards
     let dr = footR - hipR;
-    let du = footU - U;
+    let du = footU - hipU;
     const d = Math.max(0.4, Math.min(THIGH + SHIN - 0.01, Math.hypot(dr, du)));
     const n = Math.hypot(dr, du) || 1;
     dr /= n;
     du /= n;
     const t = (THIGH * THIGH - SHIN * SHIN + d * d) / (2 * d);
     const bend = Math.sqrt(Math.max(0, THIGH * THIGH - t * t));
-    put(leg === 0 ? 7 : 9, hipR + dr * t - du * bend * dir, U + du * t + dr * bend * dir);
+    put(leg === 0 ? 7 : 9, hipR + dr * t - du * bend * dir, hipU + du * t + dr * bend * dir);
     put(leg === 0 ? 8 : 10, footR, footU);
   }
 
@@ -143,8 +169,14 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
   for (let arm = 0; arm < 2; arm++) {
     const side = arm === 0 ? -0.35 : 0.35;
     const swing = moving ? reachOf[1 - arm] * 0.75 : side;
-    put(arm === 0 ? 3 : 5, neckR + swing * 0.4 - dir * 0.25, neckU - 1.9);
-    put(arm === 0 ? 4 : 6, neckR + swing, neckU - 3.5);
+    if (crouch) {
+      const h = arm === 0 ? busy : -busy;
+      put(arm === 0 ? 3 : 5, neckR + dir * 0.7, neckU - 1.7);
+      put(arm === 0 ? 4 : 6, neckR + dir * (1.6 + h), neckU - 3.1 - h);
+    } else {
+      put(arm === 0 ? 3 : 5, neckR + swing * 0.4 - dir * 0.25, neckU - 1.9);
+      put(arm === 0 ? 4 : 6, neckR + swing, neckU - 3.5);
+    }
   }
   b.groundTimer = 0;
   return true;

@@ -1,6 +1,7 @@
 import { BodyState, Entity, MAT } from '../types/sandbox';
 import { Grid } from './grid';
 import { XorShift32 } from './rng';
+import { feelNeeds, isDoorway, isPassablePlant, liveLife } from './humanLife';
 import { MAT_STATE, STATE_GAS, STATE_LIQUID, STATE_POWDER, STATE_SOLID, heatQToCelsius } from './materialsTable';
 
 /**
@@ -43,7 +44,7 @@ function isHazard(grid: Grid, i: number): boolean {
 }
 
 const blocks = (grid: Grid, i: number): boolean =>
-  i < 0 || MAT_STATE[grid.type[i]] === STATE_SOLID || MAT_STATE[grid.type[i]] === STATE_POWDER;
+  i < 0 || (!isDoorway(grid, i) && !isPassablePlant(grid.type[i]) && (MAT_STATE[grid.type[i]] === STATE_SOLID || MAT_STATE[grid.type[i]] === STATE_POWDER));
 
 /** Horizontal offset (-1, 1 or 0) towards the nearest danger in sight, 0 when there is none. */
 function dangerSide(grid: Grid, px: number, py: number, a: Axes): number {
@@ -91,6 +92,13 @@ function nearestShore(grid: Grid, px: number, py: number, a: Axes): number {
   return 0;
 }
 
+/** Out of their depth: chest under water. Wading to the hips is still walking. */
+export function isSwimming(b: BodyState, grid: Grid): boolean {
+  const chest = b.pts[NECK];
+  const i = at(grid, chest.x, chest.y);
+  return i >= 0 && b.submerged > 0 && MAT_STATE[grid.type[i]] === STATE_LIQUID;
+}
+
 /** Forget how high we were (after being carried or teleported). */
 export function resetFall(b: BodyState): void {
   b.peak = undefined;
@@ -105,7 +113,7 @@ export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift3
   const pts = b.pts;
   const pelvis = pts[PELVIS];
   const walker = ent.kind === 'walker';
-  const swimming = b.submerged > pts.length / 2;
+  const swimming = isSwimming(b, grid);
   const grounded = b.groundTimer < 3;
   let hurt = 0;
 
@@ -170,6 +178,7 @@ export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift3
   }
 
   // ---- decisions ----
+  if (walker) feelNeeds(ent, b);
   if (b.panic && b.panic > 0) b.panic--;
   const beat = ent.timer + ent.id * 97;
 
@@ -212,8 +221,15 @@ export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift3
   // a standing figure that is not a walker only runs when it has to
   if (!walker) return 0;
 
+  // with nothing to fear, get on with the day
+  let plan: 'walk' | 'stay' | 'free' = 'free';
+  if (running || !grounded) b.act = undefined;
+  else plan = liveLife(ent, b, grid, rng, a);
+  if (plan === 'stay') return 0;
+
   if (grounded && !footingAhead(grid, pelvis.x, pelvis.y, a, ent.dir >= 0 ? 1 : -1)) {
     const back = ent.dir >= 0 ? -1 : 1;
+    if (plan === 'walk') b.stuck = (b.stuck ?? 0) + 4;
     // someone on fire stops looking where they are going
     if (!b.onFire) {
       if (running || !footingAhead(grid, pelvis.x, pelvis.y, a, back)) return 0;
@@ -222,7 +238,7 @@ export function thinkHuman(ent: Entity, b: BodyState, grid: Grid, rng: XorShift3
   }
 
   // now and then people stop and look around
-  if (!running) {
+  if (!running && plan === 'free') {
     const phase = beat % 720;
     if (phase > 620) {
       if (phase === 660 && (ent.id + Math.floor(beat / 720)) % 2 === 0) ent.dir *= -1;

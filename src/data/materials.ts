@@ -1450,7 +1450,7 @@ export const MATERIALS_LIST: MaterialDef[] = [
     density: 0,
     conductHeat: 0,
     conductElec: 0,
-    description: 'Autonomous explorer that walks, hops obstacles, and toggles Switches it touches!',
+    description: 'A person with needs: drinks, eats, gathers wood, builds a shelter, farms and sleeps',
   },
 
   // ======================== SPECIAL & EXOTIC ========================

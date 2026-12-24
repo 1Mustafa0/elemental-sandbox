@@ -9,7 +9,7 @@ import {
   heatQToCelsius,
 } from './materialsTable';
 import { XorShift32 } from './rng';
-import { resetFall, thinkHuman } from './humanMind';
+import { isSwimming, resetFall, thinkHuman } from './humanMind';
 import { poseHuman } from './humanPose';
 import {
   BODY_AIR_DAMP,
@@ -571,7 +571,7 @@ export function stepBodyEntity(
   if (b.kind === 'human') syncPelvis(b);
   if (b.kind === 'human') {
     const pace = thinkHuman(ent, b, grid, rng, { ux, uy, rx, ry });
-    const upright = ent.kind === 'walker' && b.alive && !b.stun && submerged <= n / 2;
+    const upright = ent.kind === 'walker' && b.alive && !b.stun && !isSwimming(b, grid);
     if (upright && poseHuman(ent, b, grid, { ux, uy, rx, ry }, pace)) {
       const under = cellId(grid, pts[H_PELVIS].x - ux * 6, pts[H_PELVIS].y - uy * 6);
       const belt = under === MAT.CONVEYOR_R ? 0.2 : under === MAT.CONVEYOR_L ? -0.2 : 0;

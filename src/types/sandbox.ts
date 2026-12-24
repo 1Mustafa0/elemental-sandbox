@@ -264,6 +264,21 @@ export interface BodyState {
   /** Walk cycle position and how firmly the standing pose has been regained. */
   gait?: number;
   rise?: number;
+  /** Daily life: needs, what is being done about them, timber carried and the shelter built. */
+  thirst?: number;
+  hunger?: number;
+  tired?: number;
+  goal?: string;
+  act?: 'work' | 'sleep';
+  to?: number;
+  best?: number;
+  stuck?: number;
+  avoid?: number;
+  avoidT?: number;
+  wood?: number;
+  home?: number;
+  homeY?: number;
+  built?: number;
 }
 
 export interface Entity {

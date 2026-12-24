@@ -1,0 +1,309 @@
+import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
+import { Grid } from './grid';
+import { XorShift32 } from './rng';
+import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID } from './materialsTable';
+
+/**
+ * A person's everyday life: thirst, hunger and tiredness, and what they do about them.
+ * They drink, eat, gather timber, put up a shelter, tend a small garden and sleep.
+ */
+
+export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep';
+
+/** Timber for one shelter: a back wall and a roof. */
+const WALL = 15;
+const ROOF = 12;
+export const HOUSE_COST = WALL + ROOF;
+/** Colour grain that marks timber someone built with, so nobody chops a house down. */
+const BUILT = 239;
+/** How far people can spot things. */
+const SIGHT = 240;
+
+/** A shelter's own wall has a way through: its people are never shut in or out by it. */
+export const isDoorway = (grid: Grid, i: number): boolean => grid.type[i] === MAT.WOOD && grid.seed[i] === BUILT;
+
+/** Plants are walked past, not climbed over. */
+export const isPassablePlant = (id: number): boolean =>
+  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.VINE || id === MAT.SEED;
+
+interface Axes {
+  ux: number;
+  uy: number;
+}
+
+const isFood = (grid: Grid, i: number): boolean => grid.type[i] === MAT.GRASS || grid.type[i] === MAT.FLOWER;
+const isTimber = (grid: Grid, i: number): boolean =>
+  (grid.type[i] === MAT.WOOD && grid.seed[i] !== BUILT) || grid.type[i] === MAT.BAMBOO;
+const isDrink = (grid: Grid, i: number): boolean => grid.type[i] === MAT.WATER && grid.data[i] < 10;
+
+/** First cell of column x, within reach of someone whose pelvis is at y, that satisfies `want`. */
+function inColumn(grid: Grid, x: number, y: number, want: (g: Grid, i: number) => boolean): number {
+  if (x < 0 || x >= grid.width) return -1;
+  const top = Math.max(0, y - 7);
+  const bottom = Math.min(grid.height - 1, y + 9);
+  for (let cy = top; cy <= bottom; cy++) {
+    const i = cy * grid.width + x;
+    if (want(grid, i)) return i;
+    // nothing is reached through solid ground or walls
+    const id = grid.type[i];
+    const st = MAT_STATE[id];
+    if (cy > y && (st === STATE_SOLID || st === STATE_POWDER) && !isPassablePlant(id)) return -1;
+  }
+  return -1;
+}
+
+function seek(grid: Grid, x: number, y: number, skip: number | undefined, want: (g: Grid, i: number) => boolean): number {
+  const shut = [false, false];
+  for (let r = 0; r <= SIGHT; r++) {
+    for (let s = -1; s <= 1; s += 2) {
+      const side = s < 0 ? 0 : 1;
+      if (shut[side]) continue;
+      const cx = x + r * s;
+      if (!(skip !== undefined && Math.abs(cx - skip) < 6) && inColumn(grid, cx, y, want) >= 0) return cx;
+      // nothing beyond a wall can be got at
+      if (r > 1 && isWall(grid, cx, y)) shut[side] = true;
+    }
+  }
+  return -1;
+}
+
+/** Something in the way at body height, too tall to step onto. */
+function isWall(grid: Grid, x: number, y: number): boolean {
+  if (x < 0 || x >= grid.width || y < 1) return true;
+  const i = (y - 1) * grid.width + x;
+  const id = grid.type[i];
+  const st = MAT_STATE[id];
+  return (st === STATE_SOLID || st === STATE_POWDER) && !isPassablePlant(id) && !isDoorway(grid, i);
+}
+
+function canWalk(grid: Grid, from: number, to: number, y: number): boolean {
+  const step = to > from ? 1 : -1;
+  if (Math.abs(to - from) <= 2) return true;
+  for (let x = from + step * 2; (to - x) * step > 0; x += step) if (isWall(grid, x, y)) return false;
+  return true;
+}
+
+/** Top ground cell of column x near height y, or -1. */
+function floorOf(grid: Grid, x: number, y: number): number {
+  if (x < 0 || x >= grid.width) return -1;
+  for (let cy = Math.max(1, y); cy <= Math.min(grid.height - 1, y + 10); cy++) {
+    const id = grid.type[cy * grid.width + x];
+    const st = MAT_STATE[id];
+    if ((st === STATE_SOLID || st === STATE_POWDER) && !isPassablePlant(id)) return cy;
+  }
+  return -1;
+}
+
+/** Level, clear ground for a shelter whose wall stands at x. Returns the floor row or -1. */
+function buildingPlot(grid: Grid, x: number, y: number): number {
+  const floor = floorOf(grid, x, y);
+  if (floor < WALL + 2) return -1;
+  for (let dx = 0; dx <= ROOF; dx++) {
+    if (floorOf(grid, x + dx, y) !== floor) return -1;
+    for (let h = 1; h <= WALL; h++) {
+      const id = grid.type[(floor - h) * grid.width + x + dx];
+      if (id !== MAT.EMPTY && !isPassablePlant(id)) return -1;
+    }
+  }
+  return floor;
+}
+
+/** The n-th piece of the shelter: the wall from the ground up, then the roof outwards. */
+function piece(n: number, x: number, floor: number): [number, number] {
+  return n < WALL ? [x, floor - 1 - n] : [x + 1 + (n - WALL), floor - WALL];
+}
+
+function garden(grid: Grid, home: number, y: number): number {
+  let green = 0;
+  let spot = -1;
+  for (let x = home + ROOF + 3; x <= home + ROOF + 26; x++) {
+    const floor = floorOf(grid, x, y);
+    if (floor < 2) continue;
+    const id = grid.type[floor * grid.width + x];
+    const above = grid.type[(floor - 1) * grid.width + x];
+    if (above !== MAT.EMPTY) {
+      if (isPassablePlant(above)) green++;
+      continue;
+    }
+    const tight = isPassablePlant(grid.type[(floor - 1) * grid.width + x - 1] ?? 0);
+    if (spot < 0 && !tight && (id === MAT.SOIL || id === MAT.WET_SOIL)) spot = x;
+  }
+  return green < 7 ? spot : -1;
+}
+
+function give(b: BodyState): void {
+  // a plot that cannot be reached is forgotten
+  if (b.goal === 'build' && !b.built) b.home = undefined;
+  b.avoid = b.to;
+  b.avoidT = 900;
+  b.goal = undefined;
+  b.to = undefined;
+}
+
+/** Choose what to do next, by what matters most. */
+function decide(grid: Grid, b: BodyState, x: number, y: number): void {
+  const skip = b.avoid;
+  const pick = (goal: Goal, to: number): boolean => {
+    if (to < 0) return false;
+    if (b.goal !== goal || b.to === undefined || Math.abs(b.to - to) > 8) {
+      b.best = undefined;
+      b.stuck = 0;
+    }
+    b.goal = goal;
+    b.to = to;
+    return true;
+  };
+  const built = (b.built ?? 0) >= HOUSE_COST;
+  if ((b.tired ?? 0) > 70) {
+    if (pick('sleep', built && b.home !== undefined ? b.home + 6 : x)) return;
+  }
+  const thirst = b.thirst ?? 0;
+  const hunger = b.hunger ?? 0;
+  if (thirst > 45 && thirst >= hunger && pick('drink', seek(grid, x, y, skip, isDrink))) return;
+  if (hunger > 45 && pick('eat', seek(grid, x, y, skip, isFood))) return;
+  if (thirst > 45 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
+  if (!built) {
+    const wood = b.wood ?? 0;
+    const need = HOUSE_COST - (b.built ?? 0);
+    if (wood >= need) {
+      if (b.home !== undefined) {
+        if (pick('build', b.home + 6)) return;
+      } else {
+        // look for a level plot nearby
+        for (let r = 0; r <= 60; r++) {
+          for (let s = -1; s <= 1; s += 2) {
+            const wx = x + r * s;
+            if (buildingPlot(grid, wx, y) >= 0 && canWalk(grid, x, wx + 6, y)) {
+              b.home = wx;
+              b.homeY = buildingPlot(grid, wx, y);
+              if (pick('build', wx + 6)) return;
+            }
+          }
+        }
+      }
+    }
+    if (wood < need && pick('wood', seek(grid, x, y, skip, isTimber))) return;
+  } else if (b.home !== undefined && pick('farm', garden(grid, b.home, y))) return;
+  b.goal = undefined;
+  b.to = undefined;
+}
+
+/**
+ * One tick of daily life for someone with their feet on the ground.
+ * Returns 'walk' (ent.dir points where to go), 'stay' while busy, or 'free' with nothing to do.
+ */
+export function liveLife(ent: Entity, b: BodyState, grid: Grid, rng: XorShift32, a: Axes): 'walk' | 'stay' | 'free' {
+  const p = b.pts[2];
+  const x = Math.round(p.x);
+  const y = Math.round(p.y);
+  b.act = undefined;
+  // building and reaching assume ordinary gravity
+  if (a.uy > -0.9) return 'free';
+  if (b.avoidT && --b.avoidT === 0) b.avoid = undefined;
+
+  const beat = ent.timer + ent.id * 13;
+  if (beat % 30 === 0 && !(b.goal === 'sleep' && (b.tired ?? 0) > 5)) decide(grid, b, x, y);
+  const goal = b.goal as Goal | undefined;
+  if (!goal || b.to === undefined) return 'free';
+
+  const dx = b.to - x;
+  const reach = goal === 'build' || goal === 'sleep' ? 2 : 4;
+  if (Math.abs(dx) > reach) {
+    ent.dir = dx > 0 ? 1 : -1;
+    // not getting any closer: something is in the way
+    if (b.best === undefined || Math.abs(dx) < b.best - 2) {
+      b.best = Math.abs(dx);
+      b.stuck = 0;
+    } else if ((b.stuck = (b.stuck ?? 0) + 1) > 240) {
+      give(b);
+      return 'free';
+    }
+    return 'walk';
+  }
+  b.stuck = 0;
+  if (goal !== 'sleep') ent.dir = dx >= 0 ? 1 : -1;
+  b.act = goal === 'sleep' ? 'sleep' : 'work';
+
+  if (goal === 'sleep') {
+    b.tired = Math.max(0, (b.tired ?? 0) - 0.07);
+    if (b.tired <= 1) b.goal = undefined;
+    return 'stay';
+  }
+  if (beat % (goal === 'build' ? 10 : 24) !== 0) return 'stay';
+
+  if (goal === 'build') {
+    const n = b.built ?? 0;
+    if (b.home === undefined || b.homeY === undefined || n >= HOUSE_COST || (b.wood ?? 0) <= 0) {
+      b.goal = undefined;
+      return 'stay';
+    }
+    const [wx, wy] = piece(n, b.home, b.homeY);
+    if (grid.inBounds(wx, wy)) {
+      const i = wy * grid.width + wx;
+      const id = grid.type[i];
+      if (id === MAT.EMPTY || MAT_STATE[id] === STATE_GAS || MAT_STATE[id] === STATE_EMPTY || isPassablePlant(id)) {
+        grid.setCell(wx, wy, MAT.WOOD as MatId, rng);
+        grid.seed[i] = BUILT;
+        grid.wakeCell(wx, wy);
+        b.wood = (b.wood ?? 0) - 1;
+      }
+    }
+    b.built = n + 1;
+    return 'stay';
+  }
+
+  if (goal === 'farm') {
+    const floor = floorOf(grid, b.to, y);
+    if (floor > 1 && grid.type[(floor - 1) * grid.width + b.to] === MAT.EMPTY) {
+      const i = floor * grid.width + b.to;
+      // watered by hand, then sown
+      if (grid.type[i] === MAT.SOIL && seek(grid, x, y, undefined, isDrink) >= 0) {
+        grid.setCell(b.to, floor, MAT.WET_SOIL, rng);
+      }
+      grid.setCell(b.to, floor - 1, MAT.SEED, rng);
+      grid.data[(floor - 1) * grid.width + b.to] = 1;
+      grid.wakeCell(b.to, floor - 1);
+    }
+    b.goal = undefined;
+    return 'stay';
+  }
+
+  const want = goal === 'drink' ? isDrink : goal === 'eat' ? isFood : isTimber;
+  let i = -1;
+  for (let r = 0; r <= 5 && i < 0; r++) {
+    i = inColumn(grid, b.to + r, y, want);
+    if (i < 0) i = inColumn(grid, b.to - r, y, want);
+  }
+  if (i < 0) {
+    b.goal = undefined;
+    return 'stay';
+  }
+  const cx = i % grid.width;
+  const cy = (i / grid.width) | 0;
+  // a mouthful is much less than a cell of water, so a pool lasts
+  if (goal !== 'drink' || rng.chance(0.25)) {
+    grid.eraseCell(cx, cy);
+    grid.wakeCell(cx, cy);
+  }
+  if (goal === 'drink') {
+    b.thirst = Math.max(0, (b.thirst ?? 0) - 20);
+    if (b.thirst < 5) b.goal = undefined;
+  } else if (goal === 'eat') {
+    b.hunger = Math.max(0, (b.hunger ?? 0) - 14);
+    if (b.hunger < 5) b.goal = undefined;
+  } else {
+    b.wood = (b.wood ?? 0) + 2;
+    if (b.wood >= HOUSE_COST - (b.built ?? 0)) b.goal = undefined;
+  }
+  return 'stay';
+}
+
+/** Needs grow with time. Going without wears a person down but does not kill. */
+export function feelNeeds(ent: Entity, b: BodyState): void {
+  // people do not all get thirsty at the same moment
+  const own = 0.8 + ((ent.id * 37) % 40) / 100;
+  b.thirst = Math.min(100, (b.thirst ?? 20 + ((ent.id * 29) % 30)) + 0.008 * own);
+  b.hunger = Math.min(100, (b.hunger ?? 15 + ((ent.id * 53) % 30)) + 0.006 * own);
+  if (b.act !== 'sleep') b.tired = Math.min(100, (b.tired ?? (ent.id * 17) % 25) + 0.0045 * own);
+  if ((b.thirst >= 100 || b.hunger >= 100) && b.health > 30) b.health -= 0.01;
+}
