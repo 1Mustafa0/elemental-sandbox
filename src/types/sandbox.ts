@@ -319,6 +319,15 @@ export interface BodyState {
   alarmY?: number;
   alarmFire?: boolean;
   bucket?: number;
+  /** Inventions this person knows (bit flags), and the thinking that leads to them. */
+  knows?: number;
+  idea?: number;
+  ponder?: number;
+  sawFire?: boolean;
+  /** A well this person is building or has built. */
+  wellX?: number;
+  wellY?: number;
+  wellRows?: number;
   rolling?: boolean;
 }
 

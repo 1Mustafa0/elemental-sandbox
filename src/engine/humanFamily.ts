@@ -2,6 +2,7 @@ import { Entity, MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 import type { XorShift32 } from './rng';
 import { HOUSE_COST } from './humanLife';
+import { invent, WELL_SPRING, WELL_DEPTH } from './humanInvent';
 
 /**
  * What concerns the village as a whole: raising the alarm when something threatens the houses,
@@ -28,13 +29,15 @@ interface Threat {
 }
 
 /** One cell of water wells up above each spring, until its pool is full. */
-function welling(grid: Grid, rng: XorShift32): void {
+function welling(grid: Grid, rng: XorShift32, slow: boolean): void {
   const w = grid.width;
   for (let i = 0; i < grid.size; i++) {
-    if (grid.type[i] !== MAT.STONE || grid.data[i] !== SPRING) continue;
+    const mark = grid.data[i];
+    if (grid.type[i] !== MAT.STONE || (mark !== SPRING && mark !== WELL_SPRING) || (mark === SPRING && !slow)) continue;
+    const depth = mark === SPRING ? SPRING_DEPTH : WELL_DEPTH;
     const x = i % w;
     const y = (i / w) | 0;
-    for (let h = 1; h <= SPRING_DEPTH; h++) {
+    for (let h = 1; h <= depth; h++) {
       const id = grid.type[i - h * w];
       if (id === MAT.WATER) continue;
       if (id === MAT.EMPTY) {
@@ -70,7 +73,7 @@ export function villageStep(
   tick: number,
   spawn?: (kind: Entity['kind'], x: number, y: number) => Entity | null
 ): void {
-  if (tick % 90 === 0) welling(grid, rng);
+  if (tick % 30 === 0) welling(grid, rng, tick % 90 === 0);
   if (tick % 30 !== 0 || entities.length === 0) return;
   const people = entities.filter((e) => e.body?.kind === 'human' && e.body.alive);
   if (people.length === 0) return;
@@ -88,6 +91,8 @@ export function villageStep(
     b.alarmFire = threat?.fire;
     if (!threat && (b.goal === 'douse' || b.goal === 'flee')) b.goal = undefined;
   }
+
+  invent(people, grid);
 
   if (!spawn || threat || people.length >= MAX_PEOPLE) return;
   const settled = (e: Entity): boolean => {

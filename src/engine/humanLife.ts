@@ -10,7 +10,8 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCe
  * They drink, eat, gather timber, put up a shelter, tend a small garden and sleep.
  */
 
-export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse';
+import { FIREBREAK, TOOLS, WELL, WELL_ROWS, wellRow } from './humanInvent';
+export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'invent' | 'clear';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -263,6 +264,42 @@ function garden(grid: Grid, home: number, x0: number, y: number, skip: number | 
   return green < 7 ? spot : -1;
 }
 
+/** Ground that someone has already marked out for a house or the pavilion. */
+const claimed = (people: Entity[], wx: number): boolean =>
+  people.some(
+    (e) =>
+      (e.body?.home !== undefined && wx + 8 > e.body.home && wx < e.body.home + 21) ||
+      (e.body?.hallX !== undefined && wx + 8 > e.body.hallX - 3 && wx < e.body.hallX + 14)
+  );
+
+/** A clear, level spot near home for a well. */
+function beside(grid: Grid, b: BodyState, x: number, y: number, people: Entity[]): boolean {
+  for (let r = 0; r <= 60; r++) {
+    for (let s = -1; s <= 1; s += 2) {
+      const wx = x + r * s;
+      const floor = buildingPlot(grid, wx, y, 6, WELL_ROWS, 2, true);
+      if (floor >= 0 && !claimed(people, wx) && canWalk(grid, x, wx + 3, y)) {
+        b.wellX = wx;
+        b.wellY = floor;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** The nearest growth close enough to a house to carry fire to it, or -1. */
+function brush(grid: Grid, home: number, floor: number, skip: number | undefined): number {
+  for (let dx = -7; dx <= HOUSE_SPAN + 2; dx++) {
+    const x = home + dx;
+    if (x < 0 || x >= grid.width || (dx >= 0 && dx < HOUSE_SPAN) || (skip !== undefined && Math.abs(x - skip) < 6)) continue;
+    for (let h = 1; h <= 4; h++) if (floor - h >= 0 && isTinder(grid.type[(floor - h) * grid.width + x])) return x;
+  }
+  return -1;
+}
+const HOUSE_SPAN = 17;
+const isTinder = (id: number): boolean => id === MAT.GRASS || id === MAT.BAMBOO || id === MAT.VINE || id === MAT.MOSS;
+
 function give(b: BodyState): void {
   // a plot that cannot be reached is forgotten
   if (b.goal === 'build' && !b.built) b.home = undefined;
@@ -431,6 +468,22 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     }
     if (stock < need && fetch()) return;
   } else {
+    const knows = b.knows ?? 0;
+    if (knows & WELL && thirst <= 45 && hunger <= 45) {
+      // one well for the village, raised by whoever starts it
+      const other = people.some((e) => e.id !== ent.id && e.body?.wellX !== undefined);
+      if (!other && (b.wellRows ?? 0) < WELL_ROWS) {
+        if (stock < 2) {
+          if (fetch()) return;
+        } else {
+          if (b.wellX === undefined && beside(grid, b, x, y, people)) b.wellRows = 0;
+          if (b.wellX !== undefined && pick('invent', b.wellX + 3)) return;
+        }
+      }
+    }
+    if (knows & FIREBREAK && b.home !== undefined && b.homeY !== undefined && thirst <= 45 && hunger <= 45) {
+      if (pick('clear', brush(grid, b.home, b.homeY, skip))) return;
+    }
     if (b.home !== undefined && !isPurpose(b.goal) && pick('farm', garden(grid, b.home, x, y, skip))) return;
     // everything needed is there: now for what makes a life
     if (thirst <= 45 && hunger <= 45 && choosePurpose(grid, ent, b, x, y, people, pick)) return;
@@ -462,7 +515,7 @@ export function liveLife(
 
   const dx = b.to - x;
   const reach =
-    goal === 'build' || goal === 'repair' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 10 : goal === 'follow' ? 6 : 4;
+    goal === 'build' || goal === 'repair' || goal === 'invent' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 10 : goal === 'follow' ? 6 : 4;
   // nobody lies down in a pool: keep going until they are out of it
   const wetBed = goal === 'sleep' && b.submerged > 0;
   if (Math.abs(dx) > reach || wetBed) {
@@ -513,7 +566,46 @@ export function liveLife(
     if (b.tired <= 1) b.goal = undefined;
     return 'stay';
   }
-  if (beat % workBeat(b, goal === 'farm' ? 'green' : 'craft', goal === 'build' || goal === 'repair' ? 34 : 28) !== 0) return 'stay';
+  // stone tools make light work of building
+  const tools = (b.knows ?? 0) & TOOLS;
+  const base = goal === 'build' || goal === 'repair' || goal === 'invent' ? (tools ? 18 : 34) : 28;
+  if (beat % workBeat(b, goal === 'farm' ? 'green' : 'craft', base) !== 0) return 'stay';
+
+  if (goal === 'invent') {
+    const n = b.wellRows ?? 0;
+    const kind = (b.stone ?? 0) > 0 ? 'stone' : 'wood';
+    if (b.wellX === undefined || b.wellY === undefined || n >= WELL_ROWS || (b[kind] ?? 0) <= 0) {
+      b.goal = undefined;
+      return 'stay';
+    }
+    // the ground was taken before the first stone was laid: look again
+    if (n === 0 && (claimed(people, b.wellX) || buildingPlot(grid, b.wellX, y, 6, WELL_ROWS, 2, true) < 0)) {
+      b.wellX = undefined;
+      b.goal = undefined;
+      return 'stay';
+    }
+    wellRow(grid, b.wellX, b.wellY, n, kind === 'stone' ? MAT.STONE : MAT.WOOD, rng);
+    // the roof and posts are light work; only the basin and the roof use up material
+    if (n < 3 || n === WELL_ROWS - 1) b[kind] = b[kind]! - 1;
+    practise(b, 'craft', 0.5);
+    b.wellRows = n + 1;
+    return 'stay';
+  }
+  if (goal === 'clear') {
+    const floor = b.homeY;
+    if (floor !== undefined) {
+      for (let cx = b.to - 1; cx <= b.to + 1; cx++) {
+        for (let h = 1; h <= 14; h++) {
+          if (cx < 0 || cx >= grid.width || floor - h < 0 || !isTinder(grid.type[(floor - h) * grid.width + cx])) continue;
+          grid.setCell(cx, floor - h, MAT.EMPTY as MatId, rng);
+          grid.wakeCell(cx, floor - h);
+        }
+      }
+    }
+    practise(b, 'green', 0.3);
+    b.goal = undefined;
+    return 'stay';
+  }
 
   if (goal === 'repair') {
     if (b.home === undefined || b.homeY === undefined) {
@@ -615,7 +707,7 @@ export function liveLife(
     if (b.hunger < 5) b.goal = undefined;
   } else {
     const kind = stony ? 'stone' : 'wood';
-    b[kind] = (b[kind] ?? 0) + 2;
+    b[kind] = (b[kind] ?? 0) + ((b.knows ?? 0) & TOOLS ? 4 : 2);
     // a housed person fetches for others, so takes a proper load
     if ((b.wood ?? 0) + (b.stone ?? 0) >= ((b.built ?? 0) >= HOUSE_COST ? 6 : HOUSE_COST - (b.built ?? 0))) b.goal = undefined;
   }
