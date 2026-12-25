@@ -49,22 +49,22 @@ function welling(grid: Grid, rng: XorShift32, slow: boolean): void {
   }
 }
 
-/** The first fire, lava or acid found around one house. */
-function threatAt(grid: Grid, home: number, floor: number): Threat | null {
+/** Every fire, lava or acid cell around one house. */
+function threatsAt(grid: Grid, home: number, floor: number, out: Threat[]): void {
   const x0 = Math.max(0, home - WATCH);
   const x1 = Math.min(grid.width - 1, home + HOUSE_WIDE + WATCH);
   const y0 = Math.max(0, floor - HOUSE_TALL - 6);
   const y1 = Math.min(grid.height - 1, floor);
   // from the ground up: the seat of a fire, not its smoke line
-  for (let y = y1; y >= y0; y--) {
-    for (let x = x0; x <= x1; x++) {
+  for (let y = y1; y >= y0 && out.length < MAX_THREATS; y--) {
+    for (let x = x0; x <= x1 && out.length < MAX_THREATS; x++) {
       const id = grid.type[y * grid.width + x];
-      if (id === MAT.FIRE || id === MAT.BLUE_FIRE) return { x, y, fire: true };
-      if (id === MAT.LAVA || id === MAT.ACID) return { x, y, fire: false };
+      if (id === MAT.FIRE || id === MAT.BLUE_FIRE) out.push({ x, y, fire: true });
+      else if (id === MAT.LAVA || id === MAT.ACID) out.push({ x, y, fire: false });
     }
   }
-  return null;
 }
+const MAX_THREATS = 300;
 
 export function villageStep(
   entities: Entity[],
@@ -78,19 +78,23 @@ export function villageStep(
   const people = entities.filter((e) => e.body?.kind === 'human' && e.body.alive);
   if (people.length === 0) return;
 
-  let threat: Threat | null = null;
+  const threats: Threat[] = [];
   for (const e of people) {
     const b = e.body!;
-    if (threat || b.home === undefined || b.homeY === undefined || (b.built ?? 0) <= 0) continue;
-    threat = threatAt(grid, b.home, b.homeY);
+    if (b.home !== undefined && b.homeY !== undefined && (b.built ?? 0) > 0) threatsAt(grid, b.home, b.homeY, threats);
   }
   for (const e of people) {
     const b = e.body!;
-    b.alarm = threat?.x;
-    b.alarmY = threat?.y;
-    b.alarmFire = threat?.fire;
-    if (!threat && (b.goal === 'douse' || b.goal === 'flee')) b.goal = undefined;
+    // each one deals with the edge of the trouble nearest to them
+    const px = b.pts[2].x;
+    let near: Threat | undefined;
+    for (const t of threats) if (!near || Math.abs(t.x - px) < Math.abs(near.x - px)) near = t;
+    b.alarm = near?.x;
+    b.alarmY = near?.y;
+    b.alarmFire = near?.fire;
+    if (!near && (b.goal === 'douse' || b.goal === 'dig' || b.goal === 'flee')) b.goal = undefined;
   }
+  const threat = threats.length > 0;
 
   invent(people, grid);
 

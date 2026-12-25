@@ -260,7 +260,8 @@ export function thinkHuman(
   }
 
   // someone carrying water against the fire stands their ground until it is close
-  const firefighting = b.goal === 'douse' && (b.bucket ?? 0) > 0;
+  const firefighting =
+    b.alarmFire === true && b.size === undefined && (b.goal === 'dig' || (b.goal === 'douse' && (b.bucket ?? 0) > 0));
   if (beat % 6 === 0 && !firefighting) {
     const side = dangerSide(grid, pelvis.x, pelvis.y, a);
     if (side) {

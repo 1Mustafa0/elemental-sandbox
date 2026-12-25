@@ -11,7 +11,7 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCe
  */
 
 import { FIREBREAK, TOOLS, WELL, WELL_ROWS, wellRow } from './humanInvent';
-export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'invent' | 'clear';
+export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -313,6 +313,8 @@ function give(b: BodyState): void {
 const DRINK_CELLS = 2;
 const WATERING_CELLS = 3;
 const BUCKET_CELLS = 4;
+/** Farther than this, digging is quicker than the trip to water. */
+const WATER_RUN = 60;
 
 /** A spot well away from trouble, on the side they are already on. */
 function fleeFrom(grid: Grid, from: number, x: number): number {
@@ -323,15 +325,14 @@ function fleeFrom(grid: Grid, from: number, x: number): number {
 }
 
 /** Water thrown on a fire: flames within a few cells turn to steam and the spot cools. */
-function throwWater(grid: Grid, x: number, y: number, rng: XorShift32): void {
-  const R = 7;
+function throwWater(grid: Grid, x: number, y: number, rng: XorShift32, R: number, wet: boolean): void {
   for (let dy = -R; dy <= R; dy++) {
     for (let dx = -R; dx <= R; dx++) {
       if (dx * dx + dy * dy > R * R || !grid.inBounds(x + dx, y + dy)) continue;
       const i = (y + dy) * grid.width + x + dx;
       const id = grid.type[i];
       if (id === MAT.FIRE || id === MAT.BLUE_FIRE) {
-        grid.setCell(x + dx, y + dy, rng.chance(0.4) ? MAT.STEAM : MAT.EMPTY, rng);
+        grid.setCell(x + dx, y + dy, wet && rng.chance(0.4) ? MAT.STEAM : MAT.EMPTY, rng);
         grid.wakeCell(x + dx, y + dy);
       } else if (heatQToCelsius(grid.heat[i]) > 60 && id !== MAT.LAVA) {
         grid.heat[i] = grid.ambientHeatQ;
@@ -414,7 +415,15 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       // fight it: fill up at the pool, then throw the water on the flames
       if ((b.bucket ?? 0) > 0) {
         if (pick('douse', b.alarm)) return;
-      } else if (pick('drink', seek(grid, x, y, skip, isDrink))) return;
+      } else {
+        // only water that can be reached without passing through the flames
+        const fire = b.alarm;
+        const side = x >= fire ? 1 : -1;
+        const water = seek(grid, x, y, skip, (g, i) => isDrink(g, i) && ((i % g.width) - fire) * side > 0);
+        if (water >= 0 && Math.abs(water - x) <= WATER_RUN && pick('drink', water)) return;
+        // otherwise smother it with earth dug a few steps back from it
+        if (pick('dig', Math.max(2, Math.min(grid.width - 3, fire + side * 9)))) return;
+      }
     }
     if (door >= 0 && !threatened && pick('shelter', door)) return;
     if (pick('flee', fleeFrom(grid, b.alarm, x))) return;
@@ -508,7 +517,7 @@ export function liveLife(
   if (b.avoidT && --b.avoidT === 0) b.avoid = undefined;
 
   const beat = ent.timer + ent.id * 13;
-  const urgent = b.alarm !== undefined && b.goal !== 'douse' && b.goal !== 'flee' && b.goal !== 'shelter';
+  const urgent = b.alarm !== undefined && b.goal !== 'douse' && b.goal !== 'dig' && b.goal !== 'flee' && b.goal !== 'shelter';
   if (beat % (b.size !== undefined || urgent ? 10 : 30) === 0 && !(b.goal === 'sleep' && (b.tired ?? 0) > 5 && b.alarm === undefined)) decide(grid, ent, b, x, y, people);
   const goal = b.goal as Goal | undefined;
   if (!goal || b.to === undefined) return 'free';
@@ -542,9 +551,18 @@ export function liveLife(
     ent.dir = dx >= 0 ? 1 : -1;
     b.act = 'work';
     if (beat % 20 === 0) {
-      if (b.alarm !== undefined && b.alarmY !== undefined) throwWater(grid, b.alarm, b.alarmY, rng);
+      if (b.alarm !== undefined && b.alarmY !== undefined) throwWater(grid, b.alarm, b.alarmY, rng, b.earth ? 5 : 7, !b.earth);
       b.bucket = (b.bucket ?? 1) - 1;
       if (b.bucket <= 0) b.goal = undefined;
+    }
+    return 'stay';
+  }
+  if (goal === 'dig') {
+    b.act = 'work';
+    if (beat % 40 === 0) {
+      b.bucket = 2;
+      b.earth = true;
+      b.goal = undefined;
     }
     return 'stay';
   }
@@ -689,7 +707,10 @@ export function liveLife(
   if (goal === 'drink') {
     // in an emergency the trip to the pool is for a bucket, unless they are parched
     if (b.alarmFire && (b.thirst ?? 0) < 75 && b.size === undefined) {
-      if (drawWater(grid, cx, y, BUCKET_CELLS) > 0) b.bucket = 3;
+      if (drawWater(grid, cx, y, BUCKET_CELLS) > 0) {
+        b.bucket = 3;
+        b.earth = false;
+      }
       b.goal = undefined;
       return 'stay';
     }

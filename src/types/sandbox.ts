@@ -319,6 +319,8 @@ export interface BodyState {
   alarmY?: number;
   alarmFire?: boolean;
   bucket?: number;
+  /** What is in the bucket is earth, not water. */
+  earth?: boolean;
   /** Inventions this person knows (bit flags), and the thinking that leads to them. */
   knows?: number;
   idea?: number;
