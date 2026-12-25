@@ -2,8 +2,7 @@ import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
 import { Grid } from './grid';
 import { XorShift32 } from './rng';
 import { PART, PART_MIN } from './plantShape';
-import { MAT_STATE, STATE_GAS } from './materialsTable';
-import { HOUSE_COST, buildingPlot, canWalk, floorOf, isPassablePlant, isTimber, seek, type Goal } from './humanLife';
+import { HOUSE_COST, brokenRow, buildingPlot, canWalk, floorOf, practise, raiseRow, workBeat, isTimber, seek, type Goal } from './humanLife';
 
 /**
  * Where a person's life goes once thirst, hunger, rest and a roof are taken care of. Three
@@ -50,9 +49,18 @@ export function hallBuilt(grid: Grid, x: number, floor: number): number {
 export const isPurpose = (goal: string | undefined): boolean =>
   goal === 'visit' || goal === 'help' || goal === 'project' || goal === 'plant';
 
+/** Each person leans to one kind of work, and gets good at it. */
+export const isBuilder = (ent: Entity): boolean => ent.id % 2 === 0;
+
+const hallDone = (grid: Grid, b: BodyState): boolean =>
+  b.hallX !== undefined && b.hallY !== undefined && hallBuilt(grid, b.hallX, b.hallY) >= HALL_ROWS;
+
 /** The three wants fade, faster for some people than others, so characters differ. */
 export function feelWants(ent: Entity, b: BodyState): void {
   const share = (k: number) => 0.6 + ((ent.id * k) % 9) / 10;
+  // born to one of them, and only dabbling in the other
+  b.craft ??= (isBuilder(ent) ? 40 : 5) + ((ent.id * 37) % 15);
+  b.green ??= (isBuilder(ent) ? 5 : 40) + ((ent.id * 53) % 15);
   b.company = Math.max(0, (b.company ?? 30 + ((ent.id * 41) % 40)) - 0.006 * share(5));
   b.worth = Math.max(0, (b.worth ?? 30 + ((ent.id * 23) % 40)) - 0.004 * share(7));
   b.growth = Math.max(0, (b.growth ?? 30 + ((ent.id * 61) % 40)) - 0.005 * share(4));
@@ -146,7 +154,8 @@ export function choosePurpose(
   if (isPurpose(b.goal) && b.to !== undefined) return true;
   // building for everyone satisfies both the wish to be useful and to achieve something
   const raiseHall = (): boolean => {
-    if (!hallSite(grid, b, people, y) || hallBuilt(grid, b.hallX!, b.hallY!) >= HALL_ROWS) return false;
+    if (!hallSite(grid, b, people, y)) return false;
+    if (hallBuilt(grid, b.hallX!, b.hallY!) >= HALL_ROWS && brokenRow(grid, b.hallX!, b.hallY!, HALL_ROWS, hallRow) < 0) return false;
     if ((b.wood ?? 0) < 1) return pick('wood', seek(grid, x, y, b.avoid, isTimber));
     return pick('project', b.hallX! + 5);
   };
@@ -167,8 +176,22 @@ export function choosePurpose(
       if (!best) continue;
       b.friend = best.id;
       const bx = Math.round(best.body!.pts[2].x);
-      if (pick('visit', bx + (x < bx ? -6 : 6))) return true;
+      // once there is a pavilion, that is where people meet
+      if (hallDone(grid, b) && canWalk(grid, x, b.hallX! + 5, y) && canWalk(grid, bx, b.hallX! + 5, y)) {
+        const h = best.body!;
+        h.goal = 'visit';
+        h.friend = ent.id;
+        h.to = b.hallX! + 9;
+        h.best = undefined;
+        h.stuck = 0;
+        if (pick('visit', b.hallX! + 2)) return true;
+      } else if (pick('visit', bx + (x < bx ? -6 : 6))) return true;
     } else if (want === 'worth') {
+      // gardeners look to the green things first, builders to the timber
+      if (!isBuilder(ent) && !others(ent, people).some(unhoused)) {
+        const green = plantingSpot(grid, x, y);
+        if (green >= 0 && pick('plant', green)) return true;
+      }
       const needy = others(ent, people).find(unhoused);
       if (needy) {
         b.friend = needy.id;
@@ -203,7 +226,26 @@ export function doPurpose(grid: Grid, ent: Entity, b: BodyState, people: Entity[
 
   if (b.goal === 'visit') {
     const h = friend?.body;
-    if (!h || Math.abs(h.pts[2].x - b.pts[2].x) > 14) return done();
+    b.teaching = false;
+    if (!h) return done();
+    if (Math.abs(h.pts[2].x - b.pts[2].x) > 14) {
+      // wait for them while they are on their way, but not for ever
+      b.waited = (b.waited ?? 0) + 1;
+      if (h.goal !== 'visit' || h.friend !== ent.id || b.waited > 900) {
+        b.waited = 0;
+        return done();
+      }
+      b.act = undefined;
+      return 'stay';
+    }
+    b.waited = 0;
+    // whoever knows a kind of work better passes it on
+    for (const kind of ['craft', 'green'] as const) {
+      if ((b[kind] ?? 0) <= (h[kind] ?? 0) + 15) continue;
+      b.teaching = true;
+      practise(h, kind, 0.02);
+      b.worth = Math.min(100, (b.worth ?? 0) + 0.05);
+    }
     ent.dir = h.pts[2].x >= b.pts[2].x ? 1 : -1;
     b.act = 'talk';
     b.company = Math.min(100, (b.company ?? 0) + 0.2);
@@ -217,7 +259,7 @@ export function doPurpose(grid: Grid, ent: Entity, b: BodyState, people: Entity[
   }
 
   b.act = 'work';
-  if (ent.timer % 30 !== 0) return 'stay';
+  if (ent.timer % workBeat(b, b.goal === 'plant' ? 'green' : 'craft', 34) !== 0) return 'stay';
 
   if (b.goal === 'help') {
     const h = friend?.body;
@@ -231,24 +273,13 @@ export function doPurpose(grid: Grid, ent: Entity, b: BodyState, people: Entity[
 
   if (b.goal === 'project') {
     if (b.hallX === undefined || b.hallY === undefined || (b.wood ?? 0) < 1) return done();
-    const n = hallBuilt(grid, b.hallX, b.hallY);
-    if (n >= HALL_ROWS) return done();
-    const wy = b.hallY - 1 - n;
-    for (const [dx, part] of hallRow(n)) {
-      const wx: number = b.hallX + dx;
-      if (!grid.inBounds(wx, wy)) continue;
-      const i = wy * grid.width + wx;
-      const id = grid.type[i];
-      if (id === MAT.EMPTY || MAT_STATE[id] === STATE_GAS || isPassablePlant(id)) {
-        grid.setCell(wx, wy, MAT.WOOD as MatId, rng);
-        grid.seed[i] = part;
-        grid.wakeCell(wx, wy);
-      }
-    }
+    const n = brokenRow(grid, b.hallX, b.hallY, HALL_ROWS, hallRow);
+    if (n < 0 || !raiseRow(grid, b.hallX, b.hallY, n, hallRow, rng)) return done();
     b.wood = (b.wood ?? 0) - 1;
+    practise(b, 'craft', isBuilder(ent) ? 0.5 : 0.15);
     b.growth = Math.min(100, (b.growth ?? 0) + 8);
     b.worth = Math.min(100, (b.worth ?? 0) + 4);
-    return b.wood > 0 && n + 1 < HALL_ROWS ? 'stay' : done();
+    return b.wood > 0 && brokenRow(grid, b.hallX, b.hallY, HALL_ROWS, hallRow) >= 0 ? 'stay' : done();
   }
 
   // plant a bamboo shoot, or a flower
@@ -259,6 +290,7 @@ export function doPurpose(grid: Grid, ent: Entity, b: BodyState, people: Entity[
       const grove = [-3, -2, 2, 3].some((d) => grid.type[row + d] === MAT.BAMBOO);
       grid.setCell(b.to, floor - 1, (grove ? MAT.BAMBOO : MAT.FLOWER) as MatId, rng);
       grid.wakeCell(b.to, floor - 1);
+      practise(b, 'green', isBuilder(ent) ? 0.5 : 2);
       b.growth = Math.min(100, (b.growth ?? 0) + 35);
       b.worth = Math.min(100, (b.worth ?? 0) + 35);
     }

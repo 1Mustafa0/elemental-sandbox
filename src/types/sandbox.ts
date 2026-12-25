@@ -280,6 +280,11 @@ export interface BodyState {
   friend?: number;
   hallX?: number;
   hallY?: number;
+  /** Know-how with timber and with growing things (0-100), whether it is being passed on, and time spent waiting for a friend. */
+  craft?: number;
+  green?: number;
+  teaching?: boolean;
+  waited?: number;
   to?: number;
   best?: number;
   stuck?: number;

@@ -240,7 +240,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     });
   }
   // what this person is up to
-  const icon = b.help ? '🆘' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍' } as Record<string, string>)[b.goal ?? ''];
+  const icon = b.help ? '🆘' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨' } as Record<string, string>)[b.goal ?? ''];
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

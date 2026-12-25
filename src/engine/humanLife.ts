@@ -10,7 +10,7 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID } from './
  * They drink, eat, gather timber, put up a shelter, tend a small garden and sleep.
  */
 
-export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant';
+export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -40,6 +40,52 @@ function houseRow(row: number): Array<[number, number]> {
   }
   return cells;
 }
+
+const clearable = (id: number): boolean =>
+  id === MAT.EMPTY || id === MAT.ASH || MAT_STATE[id] === STATE_GAS || isPassablePlant(id);
+
+/** The lowest row of something built that has lost timber, or -1 if it is whole. */
+export function brokenRow(
+  grid: Grid, x: number, floor: number, rows: number, row: (n: number) => Array<[number, number]>
+): number {
+  for (let n = 0; n < rows; n++) {
+    for (const [dx] of row(n)) {
+      const cx = x + dx;
+      const cy = floor - 1 - n;
+      if (grid.inBounds(cx, cy) && clearable(grid.type[cy * grid.width + cx])) return n;
+    }
+  }
+  return -1;
+}
+
+/** Put (back) one row of timber wherever there is room for it. Fire has to be out first. */
+export function raiseRow(
+  grid: Grid, x: number, floor: number, n: number, row: (n: number) => Array<[number, number]>, rng: XorShift32
+): boolean {
+  const wy = floor - 1 - n;
+  for (const [dx] of row(n)) {
+    const i = wy * grid.width + x + dx;
+    if (grid.inBounds(x + dx, wy) && (grid.type[i] === MAT.FIRE || grid.type[i] === MAT.BLUE_FIRE)) return false;
+  }
+  for (const [dx, part] of row(n)) {
+    const wx: number = x + dx;
+    if (!grid.inBounds(wx, wy)) continue;
+    const i = wy * grid.width + wx;
+    if (!clearable(grid.type[i])) continue;
+    grid.setCell(wx, wy, MAT.WOOD as MatId, rng);
+    grid.seed[i] = part;
+    grid.wakeCell(wx, wy);
+  }
+  return true;
+}
+
+/** Two kinds of know-how: working timber, and growing things. */
+export type Craft = 'craft' | 'green';
+/** Practice makes quicker: ticks between strokes of work. */
+export const workBeat = (b: BodyState, kind: Craft, base: number): number => base - Math.floor((b[kind] ?? 0) / 10);
+export const practise = (b: BodyState, kind: Craft, amount: number): void => {
+  b[kind] = Math.min(100, (b[kind] ?? 0) + amount);
+};
 
 /** How far people can spot things. */
 const SIGHT = 240;
@@ -219,6 +265,12 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   if (thirst > 45 && thirst >= hunger && pick('drink', seek(grid, x, y, skip, isDrink))) return;
   if (hunger > 45 && pick('eat', seek(grid, x, y, skip, isFood))) return;
   if (thirst > 45 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
+  // a damaged home is mended before anything that can wait
+  if (built && b.home !== undefined && b.homeY !== undefined && brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow) >= 0) {
+    if ((b.wood ?? 0) > 0) {
+      if (pick('repair', b.home + 9)) return;
+    } else if (pick('wood', seek(grid, x, y, skip, isTimber))) return;
+  }
   if (!built) {
     const wood = b.wood ?? 0;
     const need = HOUSE_COST - (b.built ?? 0);
@@ -270,7 +322,7 @@ export function liveLife(
   if (!goal || b.to === undefined) return 'free';
 
   const dx = b.to - x;
-  const reach = goal === 'build' || goal === 'sleep' ? 2 : 4;
+  const reach = goal === 'build' || goal === 'repair' || goal === 'sleep' ? 2 : 4;
   // nobody lies down in a pool: keep going until they are out of it
   const wetBed = goal === 'sleep' && b.submerged > 0;
   if (Math.abs(dx) > reach || wetBed) {
@@ -303,7 +355,18 @@ export function liveLife(
     if (b.tired <= 1) b.goal = undefined;
     return 'stay';
   }
-  if (beat % (goal === 'build' ? 30 : 24) !== 0) return 'stay';
+  if (beat % workBeat(b, goal === 'farm' ? 'green' : 'craft', goal === 'build' || goal === 'repair' ? 34 : 28) !== 0) return 'stay';
+
+  if (goal === 'repair') {
+    const n = b.home === undefined || b.homeY === undefined ? -1 : brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow);
+    if (n < 0 || (b.wood ?? 0) <= 0 || !raiseRow(grid, b.home!, b.homeY!, n, houseRow, rng)) {
+      b.goal = undefined;
+      return 'stay';
+    }
+    b.wood = (b.wood ?? 0) - 1;
+    practise(b, 'craft', 0.5);
+    return 'stay';
+  }
 
   if (goal === 'build') {
     const n = b.built ?? 0;
@@ -318,18 +381,9 @@ export function liveLife(
       return 'stay';
     }
     const wy = b.homeY - 1 - n;
-    for (const [dx, part] of houseRow(n)) {
-      const wx: number = b.home + dx;
-      if (!grid.inBounds(wx, wy)) continue;
-      const i = wy * grid.width + wx;
-      const id = grid.type[i];
-      if (id === MAT.EMPTY || MAT_STATE[id] === STATE_GAS || MAT_STATE[id] === STATE_EMPTY || isPassablePlant(id)) {
-        grid.setCell(wx, wy, MAT.WOOD as MatId, rng);
-        grid.seed[i] = part;
-        grid.wakeCell(wx, wy);
-      }
-    }
+    if (!raiseRow(grid, b.home, b.homeY, n, houseRow, rng)) return 'stay';
     b.wood = (b.wood ?? 0) - 1;
+    practise(b, 'craft', 0.5);
     b.built = n + 1;
     return 'stay';
   }
