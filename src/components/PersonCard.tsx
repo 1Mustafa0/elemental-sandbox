@@ -1,0 +1,85 @@
+import { useEffect, useState } from 'react';
+import type { SandboxSimulation } from '../engine/simulation';
+import type { BodyState, Entity } from '../types/sandbox';
+import { HOUSE_COST } from '../engine/humanLife';
+import { storeOf } from '../engine/humanTown';
+
+const WOMEN = ['Mariam', 'Nour', 'Salma', 'Hana', 'Laila', 'Farida'];
+const MEN = ['Omar', 'Youssef', 'Ali', 'Karim', 'Adam', 'Ziad'];
+export const personName = (id: number): string => (id % 2 === 0 ? WOMEN : MEN)[Math.floor(id / 2) % 6];
+
+const DOING: Record<string, string> = {
+  drink: 'Going for water', eat: 'Looking for food', wood: 'Gathering material', build: 'Building a house',
+  farm: 'Farming', sleep: 'Sleeping', shelter: 'Taking shelter', visit: 'Visiting a friend', help: 'Helping a neighbour',
+  project: 'Raising the pavilion', plant: 'Planting', repair: 'Repairing the house', follow: 'Staying by a parent',
+  flee: 'Getting away', douse: 'Fighting the fire', dig: 'Digging earth for the fire', invent: 'Building a well',
+  clear: 'Clearing growth', craft: 'Making a tool', store: 'At the village store', harvest: 'Gathering food to store',
+  bridge: 'Laying a bridge',
+};
+const IDEAS: Array<[number, string]> = [[1, 'Stone tools'], [2, 'Firebreak'], [4, 'Well']];
+const TOOLS = ['axe', 'hoe', 'shovel', 'pick'] as const;
+
+function doing(b: BodyState): string {
+  if (!b.alive) return 'Dead';
+  if (b.onFire) return 'On fire!';
+  if (b.swim) return 'Swimming';
+  if (b.panic) return 'Running from danger';
+  return DOING[b.goal ?? ''] ?? 'Looking around';
+}
+
+function Meter({ label, value, good }: { label: string; value: number; good?: boolean }) {
+  const v = Math.max(0, Math.min(100, value));
+  const bad = good ? v < 40 : v > 70;
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-14 text-slate-300">{label}</span>
+      <div className="h-1.5 flex-1 rounded bg-white/10">
+        <div className={`h-full rounded ${bad ? 'bg-rose-400' : 'bg-emerald-400'}`} style={{ width: `${v}%` }} />
+      </div>
+      <span className="w-7 text-right font-mono-tabular">{Math.round(v)}</span>
+    </div>
+  );
+}
+
+export function PersonCard({ sim, id, onClose }: { sim: SandboxSimulation; id: number; onClose: () => void }) {
+  const [, setBeat] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setBeat((n) => n + 1), 300);
+    return () => window.clearInterval(timer);
+  }, []);
+  const ent: Entity | undefined = sim.entities.find((e) => e.id === id);
+  const b = ent?.body;
+  if (!b) return null;
+  const store = storeOf(sim.grid);
+  const tools = TOOLS.filter((t) => b[t]).map((t) => `${b[t] === 2 ? 'Stone' : 'Wooden'} ${t === 'pick' ? 'pickaxe' : t}`);
+  const ideas = IDEAS.filter(([bit]) => (b.knows ?? 0) & bit).map(([, name]) => name);
+  const home = b.size !== undefined ? 'With the family' : (b.built ?? 0) >= HOUSE_COST ? 'Has a house' : `House ${Math.round(((b.built ?? 0) / HOUSE_COST) * 100)}% built`;
+  return (
+    <div className="absolute bottom-2 left-2 z-20 w-[min(66vw,230px)] max-h-[62%] overflow-y-auto rounded-lg bg-[#14112b]/95 border border-white/10 p-2.5 text-[11px] leading-snug text-slate-100 space-y-1">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="font-display font-bold text-sm">{personName(ent!.id)}</div>
+          <div className="text-slate-400 capitalize">
+            {b.size !== undefined ? 'Child' : ent!.id % 2 === 0 ? 'Woman' : 'Man'}
+            {b.job ? ` · ${b.job}` : ''}
+          </div>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close" className="px-2 py-0.5 text-slate-300 hover:text-white">✕</button>
+      </div>
+      <div className="text-amber-200">{doing(b)}</div>
+      <Meter label="Health" value={b.health} good />
+      <Meter label="Thirst" value={b.thirst ?? 0} />
+      <Meter label="Hunger" value={b.hunger ?? 0} />
+      <Meter label="Tired" value={b.tired ?? 0} />
+      <div><span className="text-slate-400">Home: </span>{home}</div>
+      <div><span className="text-slate-400">Carrying: </span>{b.wood ?? 0} wood, {b.stone ?? 0} stone, {b.food ?? 0} food</div>
+      <div><span className="text-slate-400">Tools: </span>{tools.join(', ') || 'none'}</div>
+      <div><span className="text-slate-400">Ideas: </span>{ideas.join(', ') || 'none yet'}</div>
+      {store.x >= 0 && (
+        <div className="border-t border-white/10 pt-1.5">
+          <span className="text-slate-400">Village store: </span>{store.wood} wood, {store.stone} stone, {store.food} food
+        </div>
+      )}
+    </div>
+  );
+}

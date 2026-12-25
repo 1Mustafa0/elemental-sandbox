@@ -248,6 +248,21 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     ctx.arc(ex - Math.cos(ang) * s * 0.65, ey - Math.sin(ang) * s * 0.65, Math.max(0.6, s * 0.28), 0, Math.PI * 2);
     ctx.fill();
   }
+  // a hat for their trade
+  if (!dead && b.job && b.size === undefined) {
+    const colour = { builder: '#f2c230', farmer: '#d8b56a', firefighter: '#d8402f', gatherer: '#4d9a57' }[b.job];
+    ctx.fillStyle = colour;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(0.5, s * 0.15);
+    ctx.beginPath();
+    ctx.ellipse(hd.x, hd.y - s * 1.05, s * (b.job === 'farmer' ? 1.9 : 1.35), s * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(hd.x, hd.y - s * 1.1, s * 0.85, Math.PI, 0);
+    ctx.fill();
+    ctx.stroke();
+  }
   // the tool in their hand while at work
   if (!dead && !b.panic) {
     const job = b.goal ?? '';
@@ -310,7 +325,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     });
   }
   // what this person is up to
-  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', invent: '⚒️', clear: '✂️' } as Record<string, string>)[b.goal ?? ''];
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', clear: '✂️' } as Record<string, string>)[b.goal ?? ''];
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

@@ -24,6 +24,8 @@ export const PART = {
   ROOF: 252,
   WINDOW: 253,
   DOOR: 254,
+  // a bridge deck laid across a gap: solid underfoot
+  PLANK: 255,
 } as const;
 
 export const isShapedPlant = (id: number): boolean =>
@@ -49,6 +51,7 @@ export function plantHeight(id: MatId, x: number): number {
 
 /** Colour of each part, shared by both renderers. */
 export const PART_COLOR: Record<number, [number, number, number]> = {
+  [PART.PLANK]: [176, 126, 72],
   [PART.LEAF]: [96, 186, 66],
   [PART.PETAL_RED]: [236, 56, 78],
   [PART.PETAL_YELLOW]: [250, 208, 52],

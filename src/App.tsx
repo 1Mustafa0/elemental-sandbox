@@ -1,3 +1,4 @@
+import { PersonCard } from './components/PersonCard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Eye, Flame, Zap, Minus, Plus, Menu, ArrowDown, Smartphone, Undo2 } from 'lucide-react';
 import { MATERIAL_BY_ID } from './data/materials';
@@ -117,6 +118,8 @@ export default function App() {
 
   // Refs for isolated 60fps simulation & WebGL2 render loop
   const simRef = useRef<SandboxSimulation | null>(null);
+  // whoever was last tapped with the hand tool
+  const [personId, setPersonId] = useState<number | null>(null);
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const glRendererRef = useRef<WebGL2SandboxRenderer | null>(null);
@@ -813,6 +816,7 @@ export default function App() {
           nearest = ent;
         }
       }
+      setPersonId(nearest?.body?.kind === 'human' ? nearest.id : null);
       if (nearest) {
         nearest.held = true;
         nearest.vx = 0;
@@ -981,6 +985,9 @@ export default function App() {
           <div className="pointer-events-none absolute bottom-3 inset-x-3 z-20 rounded-lg bg-[#14112b]/90 border border-white/10 px-3 py-2 text-xs text-slate-100 text-center">
             {tiltNote}
           </div>
+        )}
+        {personId !== null && gameState === 'PLAYING' && simRef.current && (
+          <PersonCard sim={simRef.current} id={personId} onClose={() => setPersonId(null)} />
         )}
         <div ref={worldRef} className="absolute inset-0" style={{ transformOrigin: '0 0', willChange: 'transform' }}>
         <canvas

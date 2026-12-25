@@ -258,6 +258,8 @@ export class Grid {
 
     this.chunkDirtyNext[cIdx] = 1;
     this.chunkIdleTicks[cIdx] = 0;
+    // The renderer must see this change even if the chunk is asleep again by the next frame.
+    this.renderRowBandDirty[cy] = 1;
 
     // ~88% of cells are strictly inside the 32x32 chunk and cannot touch neighbor chunks
     if (lx > 0 && lx < CHUNK_MASK && ly > 0 && ly < CHUNK_MASK) return;

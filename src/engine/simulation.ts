@@ -1,5 +1,7 @@
 import { drawCreature } from './creatureRender';
 import { drawBody } from './bodyRender';
+import { darkness, isNight, storeOf, type Store } from './humanTown';
+import { HOUSE_COST } from './humanLife';
 import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
 import { MATERIAL_BY_ID } from '../data/materials';
 import { Entity, MAT, MatId, PresetLabel, SaveSlot, ViewMode, WorldSize } from '../types/sandbox';
@@ -90,6 +92,23 @@ function steelShade(x: number, y: number): number {
   }
   const sheen = Math.abs(((x - y + 4800) % 48) - 24);
   return k + Math.max(0, 1 - sheen / 7) * 0.17;
+}
+
+/** Crates and baskets under the pavilion, as many as the store holds. */
+function drawStore(ctx: CanvasRenderingContext2D, store: Store, sx: number, sy: number): void {
+  if (store.x < 0) return;
+  const piles: Array<[number, string]> = [[store.wood, '#a9713c'], [store.stone, '#9b968d'], [store.food, '#d9544d']];
+  ctx.strokeStyle = '#241a2e';
+  ctx.lineWidth = 1;
+  piles.forEach(([n, colour], k) => {
+    for (let c = 0; c < Math.min(3, Math.ceil(n / 8)); c++) {
+      const x = (store.x - 2 + k * 3) * sx;
+      const y = (store.floor - 2 * (c + 1)) * sy;
+      ctx.fillStyle = colour;
+      ctx.fillRect(x, y, 2.6 * sx, 2 * sy);
+      ctx.strokeRect(x, y, 2.6 * sx, 2 * sy);
+    }
+  });
 }
 
 export class SandboxSimulation {
@@ -234,6 +253,7 @@ export class SandboxSimulation {
   public clear(): void {
     if (this.restAmbient !== null) this.ambientTemp = this.restAmbient;
     this.grid.clear(this.rng);
+    Object.assign(storeOf(this.grid), { wood: 0, stone: 0, food: 0, x: -1, floor: -1 });
     this.grid.mayHavePortals = false;
     this.entities.length = 0;
     this.electronics.clearOverlays();
@@ -1413,6 +1433,28 @@ export class SandboxSimulation {
   }
 
   public renderEntities(ctx: CanvasRenderingContext2D, scaleX: number, scaleY: number): void {
+    // a village has its nights
+    const people = this.entities.some((e) => e.body?.kind === 'human' && e.body.alive);
+    const dark = people ? darkness(this.tickCount) : 0;
+    if (dark > 0) {
+      ctx.fillStyle = `rgba(8,8,40,${(dark * 0.5).toFixed(3)})`;
+      ctx.fillRect(0, 0, this.width * scaleX, this.height * scaleY);
+    }
+    if (people) {
+      drawStore(ctx, storeOf(this.grid), scaleX, scaleY);
+      ctx.font = `${Math.max(14, 8 * Math.min(scaleX, scaleY))}px sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.fillText(isNight(this.tickCount) ? '🌙' : '☀️', this.width * scaleX - 3 * scaleX, this.height * scaleY * 0.3);
+    }
+    if (dark > 0.4) {
+      // lamps behind the windows of finished houses
+      ctx.fillStyle = 'rgba(255,205,100,0.75)';
+      for (const e of this.entities) {
+        const b = e.body;
+        if (!b?.alive || b.size !== undefined || b.home === undefined || b.homeY === undefined || (b.built ?? 0) < HOUSE_COST) continue;
+        ctx.fillRect((b.home + 10) * scaleX, (b.homeY - 9) * scaleY, 4 * scaleX, 4 * scaleY);
+      }
+    }
     for (let i = 0; i < this.entities.length; i++) {
       const ent = this.entities[i];
       if (ent.body) {
@@ -1646,6 +1688,7 @@ export class SandboxSimulation {
       busB64: u8ToB64(busArr),
       tapMatB64: u8ToB64(tapArr),
       partB64: u8ToB64(this.grid.seed.map((v, i) => (isShapedPlant(this.grid.type[i]) && v >= PART_MIN ? v : 0))),
+      store: { wood: storeOf(this.grid).wood, stone: storeOf(this.grid).stone, food: storeOf(this.grid).food },
       entities: this.entities.map(cloneEntity),
     };
   }
@@ -1698,6 +1741,7 @@ export class SandboxSimulation {
     }
 
     this.grid.wakeAllChunks();
+    Object.assign(storeOf(this.grid), slot.store);
     this.entities.length = 0;
     for (const e of slot.entities) {
       this.entities.push(cloneEntity(e));

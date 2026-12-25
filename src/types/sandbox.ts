@@ -329,6 +329,11 @@ export interface BodyState {
   /** The tool being worked on, and whether the current trip is for stone. */
   making?: 'axe' | 'hoe' | 'shovel' | 'pick';
   quarry?: boolean;
+  /** Night has fallen; their trade; meals carried; a gap they mean to bridge. */
+  night?: boolean;
+  job?: 'builder' | 'farmer' | 'firefighter' | 'gatherer';
+  food?: number;
+  gap?: { from: number; to: number; y: number };
   /** Inventions this person knows (bit flags), and the thinking that leads to them. */
   knows?: number;
   idea?: number;
@@ -370,6 +375,8 @@ export interface SaveSlot {
   tapMatB64: string;
   /** Leaf/petal/stem marks of shaped plants; absent in older saves. */
   partB64?: string;
+  /** The village store and bridge planks; absent in older saves. */
+  store?: { wood: number; stone: number; food: number };
   entities: Entity[];
 }
 

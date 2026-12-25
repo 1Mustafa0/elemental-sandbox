@@ -1,3 +1,5 @@
+import { findGap } from './humanTown';
+import { floorOf } from './humanLife';
 import { BodyState, Entity, MAT } from '../types/sandbox';
 import { Grid } from './grid';
 import { XorShift32 } from './rng';
@@ -117,6 +119,9 @@ function canCross(grid: Grid, b: BodyState, px: number, py: number, dir: number)
 }
 
 /** Is the ground a step ahead safe to walk onto? */
+/** Ground farther below the hips than this is a pit, not a step down. */
+const LOWEST_STEP = 14;
+
 function footingAhead(grid: Grid, px: number, py: number, a: Axes, dir: number): boolean {
   const x = px + a.rx * dir * 3.5;
   const y = py + a.ry * dir * 3.5;
@@ -127,7 +132,7 @@ function footingAhead(grid: Grid, px: number, py: number, a: Axes, dir: number):
     if (isHazard(grid, i)) return false;
     if (MAT_STATE[grid.type[i]] === STATE_LIQUID) {
       if (++water > 6) return false; // too deep to wade
-    } else if (blocks(grid, i)) return true;
+    } else if (blocks(grid, i)) return d <= LOWEST_STEP;
   }
   return false; // a drop
 }
@@ -292,6 +297,11 @@ export function thinkHuman(
   // on fire: into water if there is some close by, otherwise drop and roll
   b.rolling = false;
   if (b.onFire && grounded) {
+    // standing in the flames themselves: get out of them before anything else
+    if (burningHere(grid, pts)) {
+      if (b.alarm !== undefined) ent.dir = pelvis.x >= b.alarm ? 1 : -1;
+      return 1.8;
+    }
     const wet = waterSide(grid, pelvis.x, pelvis.y, a);
     if (wet) {
       ent.dir = wet;
@@ -313,6 +323,12 @@ export function thinkHuman(
 
   const heading = ent.dir >= 0 ? 1 : -1;
   if (grounded && !footingAhead(grid, pelvis.x, pelvis.y, a, heading)) {
+    // someone with somewhere to be takes note of a gap worth bridging
+    if (plan === 'walk' && !b.gap && b.size === undefined && a.uy < -0.9) {
+      const floor = b.homeY ?? floorOf(grid, Math.round(pelvis.x), Math.round(pelvis.y));
+      const gap = findGap(grid, Math.round(pelvis.x), floor, heading);
+      if (gap) b.gap = { ...gap, y: floor };
+    }
     // a swimmer crosses water that lies between them and where they are going (or from danger)
     if ((plan === 'walk' || running) && a.uy < -0.9 && canCross(grid, b, pelvis.x, pelvis.y, heading)) {
       b.cross = heading;

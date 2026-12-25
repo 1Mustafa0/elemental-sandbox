@@ -2,6 +2,8 @@ import { Entity, MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 import type { XorShift32 } from './rng';
 import { HOUSE_COST, isPassablePlant } from './humanLife';
+import { assignJobs, isNight, storeOf } from './humanTown';
+import { HALL_ROWS, hallBuilt } from './humanPurpose';
 import { invent, WELL_SPRING, WELL_DEPTH } from './humanInvent';
 
 /**
@@ -98,6 +100,18 @@ export function villageStep(
   const threat = threats.length > 0;
 
   invent(people, grid);
+  assignJobs(people);
+  const night = isNight(tick);
+  const store = storeOf(grid);
+  store.x = -1;
+  for (const e of people) {
+    const b = e.body!;
+    b.night = night;
+    if (store.x < 0 && b.hallX !== undefined && b.hallY !== undefined && hallBuilt(grid, b.hallX, b.hallY) >= HALL_ROWS) {
+      store.x = b.hallX + 3;
+      store.floor = b.hallY;
+    }
+  }
 
   if (!spawn || threat || people.length >= MAX_PEOPLE) return;
   const settled = (e: Entity): boolean => {
@@ -119,6 +133,8 @@ export function villageStep(
     if (!child?.body) continue;
     child.body.size = CHILD_SIZE;
     child.body.parent = mother.id;
+    // the mother's trade is learnt at home
+    child.body.job = b.job;
     child.body.home = b.home;
     child.body.homeY = b.homeY;
     child.body.built = HOUSE_COST;
