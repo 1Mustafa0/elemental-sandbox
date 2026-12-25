@@ -55,8 +55,13 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fil
 export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number, sy: number): void {
   const b = ent.body;
   if (!b) return;
-  const s = Math.min(sx, sy);
-  const P = b.pts.map((p) => ({ x: p.x * sx, y: p.y * sy }));
+  // children are drawn smaller, feet on the same ground
+  const k = b.size ?? 1;
+  const s = Math.min(sx, sy) * k;
+  const foot = k < 1 ? { x: (b.pts[8].x + b.pts[10].x) / 2, y: Math.max(b.pts[8].y, b.pts[10].y) } : null;
+  const P = b.pts.map((p) =>
+    foot ? { x: (foot.x + (p.x - foot.x) * k) * sx, y: (foot.y + (p.y - foot.y) * k) * sy } : { x: p.x * sx, y: p.y * sy }
+  );
   const ink = Math.max(0.8, s * 0.28);
 
   ctx.save();
@@ -95,6 +100,23 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
       ctx.beginPath();
       ctx.arc(q.x, q.y, Math.max(0.5, s * 0.2), 0, Math.PI * 2);
       ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // indoors: only a face at the lit window
+  if (b.indoors && b.alive && b.home !== undefined && b.homeY !== undefined) {
+    const wide = sx * 1.6;
+    const wx = (b.home + 10.5 + (ent.id % 3)) * sx;
+    const wy = (b.homeY - 7) * sy + (k < 1 ? sy * 1.2 : 0);
+    ctx.fillStyle = 'rgba(255,214,120,0.35)';
+    ctx.fillRect((b.home + 10) * sx, (b.homeY - 9) * sy, 4 * sx, 4 * sy);
+    dot(ctx, wx, wy, wide * k * 0.6, SKIN[(ent.id * 3) % SKIN.length], ink * 0.6);
+    if (b.act === 'sleep') {
+      ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('💤', (b.home + 8.5 + (ent.id % 3) * 3) * sx, (b.homeY - 21) * sy);
     }
     ctx.restore();
     return;
@@ -240,7 +262,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     });
   }
   // what this person is up to
-  const icon = b.help ? '🆘' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨' } as Record<string, string>)[b.goal ?? ''];
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣' } as Record<string, string>)[b.goal ?? ''];
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

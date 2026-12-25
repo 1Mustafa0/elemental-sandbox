@@ -207,7 +207,7 @@ export function thinkHuman(
       p.py += (rng.nextFloat() - 0.5) * 0.12;
     }
   }
-  if (coldest < -25) hurt += (-25 - coldest) / 1500;
+  if (coldest < -25 && !b.indoors) hurt += (-25 - coldest) / 1500;
   b.chilled = around < 2 || (b.chilled === true && around < 10);
 
   b.health -= hurt;
@@ -220,6 +220,9 @@ export function thinkHuman(
     b.stun--;
     return 0;
   }
+
+  // set again below by whoever stays inside
+  b.indoors = false;
 
   // ---- decisions ----
   if (walker) feelNeeds(ent, b);
@@ -256,7 +259,9 @@ export function thinkHuman(
     return 0;
   }
 
-  if (beat % 6 === 0) {
+  // someone carrying water against the fire stands their ground until it is close
+  const firefighting = b.goal === 'douse' && (b.bucket ?? 0) > 0;
+  if (beat % 6 === 0 && !firefighting) {
     const side = dangerSide(grid, pelvis.x, pelvis.y, a);
     if (side) {
       ent.dir = -side;

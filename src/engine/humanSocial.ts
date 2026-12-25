@@ -25,7 +25,7 @@ export function lookAfterOthers(ent: Entity, b: BodyState, grid: Grid, all: Enti
   }
   if (b.act === 'reach') b.act = undefined;
   // someone busy saving themselves cannot help anyone
-  if (b.onFire || (b.panic ?? 0) > 0 || b.health < 40 || b.groundTimer >= 3) return pace;
+  if (b.onFire || (b.panic ?? 0) > 0 || b.health < 40 || b.size !== undefined || b.groundTimer >= 3) return pace;
 
   for (const other of all) {
     const o = other.body;

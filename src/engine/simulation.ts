@@ -29,7 +29,7 @@ import {
   celsiusToHeatQ,
   heatQToCelsius,
 } from './materialsTable';
-import { PART_COLOR, PART_MIN, isShapedPlant } from './plantShape';
+import { PART_COLOR, PART_MIN, isShapedPlant, stonePartColor } from './plantShape';
 import { explodeGrid } from './reactions';
 import { WebGL2SandboxRenderer } from './rendererWebGL2';
 import { XorShift32 } from './rng';
@@ -1170,7 +1170,7 @@ export class SandboxSimulation {
         const vSeed = (seedArr[i] % 31) - 15;
         const varAmt = MAT_VARIANCE[id];
 
-        if (seedArr[i] >= PART_MIN && isShapedPlant(id)) [r, g, b] = PART_COLOR[seedArr[i]] ?? [r, g, b];
+        if (seedArr[i] >= PART_MIN && isShapedPlant(id)) [r, g, b] = id === MAT.STONE ? stonePartColor(seedArr[i], x, y) : PART_COLOR[seedArr[i]] ?? [r, g, b];
 
         if (id === MAT.METAL) {
           const k = 1 + steelShade(x, y);

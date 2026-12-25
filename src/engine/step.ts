@@ -2,6 +2,7 @@ import { Entity, MAT, MatId } from '../types/sandbox';
 import { ElectronicHooks, ElectronicsSolver } from './electronics';
 import { Grid } from './grid';
 import { stepBodyEntity } from './bodies';
+import { villageStep } from './humanFamily';
 import {
   HEAT_Q_TO_C,
   IGNITE_EMBER,
@@ -1768,4 +1769,5 @@ export function executeSimulationTick(
 
   // 5. Entities & Creatures
   stepEntities(grid, rng, gravityAngle, hooks);
+  villageStep(hooks.entities, grid, rng, tickCount, hooks.spawnEntity);
 }

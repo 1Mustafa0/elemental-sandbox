@@ -16,6 +16,7 @@ const SHIN = 2.45;
 const STAND = 6;
 /** Highest ledge that can simply be stepped onto. */
 const MAX_STEP_UP = 4;
+const MAX_STEP_DOWN = 7;
 /** Out of a pool people haul themselves up further than they would step. */
 const MAX_CLIMB_OUT = 8;
 
@@ -69,8 +70,8 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
   const here = groundAt(grid, px, py, a, -2, 9);
   if (here === null) return false;
   const height = up(px, py);
-  // still in the air above it
-  if (height - here > STAND + 2) return false;
+  // still in the air above it (someone already on their feet climbs down a low edge)
+  if (height - here > STAND + (fresh ? 2 : MAX_STEP_DOWN)) return false;
 
   // walk on unless something too tall is in the way
   let dir = ent.dir >= 0 ? 1 : -1;

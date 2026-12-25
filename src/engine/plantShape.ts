@@ -27,7 +27,14 @@ export const PART = {
 } as const;
 
 export const isShapedPlant = (id: number): boolean =>
-  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.WOOD;
+  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.WOOD || id === MAT.STONE;
+
+/** Dressed stone in a house wall: blocks with mortar joints. Shared by both renderers. */
+export const STONE_BLOCK: [number, number, number] = [166, 160, 150];
+export const STONE_QUOIN: [number, number, number] = [126, 121, 114];
+export const STONE_MORTAR: [number, number, number] = [104, 99, 94];
+export const stonePartColor = (part: number, x: number, y: number): [number, number, number] =>
+  y % 3 === 0 || (x + (Math.floor(y / 3) % 2) * 3) % 6 === 0 ? STONE_MORTAR : part === PART.BEAM ? STONE_QUOIN : STONE_BLOCK;
 
 /** Parts that hang off the main column: they never grow by themselves. */
 export const isOrnament = (part: number): boolean =>

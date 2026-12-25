@@ -88,7 +88,7 @@ export const PRESETS: PresetDefinition[] = [
     id: 'village',
     name: 'The Village',
     subtitle: 'People who drink, gather bamboo, build homes, farm and sleep on their own',
-    build: (w, h, setCell, spawnEntity) => {
+    build: (w, h, setCell, spawnEntity, setCellData) => {
       const ground = Math.floor(h * 0.74);
       const soil = 6;
       const rect = (x0: number, y0: number, x1: number, y1: number, id: MatId) => {
@@ -103,6 +103,8 @@ export const PRESETS: PresetDefinition[] = [
       const poolR = poolL + Math.floor(w * 0.15);
       rect(poolL - 1, ground, poolR + 1, ground + 5, MAT.STONE);
       rect(poolL, ground, poolR, ground + 4, MAT.WATER);
+      // a spring under the middle of the pool fills it again as water is taken
+      for (let k = 0; k < 3; k++) setCellData?.(Math.floor((poolL + poolR) / 2) + k * 4 - 4, ground + 5, 201);
 
       // wild food
       const tuft = (x: number, tall: number) => {

@@ -8,7 +8,7 @@ import { MAT } from '../../types/sandbox';
 for (const size of ['medium', 'small'] as const) {
   const sim = new SandboxSimulation(size, 22, 0xabc123);
   sim.clear();
-  PRESETS.find((p) => p.id === 'village')!.build(sim.width, sim.height, (x, y, id, t) => sim.setCell(x, y, id, t), (k, x, y) => sim.spawnEntity(k, x, y));
+  PRESETS.find((p) => p.id === 'village')!.build(sim.width, sim.height, (x, y, id, t) => sim.setCell(x, y, id, t), (k, x, y) => sim.spawnEntity(k, x, y), (x, y, v) => sim.setCellData(x, y, v));
   let talked = false;
   for (let t = 1; t <= 30000; t++) {
     sim.step();

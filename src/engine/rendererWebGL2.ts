@@ -1,5 +1,5 @@
 import { MAT, ViewMode } from '../types/sandbox';
-import { PART_COLOR, PART_MIN } from './plantShape';
+import { PART_COLOR, PART_MIN, STONE_BLOCK, STONE_MORTAR, STONE_QUOIN, PART } from './plantShape';
 import { EffectsSystem } from './effects';
 import { ElectronicsSolver } from './electronics';
 import { buildPaletteTextureData } from './materialsTable';
@@ -383,6 +383,13 @@ void main() {
   // grown plants: elecByte holds the part (leaf, petal, stem...)
   if (elecByte >= ${PART_MIN} && (id == ${MAT.GRASS} || id == ${MAT.FLOWER} || id == ${MAT.BAMBOO} || id == ${MAT.WOOD})) {
     ${Object.entries(PART_COLOR).map(([part, c]) => `if (elecByte == ${part}) col = vec3(${c.join('.0, ')}.0) / 255.0;`).join('\n    ')}
+  }
+
+  // stone house walls: courses of blocks with mortar joints (see stonePartColor)
+  if (elecByte >= ${PART_MIN} && id == ${MAT.STONE}) {
+    bool joint = c.y % 3 == 0 || (c.x + ((c.y / 3) % 2) * 3) % 6 == 0;
+    vec3 blockC = elecByte == ${PART.BEAM} ? vec3(${STONE_QUOIN.join('.0, ')}.0) : vec3(${STONE_BLOCK.join('.0, ')}.0);
+    col = (joint ? vec3(${STONE_MORTAR.join('.0, ')}.0) : blockC) / 255.0;
   }
 
   // rolled steel: smooth brushed girder with plate seams, rivets and a diagonal sheen (see steelShade)

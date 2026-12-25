@@ -3,14 +3,14 @@ import { Grid } from './grid';
 import { XorShift32 } from './rng';
 import { PART, PART_MIN } from './plantShape';
 import { choosePurpose, doPurpose, feelWants, isPurpose } from './humanPurpose';
-import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID } from './materialsTable';
+import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCelsius } from './materialsTable';
 
 /**
  * A person's everyday life: thirst, hunger and tiredness, and what they do about them.
  * They drink, eat, gather timber, put up a shelter, tend a small garden and sleep.
  */
 
-export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair';
+export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -60,7 +60,7 @@ export function brokenRow(
 
 /** Put (back) one row of timber wherever there is room for it. Fire has to be out first. */
 export function raiseRow(
-  grid: Grid, x: number, floor: number, n: number, row: (n: number) => Array<[number, number]>, rng: XorShift32
+  grid: Grid, x: number, floor: number, n: number, row: (n: number) => Array<[number, number]>, rng: XorShift32, mat: number = MAT.WOOD
 ): boolean {
   const wy = floor - 1 - n;
   for (const [dx] of row(n)) {
@@ -72,12 +72,42 @@ export function raiseRow(
     if (!grid.inBounds(wx, wy)) continue;
     const i = wy * grid.width + wx;
     if (!clearable(grid.type[i])) continue;
-    grid.setCell(wx, wy, MAT.WOOD as MatId, rng);
+    // doors and window frames are joinery, whatever the walls are made of
+    const made = part === PART.DOOR || part === PART.WINDOW ? MAT.WOOD : mat;
+    grid.setCell(wx, wy, made as MatId, rng);
     grid.seed[i] = part;
     grid.wakeCell(wx, wy);
   }
   return true;
 }
+
+/** The lowest wall row of a house that still has timber where stone could stand, or -1. */
+function timberWallRow(grid: Grid, x: number, floor: number): number {
+  for (let n = 0; n < WALL; n++) {
+    for (const [dx, part] of houseRow(n)) {
+      const cx = x + dx;
+      const cy = floor - 1 - n;
+      if (part !== PART.DOOR && part !== PART.WINDOW && grid.inBounds(cx, cy) && grid.type[cy * grid.width + cx] === MAT.WOOD) return n;
+    }
+  }
+  return -1;
+}
+
+/** Replace the timber of one wall row with stone. */
+function faceRow(grid: Grid, x: number, floor: number, n: number, rng: XorShift32): void {
+  const wy = floor - 1 - n;
+  for (const [dx, part] of houseRow(n)) {
+    const i = wy * grid.width + x + dx;
+    if (part === PART.DOOR || part === PART.WINDOW || !grid.inBounds(x + dx, wy) || grid.type[i] !== MAT.WOOD) continue;
+    grid.setCell(x + dx, wy, MAT.STONE as MatId, rng);
+    grid.seed[i] = part;
+    grid.wakeCell(x + dx, wy);
+  }
+}
+
+/** Walls go up in stone when there is stone; otherwise in whatever is carried. */
+const material = (b: BodyState, n: number): 'stone' | 'wood' =>
+  ((n < WALL && (b.stone ?? 0) > 0) || (b.wood ?? 0) <= 0) && (b.stone ?? 0) > 0 ? 'stone' : 'wood';
 
 /** Two kinds of know-how: working timber, and growing things. */
 export type Craft = 'craft' | 'green';
@@ -91,7 +121,11 @@ export const practise = (b: BodyState, kind: Craft, amount: number): void => {
 const SIGHT = 240;
 
 /** People walk in and out of houses: built timber never shuts them in. */
-export const isDoorway = (grid: Grid, i: number): boolean => grid.type[i] === MAT.WOOD && grid.seed[i] >= PART_MIN;
+export const isDoorway = (grid: Grid, i: number): boolean =>
+  (grid.type[i] === MAT.WOOD || grid.type[i] === MAT.STONE) && grid.seed[i] >= PART_MIN;
+
+/** The door of a house, as an offset from its left post. */
+export const DOOR_X = 5;
 
 /** Plants are walked past, not climbed over. */
 export const isPassablePlant = (id: number): boolean =>
@@ -105,6 +139,25 @@ interface Axes {
 const isFood = (grid: Grid, i: number): boolean => grid.type[i] === MAT.GRASS || grid.type[i] === MAT.FLOWER;
 export const isTimber = (grid: Grid, i: number): boolean =>
   (grid.type[i] === MAT.WOOD && !isDoorway(grid, i)) || grid.type[i] === MAT.BAMBOO;
+/**
+ * Stone lying about, as in a heap: open air within a few steps on both sides of it. The ground,
+ * pool linings and dressed house walls are left alone.
+ */
+const isStone = (grid: Grid, i: number): boolean => {
+  if (grid.type[i] !== MAT.STONE || grid.seed[i] >= PART_MIN) return false;
+  const x = i % grid.width;
+  for (const s of [-1, 1]) {
+    let open = false;
+    for (let r = 1; r <= HEAP_REACH && !open; r++) {
+      if (x + s * r < 0 || x + s * r >= grid.width) break;
+      const id = grid.type[i + s * r];
+      open = id === MAT.EMPTY || MAT_STATE[id] === STATE_GAS || isPassablePlant(id);
+    }
+    if (!open) return false;
+  }
+  return true;
+};
+const HEAP_REACH = 48;
 const isDrink = (grid: Grid, i: number): boolean => grid.type[i] === MAT.WATER && grid.data[i] < 10;
 
 /** First cell of column x, within reach of someone whose pelvis is at y, that satisfies `want`. */
@@ -169,6 +222,13 @@ export function floorOf(grid: Grid, x: number, y: number): number {
 export function buildingPlot(grid: Grid, x: number, y: number, wide = WIDE, tall = HOUSE_COST, yard = EAVE + 4, clears = false): number {
   const floor = floorOf(grid, x, y);
   if (floor < tall + 2) return -1;
+  // not in a hollow: a drained pool would fill up again
+  for (let k = 1; k <= 24; k++) {
+    for (const cx of [x - yard - k, x + wide + yard + k]) {
+      const beside = floorOf(grid, cx, y - 6);
+      if (beside >= 0 && beside < floor - 2) return -1;
+    }
+  }
   // with a yard between neighbours
   for (let dx = -yard; dx < wide + yard; dx++) {
     const cx = x + dx;
@@ -215,6 +275,34 @@ function give(b: BodyState): void {
 /** Water used up: by one mouthful, and by watering one spot of the garden. */
 const DRINK_CELLS = 2;
 const WATERING_CELLS = 3;
+const BUCKET_CELLS = 4;
+
+/** A spot well away from trouble, on the side they are already on. */
+function fleeFrom(grid: Grid, from: number, x: number): number {
+  const side = x >= from ? 1 : -1;
+  // already far enough: stay put
+  if (Math.abs(x - from) >= 55) return x;
+  return Math.max(4, Math.min(grid.width - 5, from + side * 55));
+}
+
+/** Water thrown on a fire: flames within a few cells turn to steam and the spot cools. */
+function throwWater(grid: Grid, x: number, y: number, rng: XorShift32): void {
+  const R = 7;
+  for (let dy = -R; dy <= R; dy++) {
+    for (let dx = -R; dx <= R; dx++) {
+      if (dx * dx + dy * dy > R * R || !grid.inBounds(x + dx, y + dy)) continue;
+      const i = (y + dy) * grid.width + x + dx;
+      const id = grid.type[i];
+      if (id === MAT.FIRE || id === MAT.BLUE_FIRE) {
+        grid.setCell(x + dx, y + dy, rng.chance(0.4) ? MAT.STEAM : MAT.EMPTY, rng);
+        grid.wakeCell(x + dx, y + dy);
+      } else if (heatQToCelsius(grid.heat[i]) > 60 && id !== MAT.LAVA) {
+        grid.heat[i] = grid.ambientHeatQ;
+        grid.wakeCell(x + dx, y + dy);
+      }
+    }
+  }
+}
 
 /** Take water off the top of the pool around column x, so its level really drops. */
 export function drawWater(grid: Grid, x: number, y: number, cells: number): number {
@@ -253,28 +341,78 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   const built = (b.built ?? 0) >= HOUSE_COST;
   const thirst = b.thirst ?? 0;
   const hunger = b.hunger ?? 0;
+  const door = built && b.home !== undefined ? b.home + DOOR_X : -1;
+
+  if (b.size !== undefined) {
+    // a child: indoors in an emergency or the cold, otherwise close to a parent
+    if ((b.alarm !== undefined || b.chilled || (b.tired ?? 0) > 70) && door >= 0 && !(b.alarm !== undefined && b.home !== undefined && Math.abs(b.alarm - b.home - 8) < 20)) {
+      pick(b.alarm !== undefined || b.chilled ? 'shelter' : 'sleep', door);
+      return;
+    }
+    if (b.alarm !== undefined && pick('flee', fleeFrom(grid, b.alarm, x))) return;
+    if (thirst > 55 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
+    if (hunger > 65 && pick('eat', seek(grid, x, y, skip, isFood))) return;
+    const parent = people.find((e) => e.id === b.parent)?.body;
+    if (parent && parent.alive) {
+      pick('follow', Math.round(parent.ax ?? parent.pts[2].x) + (ent.id % 2 ? 4 : -4));
+      return;
+    }
+    if (door >= 0 && pick('sleep', door)) return;
+    b.goal = undefined;
+    b.to = undefined;
+    return;
+  }
+
+  if (b.alarm !== undefined) {
+    const threatened = built && b.home !== undefined && Math.abs(b.alarm - b.home - 8) < 20;
+    const child = people.find((e) => e.body?.parent === ent.id && e.body.size !== undefined && e.body.alive)?.body;
+    // a mother sees her child to safety first
+    if (child && !child.indoors && ent.id % 2 === 0) {
+      const cx = Math.round(child.ax ?? child.pts[2].x);
+      if (Math.abs(cx - x) > 6 && pick('follow', cx)) return;
+      if (door >= 0 && !threatened && pick('shelter', door)) return;
+      if (pick('flee', fleeFrom(grid, b.alarm, x))) return;
+    }
+    if (b.alarmFire) {
+      // fight it: fill up at the pool, then throw the water on the flames
+      if ((b.bucket ?? 0) > 0) {
+        if (pick('douse', b.alarm)) return;
+      } else if (pick('drink', seek(grid, x, y, skip, isDrink))) return;
+    }
+    if (door >= 0 && !threatened && pick('shelter', door)) return;
+    if (pick('flee', fleeFrom(grid, b.alarm, x))) return;
+  }
   // the order that keeps someone alive: warmth first, then water, food and only then rest
-  if (b.chilled && built && b.home !== undefined && pick('shelter', b.home + 9)) return;
+  if (b.chilled && door >= 0 && pick('shelter', door)) return;
   if (thirst > 75 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
   if (hunger > 85 && pick('eat', seek(grid, x, y, skip, isFood))) return;
   if ((b.tired ?? 0) > 70) {
     // if the way home is shut, sleep where they are
-    const bed = built && b.home !== undefined ? b.home + 9 : x;
+    const bed = door >= 0 ? door : x;
     if (pick('sleep', skip !== undefined && Math.abs(bed - skip) < 6 ? x : bed)) return;
   }
   if (thirst > 45 && thirst >= hunger && pick('drink', seek(grid, x, y, skip, isDrink))) return;
   if (hunger > 45 && pick('eat', seek(grid, x, y, skip, isFood))) return;
   if (thirst > 45 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
   // a damaged home is mended before anything that can wait
-  if (built && b.home !== undefined && b.homeY !== undefined && brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow) >= 0) {
-    if ((b.wood ?? 0) > 0) {
-      if (pick('repair', b.home + 9)) return;
-    } else if (pick('wood', seek(grid, x, y, skip, isTimber))) return;
+  const stock = (b.wood ?? 0) + (b.stone ?? 0);
+  const fetch = (): boolean =>
+    pick('wood', seek(grid, x, y, skip, isStone)) || pick('wood', seek(grid, x, y, skip, isTimber));
+  if (built && b.home !== undefined && b.homeY !== undefined) {
+    if (brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow) >= 0) {
+      if (stock > 0) {
+        if (pick('repair', b.home + 9)) return;
+      } else if (fetch()) return;
+    } else if (timberWallRow(grid, b.home, b.homeY) >= 0) {
+      // stone has turned up: wooden walls are rebuilt in it, which fire cannot touch
+      if ((b.stone ?? 0) > 0) {
+        if (pick('repair', b.home + 9)) return;
+      } else if (thirst <= 45 && hunger <= 45 && pick('wood', seek(grid, x, y, skip, isStone))) return;
+    }
   }
   if (!built) {
-    const wood = b.wood ?? 0;
     const need = HOUSE_COST - (b.built ?? 0);
-    if (wood >= need) {
+    if (stock >= need) {
       if (b.home !== undefined) {
         if (pick('build', b.home + 9)) return;
       } else {
@@ -291,7 +429,7 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
         }
       }
     }
-    if (wood < need && pick('wood', seek(grid, x, y, skip, isTimber))) return;
+    if (stock < need && fetch()) return;
   } else {
     if (b.home !== undefined && !isPurpose(b.goal) && pick('farm', garden(grid, b.home, x, y, skip))) return;
     // everything needed is there: now for what makes a life
@@ -317,12 +455,14 @@ export function liveLife(
   if (b.avoidT && --b.avoidT === 0) b.avoid = undefined;
 
   const beat = ent.timer + ent.id * 13;
-  if (beat % 30 === 0 && !(b.goal === 'sleep' && (b.tired ?? 0) > 5)) decide(grid, ent, b, x, y, people);
+  const urgent = b.alarm !== undefined && b.goal !== 'douse' && b.goal !== 'flee' && b.goal !== 'shelter';
+  if (beat % (b.size !== undefined || urgent ? 10 : 30) === 0 && !(b.goal === 'sleep' && (b.tired ?? 0) > 5 && b.alarm === undefined)) decide(grid, ent, b, x, y, people);
   const goal = b.goal as Goal | undefined;
   if (!goal || b.to === undefined) return 'free';
 
   const dx = b.to - x;
-  const reach = goal === 'build' || goal === 'repair' || goal === 'sleep' ? 2 : 4;
+  const reach =
+    goal === 'build' || goal === 'repair' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 10 : goal === 'follow' ? 6 : 4;
   // nobody lies down in a pool: keep going until they are out of it
   const wetBed = goal === 'sleep' && b.submerged > 0;
   if (Math.abs(dx) > reach || wetBed) {
@@ -339,18 +479,36 @@ export function liveLife(
     return 'walk';
   }
   b.stuck = 0;
+  // at their own door: inside they go
+  const atHome = b.home !== undefined && (b.built ?? 0) >= HOUSE_COST && b.to === b.home + DOOR_X;
+  if (goal === 'follow' || goal === 'flee') {
+    b.goal = goal === 'flee' && b.alarm !== undefined ? goal : undefined;
+    return 'stay';
+  }
+  if (goal === 'douse') {
+    ent.dir = dx >= 0 ? 1 : -1;
+    b.act = 'work';
+    if (beat % 20 === 0) {
+      if (b.alarm !== undefined && b.alarmY !== undefined) throwWater(grid, b.alarm, b.alarmY, rng);
+      b.bucket = (b.bucket ?? 1) - 1;
+      if (b.bucket <= 0) b.goal = undefined;
+    }
+    return 'stay';
+  }
   if (isPurpose(goal)) {
     ent.dir = dx >= 0 ? 1 : -1;
     return doPurpose(grid, ent, b, people, rng);
   }
   if (goal !== 'sleep') ent.dir = dx >= 0 ? 1 : -1;
   if (goal === 'shelter') {
-    if (!b.chilled) b.goal = undefined;
+    b.indoors = atHome;
+    if (!b.chilled && b.alarm === undefined) b.goal = undefined;
     return 'stay';
   }
   b.act = goal === 'sleep' ? 'sleep' : 'work';
 
   if (goal === 'sleep') {
+    b.indoors = atHome;
     b.tired = Math.max(0, (b.tired ?? 0) - 0.07);
     if (b.tired <= 1) b.goal = undefined;
     return 'stay';
@@ -358,19 +516,35 @@ export function liveLife(
   if (beat % workBeat(b, goal === 'farm' ? 'green' : 'craft', goal === 'build' || goal === 'repair' ? 34 : 28) !== 0) return 'stay';
 
   if (goal === 'repair') {
-    const n = b.home === undefined || b.homeY === undefined ? -1 : brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow);
-    if (n < 0 || (b.wood ?? 0) <= 0 || !raiseRow(grid, b.home!, b.homeY!, n, houseRow, rng)) {
+    if (b.home === undefined || b.homeY === undefined) {
       b.goal = undefined;
       return 'stay';
     }
-    b.wood = (b.wood ?? 0) - 1;
+    const n = brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow);
+    if (n >= 0) {
+      const kind = material(b, n);
+      if ((b[kind] ?? 0) <= 0 || !raiseRow(grid, b.home, b.homeY, n, houseRow, rng, kind === 'stone' ? MAT.STONE : MAT.WOOD)) {
+        b.goal = undefined;
+        return 'stay';
+      }
+      b[kind] = b[kind]! - 1;
+    } else {
+      const m = (b.stone ?? 0) > 0 ? timberWallRow(grid, b.home, b.homeY) : -1;
+      if (m < 0) {
+        b.goal = undefined;
+        return 'stay';
+      }
+      faceRow(grid, b.home, b.homeY, m, rng);
+      b.stone = b.stone! - 1;
+    }
     practise(b, 'craft', 0.5);
     return 'stay';
   }
 
   if (goal === 'build') {
     const n = b.built ?? 0;
-    if (b.home === undefined || b.homeY === undefined || n >= HOUSE_COST || (b.wood ?? 0) <= 0) {
+    const kind = material(b, n);
+    if (b.home === undefined || b.homeY === undefined || n >= HOUSE_COST || (b[kind] ?? 0) <= 0) {
       b.goal = undefined;
       return 'stay';
     }
@@ -380,9 +554,8 @@ export function liveLife(
       b.goal = undefined;
       return 'stay';
     }
-    const wy = b.homeY - 1 - n;
-    if (!raiseRow(grid, b.home, b.homeY, n, houseRow, rng)) return 'stay';
-    b.wood = (b.wood ?? 0) - 1;
+    if (!raiseRow(grid, b.home, b.homeY, n, houseRow, rng, kind === 'stone' ? MAT.STONE : MAT.WOOD)) return 'stay';
+    b[kind] = b[kind]! - 1;
     practise(b, 'craft', 0.5);
     b.built = n + 1;
     return 'stay';
@@ -405,7 +578,10 @@ export function liveLife(
     return 'stay';
   }
 
-  const want = goal === 'drink' ? isDrink : goal === 'eat' ? isFood : isTimber;
+  // loose stone first, so long as some is within reach
+  let stony = false;
+  if (goal === 'wood') for (let r = -5; r <= 5 && !stony; r++) stony = inColumn(grid, b.to + r, y, isStone) >= 0;
+  const want = goal === 'drink' ? isDrink : goal === 'eat' ? isFood : stony ? isStone : isTimber;
   let i = -1;
   for (let r = 0; r <= 5 && i < 0; r++) {
     i = inColumn(grid, b.to + r, y, want);
@@ -418,7 +594,15 @@ export function liveLife(
   const cx = i % grid.width;
   const cy = (i / grid.width) | 0;
   // every mouthful is water gone from the pool
-  if (goal === 'drink') drawWater(grid, cx, y, DRINK_CELLS);
+  if (goal === 'drink') {
+    // in an emergency the trip to the pool is for a bucket, unless they are parched
+    if (b.alarmFire && (b.thirst ?? 0) < 75 && b.size === undefined) {
+      if (drawWater(grid, cx, y, BUCKET_CELLS) > 0) b.bucket = 3;
+      b.goal = undefined;
+      return 'stay';
+    }
+    drawWater(grid, cx, y, DRINK_CELLS);
+  }
   else {
     grid.eraseCell(cx, cy);
     grid.wakeCell(cx, cy);
@@ -430,14 +614,18 @@ export function liveLife(
     b.hunger = Math.max(0, (b.hunger ?? 0) - 14);
     if (b.hunger < 5) b.goal = undefined;
   } else {
-    b.wood = (b.wood ?? 0) + 2;
-    // a housed person fetches timber for others, so takes a proper load
-    if (b.wood >= ((b.built ?? 0) >= HOUSE_COST ? 6 : HOUSE_COST - (b.built ?? 0))) b.goal = undefined;
+    const kind = stony ? 'stone' : 'wood';
+    b[kind] = (b[kind] ?? 0) + 2;
+    // a housed person fetches for others, so takes a proper load
+    if ((b.wood ?? 0) + (b.stone ?? 0) >= ((b.built ?? 0) >= HOUSE_COST ? 6 : HOUSE_COST - (b.built ?? 0))) b.goal = undefined;
   }
   return 'stay';
 }
 
 /** Needs grow with time. Going without wears a person down but does not kill. */
+/** A childhood lasts about five minutes. */
+const GROWTH_PER_TICK = 0.45 / 18000;
+
 export function feelNeeds(ent: Entity, b: BodyState): void {
   feelWants(ent, b);
   // people do not all get thirsty at the same moment
@@ -445,5 +633,13 @@ export function feelNeeds(ent: Entity, b: BodyState): void {
   b.thirst = Math.min(100, (b.thirst ?? 20 + ((ent.id * 29) % 30)) + 0.008 * own);
   b.hunger = Math.min(100, (b.hunger ?? 15 + ((ent.id * 53) % 30)) + 0.006 * own);
   if (b.act !== 'sleep') b.tired = Math.min(100, (b.tired ?? (ent.id * 17) % 25) + 0.0045 * own);
+  if (b.size !== undefined) {
+    b.size += GROWTH_PER_TICK;
+    // grown up: still part of the family household, and now does a share of the work
+    if (b.size >= 1) {
+      b.size = undefined;
+      b.parent = undefined;
+    }
+  }
   if ((b.thirst >= 100 || b.hunger >= 100) && b.health > 30) b.health -= 0.01;
 }

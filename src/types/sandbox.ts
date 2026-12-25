@@ -306,6 +306,19 @@ export interface BodyState {
   helped?: number;
   /** Feeling the cold, and rolling on the ground to put a fire out. */
   chilled?: boolean;
+  /** Stone carried for building. */
+  stone?: number;
+  /** Out of sight inside their own house. */
+  indoors?: boolean;
+  /** Children: size below 1 while growing, and whom they stay with. */
+  size?: number;
+  parent?: number;
+  birthWait?: number;
+  /** Village emergency: where it is, whether it is a fire, and water carried against it. */
+  alarm?: number;
+  alarmY?: number;
+  alarmFire?: boolean;
+  bucket?: number;
   rolling?: boolean;
 }
 

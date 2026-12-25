@@ -1,0 +1,120 @@
+import { Entity, MAT } from '../types/sandbox';
+import type { Grid } from './grid';
+import type { XorShift32 } from './rng';
+import { HOUSE_COST } from './humanLife';
+
+/**
+ * What concerns the village as a whole: raising the alarm when something threatens the houses,
+ * and new children for households that are housed, fed and safe.
+ */
+
+/** Enough for a lively village without weighing on the device. */
+export const MAX_PEOPLE = 8;
+/** Mark (grid.data) of a stone cell that a spring rises through. */
+export const SPRING = 201;
+/** A spring brings the pool back slowly, up to its brim this many cells above the source. */
+const SPRING_DEPTH = 5;
+const BIRTH_EVERY = 5400;
+const CHILD_SIZE = 0.55;
+const HOUSE_WIDE = 17;
+const HOUSE_TALL = 19;
+/** How far around a house trouble is noticed. */
+const WATCH = 14;
+
+interface Threat {
+  x: number;
+  y: number;
+  fire: boolean;
+}
+
+/** One cell of water wells up above each spring, until its pool is full. */
+function welling(grid: Grid, rng: XorShift32): void {
+  const w = grid.width;
+  for (let i = 0; i < grid.size; i++) {
+    if (grid.type[i] !== MAT.STONE || grid.data[i] !== SPRING) continue;
+    const x = i % w;
+    const y = (i / w) | 0;
+    for (let h = 1; h <= SPRING_DEPTH; h++) {
+      const id = grid.type[i - h * w];
+      if (id === MAT.WATER) continue;
+      if (id === MAT.EMPTY) {
+        grid.setCell(x, y - h, MAT.WATER, rng);
+        grid.wakeCell(x, y - h);
+      }
+      break;
+    }
+  }
+}
+
+/** The first fire, lava or acid found around one house. */
+function threatAt(grid: Grid, home: number, floor: number): Threat | null {
+  const x0 = Math.max(0, home - WATCH);
+  const x1 = Math.min(grid.width - 1, home + HOUSE_WIDE + WATCH);
+  const y0 = Math.max(0, floor - HOUSE_TALL - 6);
+  const y1 = Math.min(grid.height - 1, floor);
+  // from the ground up: the seat of a fire, not its smoke line
+  for (let y = y1; y >= y0; y--) {
+    for (let x = x0; x <= x1; x++) {
+      const id = grid.type[y * grid.width + x];
+      if (id === MAT.FIRE || id === MAT.BLUE_FIRE) return { x, y, fire: true };
+      if (id === MAT.LAVA || id === MAT.ACID) return { x, y, fire: false };
+    }
+  }
+  return null;
+}
+
+export function villageStep(
+  entities: Entity[],
+  grid: Grid,
+  rng: XorShift32,
+  tick: number,
+  spawn?: (kind: Entity['kind'], x: number, y: number) => Entity | null
+): void {
+  if (tick % 90 === 0) welling(grid, rng);
+  if (tick % 30 !== 0 || entities.length === 0) return;
+  const people = entities.filter((e) => e.body?.kind === 'human' && e.body.alive);
+  if (people.length === 0) return;
+
+  let threat: Threat | null = null;
+  for (const e of people) {
+    const b = e.body!;
+    if (threat || b.home === undefined || b.homeY === undefined || (b.built ?? 0) <= 0) continue;
+    threat = threatAt(grid, b.home, b.homeY);
+  }
+  for (const e of people) {
+    const b = e.body!;
+    b.alarm = threat?.x;
+    b.alarmY = threat?.y;
+    b.alarmFire = threat?.fire;
+    if (!threat && (b.goal === 'douse' || b.goal === 'flee')) b.goal = undefined;
+  }
+
+  if (!spawn || threat || people.length >= MAX_PEOPLE) return;
+  const settled = (e: Entity): boolean => {
+    const b = e.body!;
+    return (
+      b.size === undefined && (b.built ?? 0) >= HOUSE_COST && b.home !== undefined && b.health > 80 &&
+      (b.thirst ?? 0) < 60 && (b.hunger ?? 0) < 60 && !b.chilled && !b.panic && !b.swim && b.groundTimer < 3
+    );
+  };
+  for (const mother of people) {
+    if (mother.id % 2 !== 0 || !settled(mother)) continue;
+    const b = mother.body!;
+    if (!people.some((e) => e.id % 2 === 1 && settled(e) && Math.abs(e.body!.pts[2].x - b.pts[2].x) < 100)) continue;
+    // the wait starts once there is a household to raise a child in
+    if (b.birthWait === undefined) b.birthWait = BIRTH_EVERY / 2;
+    if ((b.birthWait -= 30) > 0) continue;
+    b.birthWait = BIRTH_EVERY + rng.nextInt(1800);
+    const child = spawn('walker', b.pts[2].x + (rng.chance(0.5) ? 3 : -3), b.pts[2].y - 1);
+    if (!child?.body) continue;
+    child.body.size = CHILD_SIZE;
+    child.body.parent = mother.id;
+    child.body.home = b.home;
+    child.body.homeY = b.homeY;
+    child.body.built = HOUSE_COST;
+    child.body.thirst = 10;
+    child.body.hunger = 10;
+    child.body.tired = 0;
+    return;
+  }
+}
