@@ -1,7 +1,7 @@
 import { Entity, MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 import type { XorShift32 } from './rng';
-import { HOUSE_COST } from './humanLife';
+import { HOUSE_COST, isPassablePlant } from './humanLife';
 import { invent, WELL_SPRING, WELL_DEPTH } from './humanInvent';
 
 /**
@@ -40,7 +40,8 @@ function welling(grid: Grid, rng: XorShift32, slow: boolean): void {
     for (let h = 1; h <= depth; h++) {
       const id = grid.type[i - h * w];
       if (id === MAT.WATER) continue;
-      if (id === MAT.EMPTY) {
+      // whatever takes root inside a well is washed out
+      if (id === MAT.EMPTY || (mark === WELL_SPRING && isPassablePlant(id))) {
         grid.setCell(x, y - h, MAT.WATER, rng);
         grid.wakeCell(x, y - h);
       }

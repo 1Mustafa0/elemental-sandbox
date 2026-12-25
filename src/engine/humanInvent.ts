@@ -8,7 +8,7 @@ import { PART } from './plantShape';
  * answer comes. The knowledge then passes from person to person, and only what people know is used.
  */
 
-/** Stone tools: faster building and bigger loads. */
+/** How to knap stone: opens the way to stone tools. */
 export const TOOLS = 1;
 /** Clearing growth from around the houses so fire cannot reach them. */
 export const FIREBREAK = 2;

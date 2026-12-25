@@ -321,6 +321,14 @@ export interface BodyState {
   bucket?: number;
   /** What is in the bucket is earth, not water. */
   earth?: boolean;
+  /** Tools owned: 0 none, 1 wooden, 2 stone. */
+  axe?: number;
+  hoe?: number;
+  shovel?: number;
+  pick?: number;
+  /** The tool being worked on, and whether the current trip is for stone. */
+  making?: 'axe' | 'hoe' | 'shovel' | 'pick';
+  quarry?: boolean;
   /** Inventions this person knows (bit flags), and the thinking that leads to them. */
   knows?: number;
   idea?: number;

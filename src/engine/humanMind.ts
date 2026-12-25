@@ -67,6 +67,17 @@ function dangerSide(grid: Grid, px: number, py: number, a: Axes): number {
   return 0;
 }
 
+/** Fire within a step of where someone stands. */
+function flamesClose(grid: Grid, px: number, py: number): boolean {
+  for (let dx = -4; dx <= 4; dx++) {
+    for (let dy = -5; dy <= 7; dy++) {
+      const i = at(grid, px + dx, py + dy);
+      if (i >= 0 && (grid.type[i] === MAT.FIRE || grid.type[i] === MAT.BLUE_FIRE || grid.type[i] === MAT.LAVA)) return true;
+    }
+  }
+  return false;
+}
+
 /** Which way is water deep enough to put a burning person out, if any is near. */
 function waterSide(grid: Grid, px: number, py: number, a: Axes): number {
   for (let r = 2; r <= 45; r++) {
@@ -261,11 +272,14 @@ export function thinkHuman(
 
   // someone carrying water against the fire stands their ground until it is close
   const firefighting =
-    b.alarmFire === true && b.size === undefined && (b.goal === 'dig' || (b.goal === 'douse' && (b.bucket ?? 0) > 0));
+    b.alarmFire === true && b.size === undefined && (b.goal === 'dig' || (b.goal === 'douse' && (b.bucket ?? 0) > 0)) &&
+    // but not with flames at their feet, nor once they are hurt
+    b.health > 75 && !flamesClose(grid, pelvis.x, pelvis.y);
   if (beat % 6 === 0 && !firefighting) {
     const side = dangerSide(grid, pelvis.x, pelvis.y, a);
     if (side) {
-      ent.dir = -side;
+      // with the village fire known, run from it, not merely from the last flicker seen
+      ent.dir = b.alarmFire && b.alarm !== undefined ? (pelvis.x >= b.alarm ? 1 : -1) : -side;
       b.panic = 90;
     }
   }

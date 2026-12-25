@@ -248,6 +248,54 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     ctx.arc(ex - Math.cos(ang) * s * 0.65, ey - Math.sin(ang) * s * 0.65, Math.max(0.6, s * 0.28), 0, Math.PI * 2);
     ctx.fill();
   }
+  // the tool in their hand while at work
+  if (!dead && !b.panic) {
+    const job = b.goal ?? '';
+    const tool =
+      job === 'dig' ? 'shovel'
+      : job === 'farm' || job === 'plant' || job === 'clear' ? 'hoe'
+      : job === 'wood' ? (b.quarry ? 'pick' : 'axe')
+      : job === 'build' || job === 'repair' || job === 'invent' || job === 'project' ? 'axe'
+      : job === 'craft' ? b.making
+      : undefined;
+    const level = tool ? (b[tool] ?? 0) : 0;
+    if (tool && level > 0) {
+      const hand = P[H_R_HAND];
+      // the haft swings while they work
+      const swing = b.act === 'work' ? Math.sin(performance.now() / 110) * 0.5 : 0;
+      const tx = hand.x + Math.sin(0.6 + swing) * dir * s * 3.4;
+      const ty = hand.y - Math.cos(0.6 + swing) * s * 3.4;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#8a5a2b';
+      ctx.lineWidth = Math.max(1, s * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(hand.x, hand.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.strokeStyle = level === 2 ? '#b9bec6' : '#c99355';
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.lineWidth = Math.max(1.2, s * 0.8);
+      ctx.beginPath();
+      if (tool === 'pick') {
+        ctx.moveTo(tx - s * 1.5, ty + s * 0.8);
+        ctx.quadraticCurveTo(tx, ty - s * 0.9, tx + s * 1.5, ty + s * 0.8);
+        ctx.stroke();
+      } else if (tool === 'axe') {
+        ctx.moveTo(tx, ty - s * 0.3);
+        ctx.lineTo(tx + dir * s * 1.5, ty - s * 0.8);
+        ctx.lineTo(tx + dir * s * 1.5, ty + s * 1.1);
+        ctx.lineTo(tx, ty + s * 0.7);
+        ctx.fill();
+      } else if (tool === 'hoe') {
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx + dir * s * 1.4, ty + s * 0.6);
+        ctx.stroke();
+      } else {
+        ctx.ellipse(tx, ty, s * 0.9, s * 1.2, dir * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
   // flames licking a burning person
   if (b.onFire && !dead) {
     const t = performance.now() / 90;
@@ -262,7 +310,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     });
   }
   // what this person is up to
-  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', invent: '⚒️', clear: '✂️' } as Record<string, string>)[b.goal ?? ''];
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', invent: '⚒️', clear: '✂️' } as Record<string, string>)[b.goal ?? ''];
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

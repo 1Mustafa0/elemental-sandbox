@@ -11,7 +11,8 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCe
  */
 
 import { FIREBREAK, TOOLS, WELL, WELL_ROWS, wellRow } from './humanInvent';
-export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear';
+import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
+export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -456,6 +457,22 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       } else if (thirst <= 45 && hunger <= 45 && pick('wood', seek(grid, x, y, skip, isStone))) return;
     }
   }
+  // a tool in the hand saves far more work than it costs to make
+  if (thirst <= 45 && hunger <= 45) {
+    const heap = seek(grid, x, y, skip, isStone);
+    const next = nextTool(b, ((b.knows ?? 0) & TOOLS) !== 0, built, (b.stone ?? 0) > 0 || heap >= 0);
+    if (next) {
+      const cost = next.level === 1 ? COST.wooden : COST.stone;
+      if ((b.wood ?? 0) >= cost.wood && (b.stone ?? 0) >= cost.stone) {
+        b.making = next.tool;
+        // at the doorstep for those who have one, otherwise where they stand
+        const bench = b.goal === 'craft' && b.to !== undefined ? b.to : built && b.home !== undefined ? b.home + 9 : x;
+        if (pick('craft', bench)) return;
+      } else if ((b.stone ?? 0) < cost.stone) {
+        if (pick('wood', heap)) return;
+      } else if (fetch()) return;
+    }
+  }
   if (!built) {
     const need = HOUSE_COST - (b.built ?? 0);
     if (stock >= need) {
@@ -524,7 +541,7 @@ export function liveLife(
 
   const dx = b.to - x;
   const reach =
-    goal === 'build' || goal === 'repair' || goal === 'invent' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 10 : goal === 'follow' ? 6 : 4;
+    goal === 'build' || goal === 'repair' || goal === 'invent' || goal === 'craft' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 10 : goal === 'follow' ? 6 : 4;
   // nobody lies down in a pool: keep going until they are out of it
   const wetBed = goal === 'sleep' && b.submerged > 0;
   if (Math.abs(dx) > reach || wetBed) {
@@ -560,7 +577,7 @@ export function liveLife(
   if (goal === 'dig') {
     b.act = 'work';
     if (beat % 40 === 0) {
-      b.bucket = 2;
+      b.bucket = earthLoad(b);
       b.earth = true;
       b.goal = undefined;
     }
@@ -585,10 +602,26 @@ export function liveLife(
     return 'stay';
   }
   // stone tools make light work of building
-  const tools = (b.knows ?? 0) & TOOLS;
-  const base = goal === 'build' || goal === 'repair' || goal === 'invent' ? (tools ? 18 : 34) : 28;
+  const building = goal === 'build' || goal === 'repair' || goal === 'invent';
+  const base = building ? [34, 24, 16][tier(b, 'axe')] : goal === 'farm' ? [28, 20, 14][tier(b, 'hoe')] : 28;
   if (beat % workBeat(b, goal === 'farm' ? 'green' : 'craft', base) !== 0) return 'stay';
 
+  if (goal === 'craft') {
+    const tool = b.making;
+    if (tool) {
+      const level = tier(b, tool) + 1;
+      const cost = level === 1 ? COST.wooden : COST.stone;
+      if (level <= 2 && (b.wood ?? 0) >= cost.wood && (b.stone ?? 0) >= cost.stone) {
+        b.wood = (b.wood ?? 0) - cost.wood;
+        b.stone = (b.stone ?? 0) - cost.stone;
+        b[tool] = level;
+        practise(b, 'craft', 0.8);
+      }
+    }
+    b.making = undefined;
+    b.goal = undefined;
+    return 'stay';
+  }
   if (goal === 'invent') {
     const n = b.wellRows ?? 0;
     const kind = (b.stone ?? 0) > 0 ? 'stone' : 'wood';
@@ -728,7 +761,8 @@ export function liveLife(
     if (b.hunger < 5) b.goal = undefined;
   } else {
     const kind = stony ? 'stone' : 'wood';
-    b[kind] = (b[kind] ?? 0) + ((b.knows ?? 0) & TOOLS ? 4 : 2);
+    b.quarry = stony;
+    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b));
     // a housed person fetches for others, so takes a proper load
     if ((b.wood ?? 0) + (b.stone ?? 0) >= ((b.built ?? 0) >= HOUSE_COST ? 6 : HOUSE_COST - (b.built ?? 0))) b.goal = undefined;
   }
