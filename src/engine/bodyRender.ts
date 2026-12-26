@@ -56,9 +56,9 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   const b = ent.body;
   if (!b) return;
   // children are drawn smaller, feet on the same ground
-  const k = b.size ?? 1;
+  const k = (b.size ?? 1) * (b.kind === 'human' ? 1.2 : 1);
   const s = Math.min(sx, sy) * k;
-  const foot = k < 1 ? { x: (b.pts[8].x + b.pts[10].x) / 2, y: Math.max(b.pts[8].y, b.pts[10].y) } : null;
+  const foot = k !== 1 ? { x: (b.pts[8].x + b.pts[10].x) / 2, y: Math.max(b.pts[8].y, b.pts[10].y) } : null;
   const P = b.pts.map((p) =>
     foot ? { x: (foot.x + (p.x - foot.x) * k) * sx, y: (foot.y + (p.y - foot.y) * k) * sy } : { x: p.x * sx, y: p.y * sy }
   );
@@ -109,7 +109,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   if (b.indoors && b.alive && b.home !== undefined && b.homeY !== undefined) {
     const wide = sx * 1.6;
     const wx = (b.home + 10.5 + (ent.id % 3)) * sx;
-    const wy = (b.homeY - 7) * sy + (k < 1 ? sy * 1.2 : 0);
+    const wy = (b.homeY - 7) * sy + (k < 1.2 ? sy * 1.2 : 0);
     ctx.fillStyle = 'rgba(255,214,120,0.35)';
     ctx.fillRect((b.home + 10) * sx, (b.homeY - 9) * sy, 4 * sx, 4 * sy);
     dot(ctx, wx, wy, wide * k * 0.6, SKIN[(ent.id * 3) % SKIN.length], ink * 0.6);
@@ -131,6 +131,11 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
 
   const lw = s * 1.3;
   const woman = ent.id % 2 === 0;
+  // a short sleeve to the elbow, then bare forearm
+  const sleeved = (arm: Array<{ x: number; y: number }>) => {
+    limb(ctx, [arm[1], arm[2]], lw * 0.68, skin, ink);
+    limb(ctx, [arm[0], arm[1]], lw * 0.9, shirt, ink);
+  };
   // back limbs first (the side away from the walking direction reads as "far")
   const farLeft = dir > 0;
   const legs = farLeft
@@ -153,10 +158,10 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
       ];
 
   // far arm + far leg
-  limb(ctx, arms[0], lw * 0.85, shirt, ink);
+  sleeved(arms[0]);
   dot(ctx, arms[0][2].x, arms[0][2].y, s * 0.55, skin, ink * 0.8);
   limb(ctx, legs[0], lw * 0.95, woman ? skin : pants, ink);
-  dot(ctx, legs[0][2].x, legs[0][2].y, s * 0.7, '#2b2a33', ink * 0.8);
+  dot(ctx, legs[0][2].x, legs[0][2].y, s * 0.85, '#4a2e1d', ink * 0.8);
 
   // torso (hips -> neck) with a darker belt line
   const mid = P[H_PELVIS];
@@ -170,10 +175,11 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   ctx.moveTo(P[H_L_HIP].x, P[H_L_HIP].y);
   ctx.lineTo(P[H_R_HIP].x, P[H_R_HIP].y);
   ctx.stroke();
+  if (!woman) dot(ctx, (P[H_L_HIP].x + P[H_R_HIP].x) / 2, (P[H_L_HIP].y + P[H_R_HIP].y) / 2, s * 0.32, '#e9c14a', ink * 0.5);
 
   // near leg + arm
   limb(ctx, legs[1], lw * 0.95, woman ? skin : pants, ink);
-  dot(ctx, legs[1][2].x, legs[1][2].y, s * 0.7, '#2b2a33', ink * 0.8);
+  dot(ctx, legs[1][2].x, legs[1][2].y, s * 0.85, '#4a2e1d', ink * 0.8);
   if (woman) {
     // a dress down to the knees
     const k1 = legs[0][1];
@@ -198,7 +204,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     ctx.fill();
     ctx.stroke();
   }
-  limb(ctx, arms[1], lw * 0.85, shirt, ink);
+  sleeved(arms[1]);
   dot(ctx, arms[1][2].x, arms[1][2].y, s * 0.55, skin, ink * 0.8);
 
   // head
@@ -238,15 +244,44 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     ctx.lineTo(ex - r, ey + r);
     ctx.stroke();
   } else {
+    // an eye with a white and a pupil, shut now and then or in sleep
+    const shut = b.act === 'sleep' || (performance.now() + ent.id * 977) % 3400 < 130;
+    const down = { x: -Math.cos(ang), y: -Math.sin(ang) };
+    if (shut) {
+      ctx.lineWidth = Math.max(0.6, s * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(ex - fx * s * 0.3, ey - fy * s * 0.3);
+      ctx.lineTo(ex + fx * s * 0.3, ey + fy * s * 0.3);
+      ctx.stroke();
+    } else {
+      dot(ctx, ex, ey, s * 0.36, '#ffffff', ink * 0.35);
+      ctx.fillStyle = INK;
+      ctx.beginPath();
+      ctx.arc(ex + fx * s * 0.1, ey + fy * s * 0.1, Math.max(0.5, s * 0.2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // a rosy cheek
+    ctx.fillStyle = 'rgba(232,96,96,0.45)';
     ctx.beginPath();
-    ctx.arc(ex, ey, Math.max(0.6, s * 0.24), 0, Math.PI * 2);
+    ctx.arc(ex - fx * s * 0.15 + down.x * s * 0.45, ey - fy * s * 0.15 + down.y * s * 0.45, s * 0.26, 0, Math.PI * 2);
     ctx.fill();
   }
-  // frightened or hurting: mouth open
-  if (!dead && (b.panic || b.onFire || b.stun || (b.air ?? 600) < 240)) {
-    ctx.beginPath();
-    ctx.arc(ex - Math.cos(ang) * s * 0.65, ey - Math.sin(ang) * s * 0.65, Math.max(0.6, s * 0.28), 0, Math.PI * 2);
-    ctx.fill();
+  if (!dead) {
+    const mx = ex + fx * s * 0.1 - Math.cos(ang) * s * 0.75;
+    const my = ey + fy * s * 0.1 - Math.sin(ang) * s * 0.75;
+    if (b.panic || b.onFire || b.stun || (b.air ?? 600) < 240) {
+      // frightened or hurting: mouth open
+      dot(ctx, mx, my, s * 0.3, INK, 0);
+    } else {
+      // smiling when life is good, turned down when it is not
+      const bend = ((b.mood ?? 75) - 50) / 50;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = Math.max(0.6, s * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(mx - fx * s * 0.4, my - fy * s * 0.4);
+      ctx.quadraticCurveTo(mx - Math.cos(ang) * s * 0.45 * bend, my - Math.sin(ang) * s * 0.45 * bend, mx + fx * s * 0.4, my + fy * s * 0.4);
+      ctx.stroke();
+    }
   }
   // a hat for their trade
   if (!dead && b.job && b.size === undefined) {
@@ -359,7 +394,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     });
   }
   // what this person is up to
-  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', clear: '✂️' } as Record<string, string>)[b.goal ?? ''];
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : b.gave ? '🎁' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', clear: '✂️' } as Record<string, string>)[b.goal ?? ''];
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

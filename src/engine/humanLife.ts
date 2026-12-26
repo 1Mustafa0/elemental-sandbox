@@ -10,7 +10,7 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCe
  * They drink, eat, gather timber, put up a shelter, tend a small garden and sleep.
  */
 
-import { FIREBREAK, TOOLS, WELL, WELL_ROWS, wellRow } from './humanInvent';
+import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './humanInvent';
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
 export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge';
@@ -276,13 +276,24 @@ const claimed = (people: Entity[], wx: number): boolean =>
       (e.body?.hallX !== undefined && wx + 8 > e.body.hallX - 3 && wx < e.body.hallX + 14)
   );
 
+/** Whether a well already fills within reach of this house. */
+function wellNear(grid: Grid, home: number, floor: number): boolean {
+  for (let x = Math.max(0, home - 30); x <= Math.min(grid.width - 1, home + 55); x++) {
+    const i = floor * grid.width + x;
+    if (grid.type[i] === MAT.STONE && grid.data[i] === WELL_SPRING) return true;
+  }
+  return false;
+}
+
 /** A clear, level spot near home for a well. */
 function beside(grid: Grid, b: BodyState, x: number, y: number, people: Entity[]): boolean {
   for (let r = 0; r <= 60; r++) {
     for (let s = -1; s <= 1; s += 2) {
       const wx = x + r * s;
       const floor = buildingPlot(grid, wx, y, 6, WELL_ROWS, 2, true);
-      if (floor >= 0 && !claimed(people, wx) && canWalk(grid, x, wx + 3, y)) {
+      // nor where someone else has marked out a well of their own
+      const spoken = people.some((e) => e.body !== b && e.body?.wellX !== undefined && Math.abs(e.body.wellX - wx) < 9);
+      if (floor >= 0 && !spoken && !claimed(people, wx) && canWalk(grid, x, wx + 3, y)) {
         b.wellX = wx;
         b.wellY = floor;
         return true;
@@ -466,6 +477,8 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
 
   if (thirst > 75 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
   if (hunger > 85 && pick('eat', seek(grid, x, y, skip, isFood))) return;
+  // the badly hurt rest at home until they mend
+  if (b.health < 65 && door >= 0 && thirst < 60 && hunger < 60 && pick('sleep', door)) return;
   // at night the housed go home to bed
   if (b.night && door >= 0 && thirst < 75 && hunger < 75 && pick('sleep', door)) return;
   if ((b.tired ?? 0) > 70) {
@@ -539,13 +552,35 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     const knows = b.knows ?? 0;
     if (knows & WELL && thirst <= 45 && hunger <= 45) {
       // one well for the village, raised by whoever starts it
-      const other = people.some((e) => e.id !== ent.id && e.body?.wellX !== undefined);
+      const other = people.some((e) => e.id !== ent.id && e.body?.wellX !== undefined && !e.body.fireWell);
       if (!other && (b.wellRows ?? 0) < WELL_ROWS) {
         if (stock < 2) {
           if (fetch()) return;
         } else {
           if (b.wellX === undefined && beside(grid, b, x, y, people)) b.wellRows = 0;
           if (b.wellX !== undefined && pick('invent', b.wellX + 3)) return;
+        }
+      }
+    }
+    // the village well comes first; this one is for the houses
+    if (knows & WELL && people.some((e) => !e.body?.fireWell && (e.body?.wellRows ?? 0) >= WELL_ROWS) && thirst <= 45 && hunger <= 45 && b.home !== undefined && b.homeY !== undefined && (b.wellX === undefined || b.fireWell)) {
+      const home = b.home;
+      // water by the door: one well close to the houses, raised by someone with no well of their own
+      const nobodyElse = !people.some((e) => e.body !== b && e.body?.fireWell && e.body.wellX !== undefined);
+      // one already begun is finished, though its own spring now counts as water nearby
+      const underway = b.fireWell === true && b.wellX !== undefined && (b.wellRows ?? 0) > 0 && (b.wellRows ?? 0) < WELL_ROWS;
+      if (underway || (nobodyElse && !wellNear(grid, home, b.homeY))) {
+        if (!b.fireWell || b.wellX === undefined || (b.wellRows ?? 0) >= WELL_ROWS) {
+          const before = [b.wellX, b.wellY, b.wellRows] as const;
+          if (beside(grid, b, home, y, people) && Math.abs(b.wellX! - home) <= 45) {
+            b.wellRows = 0;
+            b.fireWell = true;
+          } else [b.wellX, b.wellY, b.wellRows] = before;
+        }
+        if (b.fireWell && b.wellX !== undefined && (b.wellRows ?? 0) < WELL_ROWS) {
+          if ((b.stone ?? 0) + (b.wood ?? 0) > 0) {
+            if (pick('invent', b.wellX + 3)) return;
+          } else if (fetch()) return;
         }
       }
     }
@@ -648,7 +683,8 @@ export function liveLife(
   if (goal === 'sleep') {
     b.indoors = atHome;
     b.tired = Math.max(0, (b.tired ?? 0) - 0.07);
-    if (b.tired <= 1 && !b.night) b.goal = undefined;
+    if (b.indoors) b.health = Math.min(100, b.health + 0.03);
+    if (b.tired <= 1 && !b.night && (b.health >= 80 || (b.thirst ?? 0) > 60 || (b.hunger ?? 0) > 60)) b.goal = undefined;
     return 'stay';
   }
   // stone tools make light work of building

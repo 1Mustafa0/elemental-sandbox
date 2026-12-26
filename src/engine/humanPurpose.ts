@@ -1,3 +1,4 @@
+import { bondWith } from './humanBonds';
 import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
 import { Grid } from './grid';
 import { XorShift32 } from './rng';
@@ -186,7 +187,9 @@ export function choosePurpose(
         const h = o.body!;
         const free = h.goal === undefined || isPurpose(h.goal) || h.goal === 'farm';
         if (!free || !canWalk(grid, x, Math.round(h.pts[2].x), y)) continue;
-        if (!best || Math.abs(h.pts[2].x - x) < Math.abs(best.body!.pts[2].x - x)) best = o;
+        // a friend is worth a longer walk
+        const far = (p: Entity) => Math.abs(p.body!.pts[2].x - x) - bondWith(b, p.id);
+        if (!best || far(o) < far(best)) best = o;
       }
       if (!best) continue;
       b.friend = best.id;

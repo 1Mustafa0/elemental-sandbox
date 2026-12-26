@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
 import type { BodyState, Entity } from '../types/sandbox';
 import { HOUSE_COST } from '../engine/humanLife';
+import { bestFriend } from '../engine/humanBonds';
 import { storeOf } from '../engine/humanTown';
 
 const WOMEN = ['Mariam', 'Nour', 'Salma', 'Hana', 'Laila', 'Farida'];
@@ -67,6 +68,12 @@ export function PersonCard({ sim, id, onClose }: { sim: SandboxSimulation; id: n
         <button type="button" onClick={onClose} aria-label="Close" className="px-2 py-0.5 text-slate-300 hover:text-white">✕</button>
       </div>
       <div className="text-amber-200">{doing(b)}</div>
+      <div>
+        <span className="text-slate-400">Feeling: </span>
+        {b.grief ? 'Grieving' : (b.mood ?? 75) >= 70 ? 'Happy' : (b.mood ?? 75) >= 40 ? 'All right' : 'Unhappy'}
+        <span className="text-slate-400"> · Friend: </span>
+        {bestFriend(b) !== undefined ? personName(bestFriend(b)!) : 'none yet'}
+      </div>
       <Meter label="Health" value={b.health} good />
       <Meter label="Thirst" value={b.thirst ?? 0} />
       <Meter label="Hunger" value={b.hunger ?? 0} />

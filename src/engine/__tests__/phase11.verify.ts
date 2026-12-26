@@ -12,7 +12,7 @@ for (const size of ['medium', 'small'] as const) {
   const bodies = () => sim.entities.filter((e) => e.body?.kind === 'human').map((e) => e.body!);
   const knows = () => bodies().reduce((n, b) => n | (b.knows ?? 0), 0);
   for (let t = 0; t < 40000; t++) sim.step();
-  const well = bodies().find((b) => b.wellX !== undefined);
+  const well = bodies().find((b) => b.wellX !== undefined && !b.fireWell);
   let water = 0;
   if (well) for (let y = well.wellY! - 3; y < well.wellY!; y++) for (let x = well.wellX! + 1; x < well.wellX! + 5; x++) if (sim.grid.type[y * sim.width + x] === MAT.WATER) water++;
   console.log(size, 'knows', knows(), 'well', well?.wellX, well?.wellRows, 'water', water, 'health', bodies().map((b) => b.health | 0).join());

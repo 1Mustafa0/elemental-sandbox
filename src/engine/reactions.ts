@@ -1211,13 +1211,15 @@ export function processSpecialReaction(
       const rootY = y + stemBelow + 1;
       // plants need water: they only grow out of wet soil
       const onSoil = rootY < h && grid.type[rootY * w + x] === MAT.WET_SOIL;
-      if (onSoil && stemBelow < maxH && grid.type[i - w] === MAT.EMPTY) {
+      // a tree grows back up through what is left of its own crown
+      const open = grid.type[i - w] === MAT.EMPTY || (id === MAT.TREE && grid.type[i - w] === id && isOrnament(grid.seed[i - w]));
+      if (onSoil && stemBelow < maxH && open) {
         grid.setCell(x, y - 1, id, rng);
         growPart(grid, rng, id, x, y - 1, stemBelow + 1);
       }
     }
     // the tip of a young plant keeps being simulated until it reaches full height
-    if (y > 2 && grid.type[i - w] === MAT.EMPTY) {
+    if (y > 2 && (grid.type[i - w] === MAT.EMPTY || (id === MAT.TREE && isOrnament(grid.seed[i - w])))) {
       const top = maxH;
       let below = 0;
       while (below <= top && y + below + 1 < h && grid.type[i + (below + 1) * w] === id) below++;

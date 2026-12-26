@@ -1,3 +1,4 @@
+import { socialStep } from './humanBonds';
 import { Entity, MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 import type { XorShift32 } from './rng';
@@ -78,6 +79,7 @@ export function villageStep(
 ): void {
   if (tick % 30 === 0) welling(grid, rng, tick % 90 === 0);
   if (tick % 30 !== 0 || entities.length === 0) return;
+  socialStep(entities);
   const people = entities.filter((e) => e.body?.kind === 'human' && e.body.alive);
   if (people.length === 0) return;
 

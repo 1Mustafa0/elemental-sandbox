@@ -244,6 +244,16 @@ export interface BodyLink {
 
 export interface BodyState {
   kind: 'human' | 'crate';
+  /** closeness to other people by entity id, 0..100 */
+  bonds?: Record<number, number>;
+  mood?: number;
+  /** ticks of sorrow left, and whether this death has been felt already */
+  grief?: number;
+  mourned?: boolean;
+  /** ticks left showing that a meal was just handed over */
+  gave?: number;
+  /** the well in hand is the one for the houses */
+  fireWell?: boolean;
   pts: BodyPoint[];
   links: BodyLink[];
   /** relative to water = 10 (see MAT_DENSITY) */
