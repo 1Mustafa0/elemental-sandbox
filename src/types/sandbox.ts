@@ -106,6 +106,7 @@ export const MAT = {
   VINE: 59,
   BAMBOO: 60,
   TREE: 120,
+  WHEAT: 121,
   FLOWER: 61,
   MOSS: 62,
   SEED: 63,
@@ -391,7 +392,7 @@ export interface SaveSlot {
   partB64?: string;
   /** The village store and bridge planks; absent in older saves. */
   weather?: 'auto' | 'clear' | 'rain' | 'winter';
-  store?: { wood: number; stone: number; food: number };
+  store?: { wood: number; stone: number; food: number; grain?: number; field?: { x: number; floor: number; wide: number }; mill?: { x: number; floor: number; rows: number } };
   entities: Entity[];
 }
 

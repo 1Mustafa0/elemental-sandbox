@@ -30,12 +30,19 @@ export interface Store {
   /** Where to go to use it (under the pavilion), or -1 until there is one. */
   x: number;
   floor: number;
+  /** Wheat cut and waiting for the mill; `food` is also the bread it makes. */
+  grain: number;
+  field?: { x: number; floor: number; wide: number };
+  mill?: { x: number; floor: number; rows: number };
+  need: TownNeed;
 }
+export type TownNeed = 'none' | 'water' | 'food' | 'shelter' | 'mill';
+export const emptyStore = (): Store => ({ wood: 0, stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none' });
 export const STORE_LIMIT = { wood: 40, stone: 40, food: 20 };
 const stores = new WeakMap<Grid, Store>();
 export function storeOf(grid: Grid): Store {
   let s = stores.get(grid);
-  if (!s) stores.set(grid, (s = { wood: 0, stone: 0, food: 0, x: -1, floor: -1 }));
+  if (!s) stores.set(grid, (s = emptyStore()));
   return s;
 }
 

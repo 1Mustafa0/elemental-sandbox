@@ -29,7 +29,7 @@ export const PART = {
 } as const;
 
 export const isShapedPlant = (id: number): boolean =>
-  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.TREE || id === MAT.WOOD || id === MAT.STONE;
+  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.TREE || id === MAT.WHEAT || id === MAT.WOOD || id === MAT.STONE;
 
 /** Dressed stone in a house wall: blocks with mortar joints. Shared by both renderers. */
 export const STONE_BLOCK: [number, number, number] = [166, 160, 150];
@@ -46,6 +46,7 @@ export const isOrnament = (part: number): boolean =>
 export function plantHeight(id: MatId, x: number): number {
   if (id === MAT.TREE) return 17 + ((x * 7) % 5);
   if (id === MAT.BAMBOO) return 15 + ((x * 7) % 5);
+  if (id === MAT.WHEAT) return 4 + (x % 2);
   if (id === MAT.FLOWER) return 5 + ((x * 5) % 3);
   return 2 + ((x * 7) % 3);
 }
@@ -81,8 +82,15 @@ export const TREE_PART_COLOR: Record<number, [number, number, number]> = {
   [PART.PETAL_YELLOW]: [94, 172, 68],
 };
 
+export const WHEAT_PART_COLOR: Record<number, [number, number, number]> = {
+  [PART.STEM]: [196, 168, 76],
+  [PART.LEAF]: [160, 170, 70],
+  [PART.CENTER]: [240, 190, 60],
+  [PART.PETAL_YELLOW]: [252, 220, 112],
+};
+
 export const partColor = (id: number, part: number): [number, number, number] | undefined =>
-  id === MAT.TREE ? TREE_PART_COLOR[part] : PART_COLOR[part];
+  id === MAT.TREE ? TREE_PART_COLOR[part] : id === MAT.WHEAT ? WHEAT_PART_COLOR[part] : PART_COLOR[part];
 
 /** Leaf or ornament cells of a tree are not timber. */
 export const isTrunkPart = (part: number): boolean => !isOrnament(part) || part === PART.SIDE || part === PART.SIDE_NODE;
@@ -132,6 +140,16 @@ export function growPart(grid: Grid, rng: XorShift32, id: MatId, x: number, y: n
       const lag = s === side ? 0 : 1;
       if (level === 1 + lag) add(grid, rng, x + s, y, id, PART.LEAF);
       if (level === 2 + lag) add(grid, rng, x + s * 2, y, id, PART.LEAF);
+    }
+  } else if (id === MAT.WHEAT) {
+    if (level === 2) add(grid, rng, x + side, y, id, PART.LEAF);
+    if (level === full) {
+      // a heavy golden ear with its whiskers
+      grid.seed[i] = PART.CENTER;
+      add(grid, rng, x, y - 1, id, PART.CENTER);
+      add(grid, rng, x - 1, y, id, PART.PETAL_YELLOW);
+      add(grid, rng, x + 1, y, id, PART.PETAL_YELLOW);
+      add(grid, rng, x, y - 2, id, PART.PETAL_YELLOW);
     }
   } else if (id === MAT.FLOWER) {
     if (level === 2) add(grid, rng, x + side, y, id, PART.LEAF);

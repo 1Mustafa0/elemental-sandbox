@@ -1,7 +1,8 @@
+import { MILL_WIDE, millDone } from './humanFarm';
 import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawCreature } from './creatureRender';
 import { drawBody } from './bodyRender';
-import { darkness, storeOf, type Store } from './humanTown';
+import { darkness, emptyStore, storeOf, type Store } from './humanTown';
 import { HOUSE_COST } from './humanLife';
 import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
 import { MATERIAL_BY_ID } from '../data/materials';
@@ -96,6 +97,26 @@ function steelShade(x: number, y: number): number {
 }
 
 /** Crates and baskets under the pavilion, as many as the store holds. */
+/** The windmill's sails: cloth on four arms, turning once the tower is up. */
+function drawSails(ctx: CanvasRenderingContext2D, store: Store, tick: number, sx: number, sy: number): void {
+  const m = store.mill;
+  if (!m || !millDone(store)) return;
+  ctx.save();
+  ctx.translate((m.x + MILL_WIDE / 2) * sx, (m.floor - 17) * sy);
+  ctx.scale(sx, sy);
+  ctx.rotate(tick * 0.012);
+  for (let k = 0; k < 4; k++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = '#5c3a22';
+    ctx.fillRect(0, -0.4, 10, 0.8);
+    ctx.fillStyle = 'rgba(244,236,214,0.95)';
+    ctx.fillRect(3, 0.4, 7, 2.4);
+  }
+  ctx.fillStyle = '#2b1c14';
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+}
+
 function drawStore(ctx: CanvasRenderingContext2D, store: Store, sx: number, sy: number): void {
   if (store.x < 0) return;
   const piles: Array<[number, string]> = [[store.wood, '#a9713c'], [store.stone, '#9b968d'], [store.food, '#d9544d']];
@@ -254,7 +275,7 @@ export class SandboxSimulation {
   public clear(): void {
     if (this.restAmbient !== null) this.ambientTemp = this.restAmbient;
     this.grid.clear(this.rng);
-    Object.assign(storeOf(this.grid), { wood: 0, stone: 0, food: 0, x: -1, floor: -1 });
+    Object.assign(storeOf(this.grid), emptyStore());
     setWeatherMode(this.grid, 'auto');
     this.grid.mayHavePortals = false;
     this.entities.length = 0;
@@ -460,6 +481,7 @@ export class SandboxSimulation {
       [MAT.FLOWER]: 2,
       [MAT.BAMBOO]: 3,
       [MAT.TREE]: 6,
+      [MAT.WHEAT]: 7,
       [MAT.VINE]: 4,
       [MAT.MOSS]: 5,
     };
@@ -1503,6 +1525,7 @@ export class SandboxSimulation {
     this.drawSky(ctx, scaleX, scaleY);
     if (people) {
       drawStore(ctx, storeOf(this.grid), scaleX, scaleY);
+      drawSails(ctx, storeOf(this.grid), this.tickCount, scaleX, scaleY);
     }
     if (dark > 0.4) {
       // lamps behind the windows of finished houses
@@ -1748,7 +1771,7 @@ export class SandboxSimulation {
       busB64: u8ToB64(busArr),
       tapMatB64: u8ToB64(tapArr),
       partB64: u8ToB64(this.grid.seed.map((v, i) => (isShapedPlant(this.grid.type[i]) && v >= PART_MIN ? v : 0))),
-      store: { wood: storeOf(this.grid).wood, stone: storeOf(this.grid).stone, food: storeOf(this.grid).food },
+      store: (({ wood, stone, food, grain, field, mill }) => structuredClone({ wood, stone, food, grain, field, mill }))(storeOf(this.grid)),
       entities: this.entities.map(cloneEntity),
     };
   }
@@ -1802,7 +1825,7 @@ export class SandboxSimulation {
     }
 
     this.grid.wakeAllChunks();
-    Object.assign(storeOf(this.grid), slot.store);
+    Object.assign(storeOf(this.grid), structuredClone(slot.store ?? {}));
     this.entities.length = 0;
     for (const e of slot.entities) {
       this.entities.push(cloneEntity(e));

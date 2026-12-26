@@ -637,6 +637,18 @@ export const MaterialIcon: React.FC<MaterialIconProps> = ({
             <line x1="34" y1="11" x2="32" y2="39" />
           </g>
         );
+      case MAT.WHEAT:
+        return (
+          <g stroke="#181a24" strokeWidth="1.2" fill="#f2c14e">
+            {[14, 24, 34].map((x) => (
+              <g key={x}>
+                <line x1={x} y1="20" x2={x} y2="40" stroke="#a8862c" strokeWidth="2.4" />
+                <ellipse cx={x} cy="15" rx="3.6" ry="8" />
+                <line x1={x} y1="7" x2={x} y2="3" stroke="#f2c14e" strokeWidth="1.4" />
+              </g>
+            ))}
+          </g>
+        );
       case MAT.TREE:
         return (
           <g stroke="#181a24" strokeWidth="1.6">

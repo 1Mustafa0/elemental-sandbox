@@ -1,3 +1,4 @@
+import { doFarm, farmWork, isFarmGoal, millDone, reserved } from './humanFarm';
 import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
 import { Grid } from './grid';
 import { XorShift32 } from './rng';
@@ -13,7 +14,7 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCe
 import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './humanInvent';
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
-export type Goal = 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -132,7 +133,7 @@ export const DOOR_X = 5;
 
 /** Plants are walked past, not climbed over. */
 export const isPassablePlant = (id: number): boolean =>
-  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.TREE || id === MAT.VINE || id === MAT.SEED;
+  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.TREE || id === MAT.WHEAT || id === MAT.VINE || id === MAT.SEED;
 
 interface Axes {
   ux: number;
@@ -226,7 +227,7 @@ export function floorOf(grid: Grid, x: number, y: number): number {
 /** Level, clear ground for a house whose left post stands at x. Returns the floor row or -1. */
 export function buildingPlot(grid: Grid, x: number, y: number, wide = WIDE, tall = HOUSE_COST, yard = EAVE + 4, clears = false): number {
   const floor = floorOf(grid, x, y);
-  if (floor < tall + 2) return -1;
+  if (floor < tall + 2 || reserved(grid, x, x + wide)) return -1;
   // not in a hollow: a drained pool would fill up again
   for (let k = 1; k <= 24; k++) {
     for (const cx of [x - yard - k, x + wide + yard + k]) {
@@ -253,7 +254,7 @@ function garden(grid: Grid, home: number, x0: number, y: number, skip: number | 
   let green = 0;
   let spot = -1;
   for (let x = home + WIDE + 4; x <= home + WIDE + 26; x++) {
-    if (skip !== undefined && Math.abs(x - skip) < 6) continue;
+    if ((skip !== undefined && Math.abs(x - skip) < 6) || reserved(grid, x, x + 1)) continue;
     const floor = floorOf(grid, x, y);
     if (floor < 2) continue;
     const id = grid.type[floor * grid.width + x];
@@ -509,6 +510,9 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   if (thirst > 45 && thirst >= hunger && pick('drink', seek(grid, x, y, skip, isDrink))) return;
   if (hunger > 45 && pick('eat', seek(grid, x, y, skip, isFood))) return;
   if (thirst > 45 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
+  // no pavilion store yet: the bread is at the mill
+  const town = storeOf(grid);
+  if (hunger > 45 && town.food > 0 && millDone(town) && pick('bread', town.mill!.x + 5)) return;
   // a damaged home is mended before anything that can wait
   const stock = (b.wood ?? 0) + (b.stone ?? 0);
   const fetch = (): boolean =>
@@ -548,6 +552,8 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       } else if (fetch()) return;
     }
   }
+  // food comes before a roof: a standing crop is brought in even by the unhoused
+  if (!built && town.need === 'food' && thirst <= 45 && farmWork(grid, b, x, y, people, pick, fetch)) return;
   if (!built) {
     const need = HOUSE_COST - (b.built ?? 0);
     if (stock >= need) {
@@ -607,6 +613,7 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     if (knows & FIREBREAK && b.home !== undefined && b.homeY !== undefined && thirst <= 45 && hunger <= 45) {
       if (pick('clear', brush(grid, b.home, b.homeY, skip))) return;
     }
+    if (thirst <= 45 && hunger <= 45 && farmWork(grid, b, x, y, people, pick, fetch)) return;
     if (store.x >= 0 && thirst <= 45 && hunger <= 45) {
       // lay things by for harder days
       if ((b.food ?? 0) >= 2 && store.food < STORE_LIMIT.food && pick('store', store.x)) return;
@@ -645,7 +652,7 @@ export function liveLife(
 
   const dx = b.to - x;
   const reach =
-    goal === 'build' || goal === 'repair' || goal === 'invent' || goal === 'craft' || goal === 'bridge' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 16 : goal === 'follow' ? 6 : 4;
+    goal === 'build' || goal === 'repair' || goal === 'invent' || goal === 'craft' || goal === 'bridge' || goal === 'mill' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 16 : goal === 'follow' ? 6 : 4;
   // nobody lies down in a pool: keep going until they are out of it
   const wetBed = goal === 'sleep' && b.submerged > 0;
   if (Math.abs(dx) > reach || wetBed) {
@@ -715,6 +722,13 @@ export function liveLife(
   const skilled = (building && b.job === 'builder') || (goal === 'farm' && b.job === 'farmer');
   if (beat % workBeat(b, goal === 'farm' ? 'green' : 'craft', skilled ? Math.round(base * 0.7) : base) !== 0) return 'stay';
 
+  if (isFarmGoal(goal)) {
+    doFarm(grid, b, rng, () => {
+      const source = seek(grid, x, y, undefined, isDrink);
+      return source >= 0 && drawWater(grid, source, y, WATERING_CELLS) > 0;
+    });
+    return 'stay';
+  }
   if (goal === 'store') {
     const store = storeOf(grid);
     const have = (b.wood ?? 0) + (b.stone ?? 0);

@@ -1,3 +1,4 @@
+import { townNeed } from './humanFarm';
 import { skyAt, weatherMode } from './weather';
 import { socialStep } from './humanBonds';
 import { Entity, MAT } from '../types/sandbox';
@@ -109,6 +110,7 @@ export function villageStep(
   assignJobs(people);
   const night = isNight(tick);
   const store = storeOf(grid);
+  store.need = townNeed(grid, people);
   store.x = -1;
   for (const e of people) {
     const b = e.body!;

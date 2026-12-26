@@ -264,6 +264,8 @@ export function combustionResidue(id: MatId, rng: XorShift32): MatId {
       return r < 0.55 ? MAT.ASH : r < 0.67 ? MAT.COAL : MAT.SMOKE;
     case MAT.TREE:
       return r < 0.55 ? MAT.ASH : r < 0.65 ? MAT.COAL : MAT.SMOKE;
+    case MAT.WHEAT:
+      return r < 0.4 ? MAT.ASH : MAT.SMOKE;
     case MAT.BAMBOO:
       return r < 0.5 ? MAT.ASH : r < 0.58 ? MAT.COAL : MAT.SMOKE;
     case MAT.COAL:
@@ -1147,7 +1149,7 @@ export function processSpecialReaction(
       }
     }
   } else if (id === MAT.SEED) {
-    // grid.data holds the species: 0 = mixed, 1 grass, 2 flower, 3 bamboo, 4 vine, 5 moss, 6 tree
+    // grid.data holds the species: 0 = mixed, 1 grass, 2 flower, 3 bamboo, 4 vine, 5 moss, 6 tree, 7 wheat
     const species = grid.data[i];
     if (species === 4 || species === 5) {
       for (let d = 0; d < 4; d++) {
@@ -1172,6 +1174,7 @@ export function processSpecialReaction(
         else if (species === 2) plant = MAT.FLOWER;
         else if (species === 3) plant = MAT.BAMBOO;
         else if (species === 6) plant = MAT.TREE;
+        else if (species === 7) plant = MAT.WHEAT;
         else {
           const r = rng.nextFloat();
           plant = r < 0.55 ? MAT.GRASS : r < 0.8 ? MAT.FLOWER : MAT.BAMBOO;
@@ -1182,7 +1185,7 @@ export function processSpecialReaction(
         return true;
       }
     }
-  } else if (id === MAT.GRASS || id === MAT.BAMBOO || id === MAT.FLOWER || id === MAT.TREE) {
+  } else if (id === MAT.GRASS || id === MAT.BAMBOO || id === MAT.FLOWER || id === MAT.TREE || id === MAT.WHEAT) {
     if (dieIfSmothered(grid, rng, x, y)) return true;
     const ornament = isOrnament(grid.seed[i]);
     // leaves that have lost their tree wither away instead of piling up

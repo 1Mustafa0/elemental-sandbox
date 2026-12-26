@@ -1,3 +1,4 @@
+import { reserved } from './humanFarm';
 import { bondWith } from './humanBonds';
 import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
 import { Grid } from './grid';
@@ -73,7 +74,7 @@ const others = (ent: Entity, people: Entity[]): Entity[] =>
 const unhoused = (o: Entity): boolean => (o.body!.built ?? 0) < HOUSE_COST;
 
 /** Where the pavilion goes: wherever it was started, else level ground near home. */
-function hallSite(grid: Grid, b: BodyState, people: Entity[], y: number): boolean {
+export function hallSite(grid: Grid, b: BodyState, people: Entity[], y: number): boolean {
   // homes come first: no public building while a neighbour still needs the ground for one
   if (people.some((o) => o.kind === 'walker' && o.body?.alive && (o.body.built ?? 0) < HOUSE_COST)) return false;
   if (b.hallX !== undefined && b.hallY !== undefined) {
@@ -123,7 +124,7 @@ function shootSpot(grid: Grid, x: number, y: number): number {
     for (const s of [-1, 1]) {
       const cx = x + r * s;
       const floor = floorOf(grid, cx, y);
-      if (floor < 2) continue;
+      if (floor < 2 || reserved(grid, cx - 1, cx + 2)) continue;
       const soil = grid.type[floor * grid.width + cx];
       if ((soil !== MAT.SOIL && soil !== MAT.WET_SOIL) || grid.type[(floor - 1) * grid.width + cx] !== MAT.EMPTY) continue;
       const beside = isGrove(grid, (floor - 1) * grid.width + cx);
@@ -142,7 +143,7 @@ function flowerSpot(grid: Grid, x: number, y: number): number {
     for (const s of [-1, 1]) {
       const cx = x + r * s;
       const floor = floorOf(grid, cx, y);
-      if (floor < 2) continue;
+      if (floor < 2 || reserved(grid, cx - 1, cx + 2)) continue;
       const row = (floor - 1) * grid.width;
       if (grid.type[row + cx] === MAT.FLOWER) near++;
       const soil = grid.type[floor * grid.width + cx];

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
-import { isNight } from '../engine/humanTown';
+import { isNight, storeOf, type TownNeed } from '../engine/humanTown';
 import { seasonOf, WeatherMode } from '../engine/weather';
 
 const MODES: Array<{ id: WeatherMode; icon: string; label: string }> = [
@@ -10,16 +10,23 @@ const MODES: Array<{ id: WeatherMode; icon: string; label: string }> = [
   { id: 'winter', icon: '❄️', label: 'Winter' },
 ];
 
+const NEEDS: Record<TownNeed, string> = { water: '💧 Water', food: '🍎 Food', shelter: '🏠 Homes', mill: '🌬️ Windmill', none: '✅ All met' };
+
 /** A button at the right edge that shows the sky and lets the player choose it. */
 export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState<{ mode: WeatherMode; icon: string; label: string }>({ mode: 'auto', icon: '☀️', label: 'Weather' });
+
+  const [town, setTown] = useState<{ need: TownNeed; grain: number; food: number } | null>(null);
 
   useEffect(() => {
     const read = () => {
       const s = sim();
       if (!s) return;
       const mode = s.weather;
+      const { need, grain, food } = storeOf(s.grid);
+      const lived = s.entities.some((e) => e.body?.kind === 'human' && e.body.alive);
+      setTown((p) => (!lived ? null : p && p.need === need && p.grain === grain && p.food === food ? p : { need, grain, food }));
       const sky = s.sky();
       const icon = sky === 'rain' ? '🌧️' : sky === 'snow' ? '❄️' : isNight(s.tickCount) && s.entities.some((e) => e.body?.kind === 'human' && e.body.alive) ? '🌙' : '☀️';
       const label = mode === 'auto' ? seasonOf(s.tickCount) : MODES.find((m) => m.id === mode)!.label;
@@ -32,6 +39,12 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
 
   return (
     <div className="pointer-events-auto flex flex-col items-end gap-1">
+      {town && (
+        <div className="rounded-lg border border-white/10 bg-[#1b1738]/90 px-3 py-1.5 text-xs text-slate-100 text-right" aria-live="polite">
+          <div>Town needs: <b>{NEEDS[town.need]}</b></div>
+          <div className="text-slate-300">🌾 {town.grain} · 🍞 {town.food}</div>
+        </div>
+      )}
       <button
         onClick={() => setOpen((o) => !o)}
         aria-label="Weather"
