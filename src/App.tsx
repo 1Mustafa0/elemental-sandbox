@@ -750,14 +750,18 @@ export default function App() {
     active: false, d0: 1, cx0: 0, cy0: 0, s0: 1, tx0: 0, ty0: 0,
   });
 
+  /** A wide map can be zoomed out until the whole of it fits across the screen. */
+  const clampZoom = (s: number) => Math.max(1 / (simRef.current ? spanOf(simRef.current) : 1), Math.min(8, s));
+
   const applyView = (s: number, tx: number, ty: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
     const W = rect?.width ?? 0;
     const H = rect?.height ?? 0;
-    const ns = Math.max(1, Math.min(8, s));
+    const ns = clampZoom(s);
     const span = simRef.current ? spanOf(simRef.current) : 1;
     const nx = Math.max(W * (1 - ns * span), Math.min(0, tx));
-    const ny = Math.max(H * (1 - ns), Math.min(0, ty));
+    // zoomed out past the screen's height, the map sits in the middle
+    const ny = ns < 1 ? (H * (1 - ns)) / 2 : Math.max(H * (1 - ns), Math.min(0, ty));
     viewRef.current = { s: ns, tx: nx, ty: ny };
     if (worldRef.current) worldRef.current.style.transform = `translate(${nx}px, ${ny}px) scale(${ns})`;
     setZoomLabel((prev) => (Math.abs(prev - ns) > 0.01 ? ns : prev));
@@ -765,16 +769,19 @@ export default function App() {
 
   applyViewRef.current = applyView;
 
-  /** Move the camera along a wide map by part of a screen. */
-  const slide = (dir: number) => {
-    const W = containerRef.current?.getBoundingClientRect().width ?? 0;
+  /** Zoom about the middle of the screen. */
+  const zoomStep = (factor: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    // hold the ground still, so zooming in never lands on empty sky
     const v = viewRef.current;
-    applyView(v.s, v.tx - dir * W * 0.6, v.ty);
+    const ground = v.ty + rect.height * 0.74 * v.s;
+    zoomAround(rect.width / 2, Math.max(0, Math.min(rect.height * 0.74, ground)), factor);
   };
 
   const zoomAround = (cx: number, cy: number, factor: number) => {
     const v = viewRef.current;
-    const ns = Math.max(1, Math.min(8, v.s * factor));
+    const ns = clampZoom(v.s * factor);
     const wx = (cx - v.tx) / v.s;
     const wy = (cy - v.ty) / v.s;
     applyView(ns, cx - wx * ns, cy - wy * ns);
@@ -823,7 +830,7 @@ export default function App() {
     const d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
     const cx = (a.x + b.x) / 2 - rect.left;
     const cy = (a.y + b.y) / 2 - rect.top;
-    const ns = Math.max(1, Math.min(8, g.s0 * (d / g.d0)));
+    const ns = clampZoom(g.s0 * (d / g.d0));
     const wx = (g.cx0 - g.tx0) / g.s0;
     const wy = (g.cy0 - g.ty0) / g.s0;
     applyView(ns, cx - wx * ns, cy - wy * ns);
@@ -1027,17 +1034,13 @@ export default function App() {
         {personId !== null && gameState === 'PLAYING' && simRef.current && (
           <PersonCard sim={simRef.current} id={personId} onClose={() => setPersonId(null)} />
         )}
-        {wide && gameState !== 'TITLE_MENU' &&
-          ([[-1, 'left-2', '◀', 'Look left'], [1, 'right-2', '▶', 'Look right']] as const).map(([dir, side, arrow, label]) => (
-            <button
-              key={label}
-              onClick={() => slide(dir)}
-              aria-label={label}
-              className={`absolute ${side} bottom-3 z-10 h-11 w-11 rounded-full border border-white/15 bg-[#1b1738]/85 text-sm text-slate-100 cursor-pointer`}
-            >
-              {arrow}
-            </button>
-          ))}
+        {wide && gameState !== 'TITLE_MENU' && (
+          <div className="absolute right-2 bottom-3 z-10 flex flex-col rounded-lg border border-white/15 bg-[#1b1738]/85 overflow-hidden">
+            <button onClick={() => zoomStep(1.5)} aria-label="Zoom in" className="h-11 w-11 text-xl text-slate-100 cursor-pointer">+</button>
+            <button onClick={() => applyView(1, 0, 0)} aria-label="Reset zoom" className="h-9 w-11 text-[11px] text-slate-300 cursor-pointer border-t border-white/10">{zoomLabel.toFixed(1)}×</button>
+            <button onClick={() => zoomStep(1 / 1.5)} aria-label="Zoom out" className="h-11 w-11 text-xl text-slate-100 cursor-pointer border-t border-white/10">−</button>
+          </div>
+        )}
         <div ref={worldRef} className="absolute top-0 bottom-0 left-0 w-full" style={{ transformOrigin: '0 0', willChange: 'transform' }}>
         <canvas
           ref={glCanvasRef}
@@ -1182,7 +1185,7 @@ export default function App() {
               >
                 <Undo2 className="w-4 h-4" />
               </button>
-              {zoomLabel > 1.01 && (
+              {!wide && zoomLabel > 1.01 && (
                 <button
                   onClick={() => applyView(1, 0, 0)}
                   title="Reset zoom"
