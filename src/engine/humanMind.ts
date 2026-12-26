@@ -1,5 +1,6 @@
+import { has } from './techTree';
 import { stageOf } from './humanCivic';
-import { findGap } from './humanTown';
+import { findGap, storeOf } from './humanTown';
 import { floorOf } from './humanLife';
 import { BodyState, Entity, MAT } from '../types/sandbox';
 import { Grid } from './grid';
@@ -165,6 +166,12 @@ function nearestShore(grid: Grid, px: number, py: number, a: Axes): number {
   return 0;
 }
 
+/** Kept fires, then charcoal, make the winter easier to bear. */
+const warmth = (grid: Grid): number => {
+  const store = storeOf(grid);
+  return (has(store, 'fire') ? 0.8 : 1) * (has(store, 'charcoal') ? 0.75 : 1);
+};
+
 /** Whether there is reason to run rather than walk. Only danger moves someone who is worn out. */
 function inAHurry(b: BodyState): boolean {
   const goal = b.goal;
@@ -273,7 +280,7 @@ export function thinkHuman(
 
   // out in the winter the cold creeps in; a roof or a fire drives it out
   const sheltered = b.indoors || around > 30 || !b.winter;
-  b.cold = Math.max(0, Math.min(100, (b.cold ?? 0) + (sheltered ? -0.15 : 0.035 * ((b.knows ?? 0) & 8 ? 0.45 : 1) * (b.trait === 'hardy' ? 0.6 : 1))));
+  b.cold = Math.max(0, Math.min(100, (b.cold ?? 0) + (sheltered ? -0.15 : 0.035 * ((b.knows ?? 0) & 8 ? 0.45 : 1) * (b.trait === 'hardy' ? 0.6 : 1) * warmth(grid))));
   // it wears them down, but winter alone does not kill
   if (b.cold > 95 && b.health > 70) hurt += 0.004;
 

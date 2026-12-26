@@ -447,6 +447,30 @@ export const MaterialIcon: React.FC<MaterialIconProps> = ({
             <rect x="18" y="33" width="2.5" height="2.5" fill="#78350f" stroke="none" />
           </g>
         );
+      case MAT.CLAY:
+        return (
+          <g stroke="#181a24" strokeWidth="2" strokeLinejoin="round">
+            <polygon points="8,36 13,20 23,11 34,16 41,30 36,39 14,40" fill="#c47c52" />
+            <polygon points="23,11 34,16 41,30 36,39 27,28" fill="#9c5a38" stroke="none" />
+            <path d="M16 30l5-5M24 34l6-3M27 20l5 3" stroke="#e8a97c" strokeWidth="3.4" strokeLinecap="round" fill="none" />
+          </g>
+        );
+      case MAT.COPPER_ORE:
+        return (
+          <g stroke="#181a24" strokeWidth="2" strokeLinejoin="round">
+            <polygon points="8,36 13,20 23,11 34,16 41,30 36,39 14,40" fill="#7d8a86" />
+            <polygon points="23,11 34,16 41,30 36,39 27,28" fill="#5d6a68" stroke="none" />
+            <path d="M16 30l5-5M24 34l6-3M27 20l5 3" stroke="#e8883f" strokeWidth="3.4" strokeLinecap="round" fill="none" />
+          </g>
+        );
+      case MAT.IRON_ORE:
+        return (
+          <g stroke="#181a24" strokeWidth="2" strokeLinejoin="round">
+            <polygon points="8,36 13,20 23,11 34,16 41,30 36,39 14,40" fill="#8a7470" />
+            <polygon points="23,11 34,16 41,30 36,39 27,28" fill="#665250" stroke="none" />
+            <path d="M16 30l5-5M24 34l6-3M27 20l5 3" stroke="#c4503a" strokeWidth="3.4" strokeLinecap="round" fill="none" />
+          </g>
+        );
       case MAT.COAL:
         return (
           <g stroke="#181a24" strokeWidth="2">

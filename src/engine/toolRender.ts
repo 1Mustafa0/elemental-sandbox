@@ -7,10 +7,10 @@ const WOOD = '#a8713a';
 const WOOD_LIT = '#d29a5c';
 
 /** Wooden heads are warm and dull, stone ones grey with a bright edge. */
-const HEADS = { 1: ['#c58a4a', '#f0c285'], 2: ['#9aa2ae', '#eef2f7'] } as const;
+const HEADS = { 1: ['#c58a4a', '#f0c285'], 2: ['#9aa2ae', '#eef2f7'], 3: ['#d9783a', '#ffd0a0'], 4: ['#5c6676', '#dfe8f5'] } as const;
 
 export function drawTool(
-  ctx: CanvasRenderingContext2D, shape: ToolShape, level: 1 | 2,
+  ctx: CanvasRenderingContext2D, shape: ToolShape, level: 1 | 2 | 3 | 4,
   x: number, y: number, s: number, dir: number, tilt: number
 ): void {
   const [face, edge] = HEADS[level];

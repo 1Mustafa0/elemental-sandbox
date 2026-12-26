@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
 import { isNight, storeOf, type TownNeed } from '../engine/humanTown';
 import { personName } from '../engine/humanCivic';
+import { RAWS, RAW_ICON, TREE, has, nextTech } from '../engine/techTree';
 import { seasonOf, WeatherMode } from '../engine/weather';
 
 const MODES: Array<{ id: WeatherMode; icon: string; label: string }> = [
@@ -20,6 +21,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
 
   const [logOpen, setLogOpen] = useState(false);
   const [log, setLog] = useState<Array<{ day: number; text: string }>>([]);
+  const [tech, setTech] = useState('');
   const [town, setTown] = useState<{ need: TownNeed; grain: number; food: number; people: number; chief?: number } | null>(null);
 
   useEffect(() => {
@@ -29,6 +31,13 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       const mode = s.weather;
       const { need, grain, food, chief, log: entries = [] } = storeOf(s.grid);
       setLog((p) => (p === entries ? p : entries));
+      const store = storeOf(s.grid);
+      const next = nextTech(store, seasonOf(s.tickCount), () => true);
+      const learned = TREE.filter((t) => has(store, t.id)).map((t) => t.name);
+      const progress = next
+        ? `${next.name} ${RAWS.filter((r) => next.cost[r]).map((r) => `${RAW_ICON[r]} ${Math.min(store.mats?.[r] ?? 0, next.cost[r]!)}/${next.cost[r]}`).join(' ')}`
+        : 'all learned';
+      setTech(`${learned.length ? learned.join(' ✓ · ') + ' ✓\n' : ''}Next: ${progress}`);
       // the village controls exist only while somebody lives on the map
       const people = s.entities.filter((e) => e.body?.kind === 'human' && e.body.alive).length;
       if (!people) setLogOpen(false);
@@ -92,7 +101,8 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
             👥 {town.people} · 🌾 {town.grain} · 🍞 {town.food}
             {town.chief !== undefined && <> · 👑 {personName(town.chief)}</>}
           </div>
-          <ol className="max-h-44 overflow-y-auto border-t border-white/10 pt-1.5 space-y-1">
+          <div className="whitespace-pre-line border-t border-white/10 pt-1.5">🔬 {tech}</div>
+          <ol className="max-h-36 overflow-y-auto border-t border-white/10 pt-1.5 space-y-1">
             {log.length === 0 && <li className="text-slate-400">Nothing has happened yet.</li>}
             {[...log].reverse().map((l, i) => (
               <li key={log.length - i}>

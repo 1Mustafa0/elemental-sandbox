@@ -1,3 +1,4 @@
+import { learn, metalAge } from './techTree';
 /**
  * The life of the village as a community: ages and families, a chief who shares out the work,
  * what each person hopes for, and a log of what has happened.
@@ -136,6 +137,9 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
     for (const o of people) if (o.body!.spouse === e.id) o.body!.spouse = undefined;
   }
   if (people.length === 0) return;
+
+  for (const t of learn(store)) note(store, tick, `🔬 The village learned ${t.name}: ${t.gives}`);
+  for (const e of people) e.body!.metal = metalAge(store);
 
   for (const e of people) {
     const b = e.body!;

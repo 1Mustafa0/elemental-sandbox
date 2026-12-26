@@ -14,7 +14,8 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCe
 import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './humanInvent';
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge';
+import { RAWS, foodRoom, has, isSeam, nextTech, short, type Raw } from './techTree';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -572,6 +573,23 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       } else if (fetch()) return;
     }
   }
+  // learning: fetch what the next step of the tree is short of, a couple of people at a time
+  const camp = store.x >= 0 ? store.x : door;
+  if (built && camp >= 0 && thirst <= 45 && hunger <= 45 && !b.night && (b.tired ?? 0) <= 60) {
+    if (b.haul) {
+      if (pick('haul', camp)) return;
+    } else if (b.size === undefined && people.filter((e) => e.id !== ent.id && (e.body?.goal === 'mine' || e.body?.goal === 'haul')).length < 2) {
+      const at: Partial<Record<Raw, number>> = {};
+      const find = (raw: Raw): number =>
+        (at[raw] ??= seek(grid, x, y, skip, raw === 'wood' ? isTimber : raw === 'stone' ? isStone : isSeam(raw)));
+      const next = nextTech(store, store.marks?.season ?? '', (raw) => find(raw) >= 0);
+      const want = next && RAWS.find((r) => short(store, next, r) > 0);
+      if (want) {
+        b.seeking = want;
+        if (pick('mine', find(want))) return;
+      }
+    }
+  }
   // food comes before a roof: a standing crop is brought in even by the unhoused
   if (!built && town.need === 'food' && thirst <= 45 && farmWork(grid, b, x, y, people, pick, fetch)) return;
   if (!built) {
@@ -636,9 +654,9 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     if (thirst <= 45 && hunger <= 45 && farmWork(grid, b, x, y, people, pick, fetch)) return;
     if (store.x >= 0 && thirst <= 45 && hunger <= 45) {
       // lay things by for harder days
-      if ((b.food ?? 0) >= 2 && store.food < STORE_LIMIT.food && pick('store', store.x)) return;
+      if ((b.food ?? 0) >= 2 && store.food < foodRoom(store, STORE_LIMIT.food) && pick('store', store.x)) return;
       if (stock >= 4 && store.wood + store.stone < STORE_LIMIT.wood && pick('store', store.x)) return;
-      if (b.job === 'farmer' && store.food < STORE_LIMIT.food && (b.food ?? 0) < 2 && pick('harvest', seek(grid, x, y, skip, isFood))) return;
+      if (b.job === 'farmer' && store.food < foodRoom(store, STORE_LIMIT.food) && (b.food ?? 0) < 2 && pick('harvest', seek(grid, x, y, skip, isFood))) return;
       if (b.job === 'gatherer' && store.wood < 20 && stock < 4 && fetch()) return;
     }
     if (b.home !== undefined && !isPurpose(b.goal) && pick('farm', garden(grid, b.home, x, y, skip))) return;
@@ -740,13 +758,39 @@ export function liveLife(
   const building = goal === 'build' || goal === 'repair' || goal === 'invent';
   const base = building ? [34, 24, 16][tier(b, 'axe')] : goal === 'farm' ? [28, 20, 14][tier(b, 'hoe')] : 28;
   const skilled = (building && b.job === 'builder') || (goal === 'farm' && b.job === 'farmer');
-  if (beat % workBeat(b, goal === 'farm' ? 'green' : 'craft', skilled ? Math.round(base * 0.7) : base) !== 0) return 'stay';
+  if (beat % workBeat(b, goal === 'farm' ? 'green' : 'craft', Math.round((skilled ? base * 0.7 : base) * (b.metal === 2 ? 0.75 : 1))) !== 0) return 'stay';
 
   if (isFarmGoal(goal)) {
     doFarm(grid, b, rng, () => {
       const source = seek(grid, x, y, undefined, isDrink);
       return source >= 0 && drawWater(grid, source, y, WATERING_CELLS) > 0;
     });
+    return 'stay';
+  }
+  if (goal === 'mine') {
+    const raw = (b.seeking ?? 'wood') as Raw;
+    const want = raw === 'wood' ? isTimber : raw === 'stone' ? isStone : isSeam(raw);
+    let i = -1;
+    for (let r = 0; r <= 5 && i < 0; r++) {
+      i = inColumn(grid, b.to + r, y, want);
+      if (i < 0) i = inColumn(grid, b.to - r, y, want);
+    }
+    if (i >= 0) {
+      const cx = i % grid.width;
+      const cy = (i / grid.width) | 0;
+      grid.eraseCell(cx, cy);
+      grid.wakeCell(cx, cy);
+      b.haul = { kind: raw, n: 2 + (b.metal ?? 0) };
+      practise(b, 'craft', 0.3);
+    }
+    b.goal = undefined;
+    return 'stay';
+  }
+  if (goal === 'haul') {
+    const store = storeOf(grid);
+    if (b.haul) (store.mats ??= {})[b.haul.kind] = (store.mats[b.haul.kind] ?? 0) + b.haul.n;
+    b.haul = undefined;
+    b.goal = undefined;
     return 'stay';
   }
   if (goal === 'store') {
@@ -774,7 +818,7 @@ export function liveLife(
           b[kind] = (b[kind] ?? 0) - give;
         }
       }
-      const meals = Math.min(b.food ?? 0, STORE_LIMIT.food - store.food);
+      const meals = Math.min(b.food ?? 0, foodRoom(store, STORE_LIMIT.food) - store.food);
       store.food += meals;
       b.food = (b.food ?? 0) - meals;
     }
@@ -960,7 +1004,7 @@ export function liveLife(
   } else {
     const kind = stony ? 'stone' : 'wood';
     b.quarry = stony;
-    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0);
+    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0) + (b.metal ?? 0);
     // a housed person fetches for others, so takes a proper load
     if ((b.wood ?? 0) + (b.stone ?? 0) >= ((b.built ?? 0) >= HOUSE_COST ? 6 : HOUSE_COST - (b.built ?? 0))) b.goal = undefined;
   }

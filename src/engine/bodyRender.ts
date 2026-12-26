@@ -355,16 +355,19 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
       job === 'dig' ? ['shovel', 'shovel']
       : job === 'farm' || job === 'plant' || job === 'clear' || job === 'sow' ? ['hoe', 'hoe']
       : job === 'reap' || job === 'harvest' ? ['hoe', 'sickle']
+      : job === 'mine' ? ['pick', 'pick']
       : job === 'wood' ? (b.quarry ? ['pick', 'pick'] : ['axe', 'axe'])
       : job === 'build' || job === 'repair' || job === 'invent' || job === 'project' || job === 'mill' || job === 'bridge' ? ['axe', 'hammer']
       : job === 'craft' && b.making ? [b.making, b.making]
       : [undefined, 'axe'];
-    const level = made ? (b[made] ?? 0) : 0;
+    // a seam can be worked with a borrowed wooden pick
+      const level = made ? (b[made] ?? (job === 'mine' ? 1 : 0)) : 0;
     if (level > 0) {
       const hand = P[H_R_HAND];
       // swung while they work, carried over the shoulder on the way there
       const tilt = b.act === 'work' ? 0.75 + Math.sin(performance.now() / 110) * 0.6 : -0.6;
-      drawTool(ctx, shape, level as 1 | 2, hand.x, hand.y, s, dir, tilt);
+      // once the village works metal, heads are copper and then iron
+      drawTool(ctx, shape, (b.metal ? b.metal + 2 : level) as 1 | 2 | 3 | 4, hand.x, hand.y, s, dir, tilt);
     }
   }
   // flames licking a burning person
@@ -381,7 +384,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     });
   }
   // what this person is up to
-  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? ''];
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', mine: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? ''];
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

@@ -120,6 +120,18 @@ export const PRESETS: PresetDefinition[] = [
         for (let k = 0; k < 6; k++) rect(343 + k * 3, ground - 2 - (k % 3), 343 + k * 3, ground - 1, MAT.GRASS);
       }
 
+      // seams of raw material lying on the open ground beyond the houses
+      if (w > 340) {
+        const seam = (x0: number, id: MatId) => {
+          rect(x0, ground - 1, x0 + 7, ground - 1, id);
+          rect(x0 + 1, ground - 2, x0 + 6, ground - 2, id);
+        };
+        seam(252, MAT.CLAY);
+        seam(264, MAT.COAL);
+        seam(276, MAT.COPPER_ORE);
+        seam(288, MAT.IRON_ORE);
+      }
+
       // wild food
       const tuft = (x: number, tall: number) => {
         rect(x, ground - tall, x, ground - 1, MAT.GRASS);

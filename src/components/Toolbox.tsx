@@ -16,8 +16,9 @@ interface ToolboxProps {
   onOpenSettings: () => void;
 }
 
-const TABS: Array<{ id: ToolboxCategory | 'all'; label: string; color: string }> = [
+const TABS: Array<{ id: ToolboxCategory | 'all' | 'raw'; label: string; color: string }> = [
   { id: 'all', label: 'All', color: '#e7e5f5' },
+  { id: 'raw', label: 'Raw', color: '#e8b98a' },
   { id: 'solid', label: 'Solid', color: '#ffffff' },
   { id: 'powder', label: 'Powder', color: '#d9ff8f' },
   { id: 'liquid', label: 'Liquid', color: '#7be3ff' },
@@ -46,11 +47,11 @@ const ToolboxImpl: React.FC<ToolboxProps> = ({
   onOpenSettings,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [tab, setTab] = useState<ToolboxCategory | 'all'>('all');
+  const [tab, setTab] = useState<ToolboxCategory | 'all' | 'raw'>('all');
 
   // Exclude pinned tools from main scrolling pool so there are no duplicates
   const scrollableMaterials = TOOLBOX_MATERIALS.filter(
-    (m) => !PINNED_IDS.has(m.id) && (tab === 'all' || m.category === tab || m.id === selectedId)
+    (m) => !PINNED_IDS.has(m.id) && (tab === 'all' || (tab === 'raw' ? m.raw : m.category === tab) || m.id === selectedId)
   );
   const present = new Set(TOOLBOX_MATERIALS.map((m) => m.category));
   const selectedName = TOOLBOX_MATERIALS.find((m) => m.id === selectedId)?.name ?? '';
@@ -65,7 +66,7 @@ const ToolboxImpl: React.FC<ToolboxProps> = ({
   return (
     <div className="w-full bg-[#16132b] border-t-2 border-[#0e0c1e] flex flex-col shrink-0 select-none z-20">
       <div className="flex items-center gap-1 px-2 py-1 overflow-x-auto toolbox-scroll border-b border-[#0e0c1e] bg-[#1d1938]">
-        {TABS.filter((x) => x.id === 'all' || present.has(x.id as ToolboxCategory)).map((x) => (
+        {TABS.filter((x) => x.id === 'all' || x.id === 'raw' || present.has(x.id as ToolboxCategory)).map((x) => (
           <button
             key={x.id}
             onClick={() => setTab(x.id)}

@@ -107,6 +107,9 @@ export const MAT = {
   BAMBOO: 60,
   TREE: 120,
   WHEAT: 121,
+  CLAY: 122,
+  COPPER_ORE: 123,
+  IRON_ORE: 124,
   FLOWER: 61,
   MOSS: 62,
   SEED: 63,
@@ -188,6 +191,8 @@ export interface MaterialDef {
   key: string;
   name: string;
   category: ToolboxCategory;
+  /** Also listed under the Raw tab: it can be dug up and worked. */
+  raw?: boolean;
   state: MaterialState;
   properties: MaterialProperty[];
   color: [number, number, number];
@@ -334,6 +339,12 @@ export interface BodyState {
   dream?: string;
   dreamDone?: boolean;
   chief?: boolean;
+  /** Material being carried home from a seam. */
+  haul?: { kind: string; n: number };
+  /** The village's metal: 1 copper, 2 iron. */
+  metal?: number;
+  /** The raw material they set out to dig. */
+  seeking?: string;
   /** Has thought of something themselves. */
   thought?: boolean;
   roofNoted?: boolean;
