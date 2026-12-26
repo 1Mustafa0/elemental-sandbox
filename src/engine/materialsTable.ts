@@ -310,6 +310,9 @@ function isSpecialReactionId(id: MatId): boolean {
     id === MAT.FUSE ||
     id === MAT.WICK ||
     id === MAT.COAL ||
+    id === MAT.CLAY ||
+    id === MAT.COPPER_ORE ||
+    id === MAT.IRON_ORE ||
     id === MAT.FIRE ||
     id === MAT.BLUE_FIRE ||
     id === MAT.SMOKE ||

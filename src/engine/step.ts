@@ -1317,6 +1317,14 @@ function stepThermals(
 
           if (MAT_HAS_IGNITE[id] && tq >= MAT_IGNITE_HEAT_Q[id]) {
             chunkStillHasThermal = true;
+            // Shut away from air, wood and coal cannot catch; the wood bakes into charcoal
+            if ((id === MAT.WOOD || id === MAT.COAL) && grid.data[i] === 0 && sealedFromAir(grid, x, y)) {
+              if (id === MAT.WOOD && rng.chance(0.02)) {
+                types[i] = MAT.COAL;
+                grid.wakeCell(x, y);
+              }
+              continue;
+            }
             const excessC = HEAT_Q_TO_C[tq] - HEAT_Q_TO_C[MAT_IGNITE_HEAT_Q[id]];
             if (rng.chance(transitionProb(MAT_IGNITE_PROB[id], excessC))) {
               const mode = MAT_IGNITE_MODE[id];
@@ -1754,6 +1762,17 @@ function stepEntities(
   }
 }
 
+function sealedFromAir(grid: Grid, x: number, y: number): boolean {
+  for (let d = 0; d < 4; d++) {
+    const nx = x + (d === 0 ? 1 : d === 1 ? -1 : 0);
+    const ny = y + (d === 2 ? 1 : d === 3 ? -1 : 0);
+    if (!grid.inBounds(nx, ny)) continue;
+    const n = grid.type[ny * grid.width + nx];
+    if (n === MAT.EMPTY || n === MAT.FIRE || n === MAT.BLUE_FIRE || n === MAT.SMOKE || n === MAT.STEAM) return false;
+  }
+  return true;
+}
+
 /**
  * Executes one fixed simulation step across ordered passes:
  * 1. Prepare dirty chunks & clear per-tick flags in awake chunks
@@ -1763,6 +1782,7 @@ function stepEntities(
  * 5. Game of Life (awake chunks, every GOL_CADENCE_TICKS)
  * 6. Entities & creatures
  */
+
 export function executeSimulationTick(
   grid: Grid,
   rng: XorShift32,

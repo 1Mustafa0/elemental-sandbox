@@ -13,6 +13,7 @@ import {
   STATE_LIQUID,
   STATE_POWDER,
   celsiusToHeatQ,
+  HEAT_Q_TO_C,
   heatQToCelsius,
   STATE_SOLID,
 } from './materialsTable';
@@ -486,6 +487,54 @@ function pushLiquid(grid: Grid, rng: XorShift32, tick: number, from: number, id:
   }
 }
 
+/**
+ * Ore is metal locked to oxygen: it takes carbon as well as heat to free it. Burning coal
+ * (or coal beside very hot ore) takes the oxygen and leaves as gas. Iron needs a fuller
+ * charge of coal than copper.
+ */
+function smeltOre(grid: Grid, rng: XorShift32, x: number, y: number, i: number, id: MatId): boolean {
+  const iron = id === MAT.IRON_ORE;
+  const hot = HEAT_Q_TO_C[grid.heat[i]] >= (iron ? 1200 : 1000);
+  let burning = 0;
+  let cx = -1;
+  let cy = -1;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!grid.inBounds(nx, ny)) continue;
+      const ni = ny * grid.width + nx;
+      if (grid.type[ni] !== MAT.COAL) continue;
+      if (grid.data[ni] > 0) burning++;
+      else if (!hot) continue;
+      cx = nx;
+      cy = ny;
+    }
+  }
+  if (cx < 0 || !(hot || burning >= (iron ? 2 : 1))) return false;
+  grid.wakeCell(x, y);
+  if (!rng.chance(iron ? 0.03 : 0.08)) return false;
+  grid.setCell(x, y, iron ? MAT.MOLTEN_METAL : MAT.MOLTEN_COPPER, rng, iron ? 1600 : 1200);
+  grid.setCell(cx, cy, MAT.SMOKE, rng, 300);
+  return true;
+}
+
+/** A flame or bed of burning coal beside clay slowly bakes it into brick. */
+function fireClay(grid: Grid, rng: XorShift32, x: number, y: number): boolean {
+  for (let d = 0; d < 4; d++) {
+    const nx = x + DX4[d];
+    const ny = y + DY4[d];
+    if (!grid.inBounds(nx, ny)) continue;
+    const ni = ny * grid.width + nx;
+    const n = grid.type[ni];
+    if (n !== MAT.FIRE && n !== MAT.BLUE_FIRE && !(n === MAT.COAL && grid.data[ni] > 0)) continue;
+    if (!rng.chance(0.12)) return false;
+    grid.setCell(x, y, MAT.WALL, rng, 500);
+    return true;
+  }
+  return false;
+}
+
 export function processSpecialReaction(
   grid: Grid,
   rng: XorShift32,
@@ -499,6 +548,9 @@ export function processSpecialReaction(
 ): boolean {
   const w = grid.width;
   const h = grid.height;
+
+  if (id === MAT.COPPER_ORE || id === MAT.IRON_ORE) return smeltOre(grid, rng, x, y, i, id);
+  if (id === MAT.CLAY) return fireClay(grid, rng, x, y);
 
   if (id === MAT.TAP) {
     if (disabled) return true;
