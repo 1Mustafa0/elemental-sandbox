@@ -325,6 +325,19 @@ export interface BodyState {
   stone?: number;
   /** Out of sight inside their own house. */
   indoors?: boolean;
+  /** Life in the community (humanCivic.ts). */
+  age?: number;
+  young?: boolean;
+  family?: number;
+  spouse?: number;
+  trait?: string;
+  dream?: string;
+  dreamDone?: boolean;
+  chief?: boolean;
+  /** Has thought of something themselves. */
+  thought?: boolean;
+  roofNoted?: boolean;
+  deathNoted?: boolean;
   /** Children: size below 1 while growing, and whom they stay with. */
   size?: number;
   parent?: number;
@@ -392,7 +405,7 @@ export interface SaveSlot {
   partB64?: string;
   /** The village store and bridge planks; absent in older saves. */
   weather?: 'auto' | 'clear' | 'rain' | 'winter';
-  store?: { wood: number; stone: number; food: number; grain?: number; field?: { x: number; floor: number; wide: number }; mill?: { x: number; floor: number; rows: number } };
+  store?: { wood: number; stone: number; food: number; grain?: number; field?: { x: number; floor: number; wide: number }; mill?: { x: number; floor: number; rows: number }; chief?: number; log?: Array<{ day: number; text: string }>; vacant?: Array<{ x: number; floor: number }>; ideas?: number; marks?: { field?: boolean; mill?: boolean; fire?: boolean; season?: string } };
   entities: Entity[];
 }
 

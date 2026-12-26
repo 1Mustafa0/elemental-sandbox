@@ -57,7 +57,7 @@ export function socialStep(entities: Entity[]): void {
     if (b.gave) b.gave = Math.max(0, b.gave - 30);
     for (const o of people) {
       if (o === e || Math.abs(o.body!.pts[2].x - b.pts[2].x) > 10 || b.alarm !== undefined) continue;
-      warm(b, o.id, b.act === 'talk' ? 1.5 : 0.25);
+      warm(b, o.id, (b.act === 'talk' ? 1.5 : 0.25) * (b.trait === 'friendly' ? 2 : 1));
     }
     b.mood = (b.mood ?? 75) + (moodTarget(b) - (b.mood ?? 75)) * 0.1;
   }

@@ -17,6 +17,8 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState<{ mode: WeatherMode; icon: string; label: string }>({ mode: 'auto', icon: '☀️', label: 'Weather' });
 
+  const [logOpen, setLogOpen] = useState(false);
+  const [log, setLog] = useState<Array<{ day: number; text: string }>>([]);
   const [town, setTown] = useState<{ need: TownNeed; grain: number; food: number } | null>(null);
 
   useEffect(() => {
@@ -24,7 +26,8 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       const s = sim();
       if (!s) return;
       const mode = s.weather;
-      const { need, grain, food } = storeOf(s.grid);
+      const { need, grain, food, log: entries = [] } = storeOf(s.grid);
+      setLog((p) => (p === entries ? p : entries));
       const lived = s.entities.some((e) => e.body?.kind === 'human' && e.body.alive);
       setTown((p) => (!lived ? null : p && p.need === need && p.grain === grain && p.food === food ? p : { need, grain, food }));
       const sky = s.sky();
@@ -73,6 +76,26 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
             </button>
           ))}
         </div>
+      )}
+      {town && (
+        <button
+          onClick={() => setLogOpen((o) => !o)}
+          aria-expanded={logOpen}
+          className="h-11 px-3 rounded-lg border border-white/10 bg-[#1b1738]/90 text-xs text-slate-100 cursor-pointer"
+        >
+          📜 Village log
+        </button>
+      )}
+      {town && logOpen && (
+        <ol className="w-[min(78vw,300px)] max-h-56 overflow-y-auto rounded-lg border border-white/10 bg-[#14112b]/95 p-2 text-[11px] leading-snug text-slate-100 space-y-1">
+          {log.length === 0 && <li className="text-slate-400">Nothing has happened yet.</li>}
+          {[...log].reverse().map((l, i) => (
+            <li key={log.length - i}>
+              <span className="text-slate-400">Day {l.day} · </span>
+              {l.text}
+            </li>
+          ))}
+        </ol>
       )}
     </div>
   );

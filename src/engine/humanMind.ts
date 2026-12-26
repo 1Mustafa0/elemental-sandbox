@@ -1,3 +1,4 @@
+import { stageOf } from './humanCivic';
 import { findGap } from './humanTown';
 import { floorOf } from './humanLife';
 import { BodyState, Entity, MAT } from '../types/sandbox';
@@ -260,7 +261,7 @@ export function thinkHuman(
 
   // out in the winter the cold creeps in; a roof or a fire drives it out
   const sheltered = b.indoors || around > 30 || !b.winter;
-  b.cold = Math.max(0, Math.min(100, (b.cold ?? 0) + (sheltered ? -0.15 : 0.035)));
+  b.cold = Math.max(0, Math.min(100, (b.cold ?? 0) + (sheltered ? -0.15 : 0.035 * ((b.knows ?? 0) & 8 ? 0.45 : 1) * (b.trait === 'hardy' ? 0.6 : 1))));
   // it wears them down, but winter alone does not kill
   if (b.cold > 95 && b.health > 70) hurt += 0.004;
 
@@ -392,7 +393,8 @@ export function thinkHuman(
   // caught off balance: stop and find their feet before going on
   const lean = (pts[HEAD].x - pelvis.x) * a.ux + (pts[HEAD].y - pelvis.y) * a.uy;
   if (grounded && lean < 4.2) return 0;
-  const pace = b.health < 35 ? 0.45 : b.health < 70 ? 0.7 : 1;
+  // the old take their time
+  const pace = (b.health < 35 ? 0.45 : b.health < 70 ? 0.7 : 1) * (stageOf(b) === 'Elder' ? 0.8 : 1);
   // fetching water or earth for a fire is done at a run
   const rushing = plan === 'walk' && b.alarmFire === true && b.size === undefined && (b.goal === 'drink' || b.goal === 'douse' || b.goal === 'dig');
   return running || rushing ? pace * 1.8 : pace;

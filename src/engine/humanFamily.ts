@@ -1,3 +1,4 @@
+import { civicStep } from './humanCivic';
 import { townNeed } from './humanFarm';
 import { skyAt, weatherMode } from './weather';
 import { socialStep } from './humanBonds';
@@ -111,6 +112,7 @@ export function villageStep(
   const night = isNight(tick);
   const store = storeOf(grid);
   store.need = townNeed(grid, people);
+  civicStep(entities, grid, tick);
   store.x = -1;
   for (const e of people) {
     const b = e.body!;
@@ -132,12 +134,17 @@ export function villageStep(
   for (const mother of people) {
     if (mother.id % 2 !== 0 || !settled(mother)) continue;
     const b = mother.body!;
-    if (!people.some((e) => e.id % 2 === 1 && settled(e) && Math.abs(e.body!.pts[2].x - b.pts[2].x) < 100)) continue;
+    if (!people.some((e) => e.id === b.spouse && settled(e) && Math.abs(e.body!.pts[2].x - b.pts[2].x) < 120)) continue;
     // the wait starts once there is a household to raise a child in
     if (b.birthWait === undefined) b.birthWait = BIRTH_EVERY / 2;
     if ((b.birthWait -= 30) > 0) continue;
     b.birthWait = BIRTH_EVERY + rng.nextInt(1800);
-    const child = spawn('walker', b.pts[2].x + (rng.chance(0.5) ? 3 : -3), b.pts[2].y - 1);
+    // never set a newborn down over a drop: beside the mother only where there is ground
+    const side = rng.chance(0.5) ? 3 : -3;
+    const solid = (cx: number): boolean => b.homeY !== undefined && grid.inBounds(cx, b.homeY) && grid.type[b.homeY * grid.width + cx] !== MAT.EMPTY;
+    const at = [side, -side, 0].map((d) => Math.round(b.pts[2].x) + d).find(solid);
+    if (at === undefined) continue;
+    const child = spawn('walker', at, b.pts[2].y - 1);
     if (!child?.body) continue;
     child.body.size = CHILD_SIZE;
     child.body.parent = mother.id;

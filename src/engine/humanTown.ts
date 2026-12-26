@@ -1,3 +1,4 @@
+import { isPassablePlant } from './humanLife';
 import { BodyState, Entity, MAT } from '../types/sandbox';
 import { PART } from './plantShape';
 import type { Grid } from './grid';
@@ -35,9 +36,15 @@ export interface Store {
   field?: { x: number; floor: number; wide: number };
   mill?: { x: number; floor: number; rows: number };
   need: TownNeed;
+  chief?: number;
+  log?: Array<{ day: number; text: string }>;
+  /** Finished houses left empty by a couple who moved in together. */
+  vacant?: Array<{ x: number; floor: number }>;
+  ideas?: number;
+  marks?: { field?: boolean; mill?: boolean; fire?: boolean; season?: string };
 }
 export type TownNeed = 'none' | 'water' | 'food' | 'shelter' | 'mill';
-export const emptyStore = (): Store => ({ wood: 0, stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none' });
+export const emptyStore = (): Store => ({ wood: 0, stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {} });
 export const STORE_LIMIT = { wood: 40, stone: 40, food: 20 };
 const stores = new WeakMap<Grid, Store>();
 export function storeOf(grid: Grid): Store {
@@ -78,7 +85,7 @@ const GAP_DEPTH = 7;
 const MAX_SPAN = 40;
 const firm = (grid: Grid, x: number, y: number): boolean => {
   const id = grid.type[y * grid.width + x];
-  return id !== MAT.EMPTY && id !== MAT.WATER && id !== MAT.SALT_WATER && id !== MAT.FIRE && id !== MAT.STEAM && id !== MAT.SMOKE;
+  return id !== MAT.EMPTY && id !== MAT.WATER && id !== MAT.SALT_WATER && id !== MAT.FIRE && id !== MAT.STEAM && id !== MAT.SMOKE && !isPassablePlant(id); // nothing to stand on
 };
 
 /** A deep gap just ahead with a far side within reach: its first and last open columns. */

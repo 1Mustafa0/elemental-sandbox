@@ -940,7 +940,7 @@ export function liveLife(
   } else {
     const kind = stony ? 'stone' : 'wood';
     b.quarry = stony;
-    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0);
+    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0);
     // a housed person fetches for others, so takes a proper load
     if ((b.wood ?? 0) + (b.stone ?? 0) >= ((b.built ?? 0) >= HOUSE_COST ? 6 : HOUSE_COST - (b.built ?? 0))) b.goal = undefined;
   }

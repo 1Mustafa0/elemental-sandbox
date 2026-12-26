@@ -1,3 +1,4 @@
+import { stageOf } from './humanCivic';
 import { Entity } from '../types/sandbox';
 import {
   H_HEAD,
@@ -216,7 +217,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     const back = Math.atan2(hd.y - nk.y, hd.x - nk.x) - (Math.PI / 2) * dir;
     const bx = hd.x + Math.cos(back) * s * 0.8;
     const by = hd.y + Math.sin(back) * s * 0.8;
-    limb(ctx, [{ x: bx, y: by }, { x: bx + (nk.x - hd.x) * 1.1, y: by + (nk.y - hd.y) * 1.1 }], s * 1.3, ent.id % 4 === 0 ? '#3b2a1e' : '#8a4b22', ink * 0.5);
+    limb(ctx, [{ x: bx, y: by }, { x: bx + (nk.x - hd.x) * 1.1, y: by + (nk.y - hd.y) * 1.1 }], s * 1.3, stageOf(b) === 'Elder' ? '#d9d9e0' : ent.id % 4 === 0 ? '#3b2a1e' : '#8a4b22', ink * 0.5);
   }
   dot(ctx, hd.x, hd.y, s * 1.35, skin, ink);
   // hair cap oriented away from the neck
@@ -225,7 +226,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   ctx.arc(hd.x, hd.y, s * 1.35, ang - 1.35, ang + 1.35);
   ctx.lineTo(hd.x, hd.y);
   ctx.closePath();
-  ctx.fillStyle = woman ? (ent.id % 4 === 0 ? '#3b2a1e' : '#8a4b22') : ent.id % 4 === 1 ? '#2a1d16' : '#c9932f';
+  ctx.fillStyle = stageOf(b) === 'Elder' ? '#d9d9e0' : woman ? (ent.id % 4 === 0 ? '#3b2a1e' : '#8a4b22') : ent.id % 4 === 1 ? '#2a1d16' : '#c9932f';
   ctx.fill();
   // face: eye on the facing side, X eyes when dead
   const fx = Math.cos(ang + Math.PI / 2) * dir;
@@ -284,7 +285,19 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     }
   }
   // a hat for their trade
-  if (!dead && b.job && b.size === undefined) {
+  if (!dead && b.chief && b.size === undefined) {
+    // the chief's crown
+    ctx.fillStyle = '#ffd447';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(0.5, s * 0.18);
+    ctx.beginPath();
+    const top = hd.y - s * 1.05;
+    ctx.moveTo(hd.x - s * 1.15, top);
+    for (const [dx, dy] of [[-1.35, -1.5], [-0.55, -0.7], [0, -1.8], [0.55, -0.7], [1.35, -1.5], [1.15, 0]]) ctx.lineTo(hd.x + s * dx, top + s * dy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (!dead && b.job && b.size === undefined) {
     const colour = { builder: '#f2c230', farmer: '#d8b56a', firefighter: '#d8402f', gatherer: '#4d9a57' }[b.job];
     ctx.fillStyle = colour;
     ctx.strokeStyle = INK;

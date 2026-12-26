@@ -6,7 +6,7 @@ import { Entity } from '../types/sandbox';
 import type { Grid } from './grid';
 import { brokenRow, HOUSE_COST, houseRow } from './humanLife';
 import { MILL_ROWS, MILL_WIDE, millDone, millRow } from './humanFarm';
-import type { Store } from './humanTown';
+import { storeOf, type Store } from './humanTown';
 
 type Ctx = CanvasRenderingContext2D;
 const SHUTTERS = ['#3f7d6b', '#35699c', '#9a4a5a', '#7a6a2e'];
@@ -115,6 +115,9 @@ export function drawHouses(c: Ctx, grid: Grid, people: Entity[], tick: number, s
     if (!b || b.home === undefined || b.homeY === undefined || (b.built ?? 0) < HOUSE_COST || seen.has(b.home)) continue;
     seen.add(b.home);
     if (brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow) < 0) house(c, b.home, b.homeY, tick);
+  }
+  for (const v of storeOf(grid).vacant ?? []) {
+    if (!seen.has(v.x) && brokenRow(grid, v.x, v.floor, HOUSE_COST, houseRow) < 0) house(c, v.x, v.floor, tick);
   }
   c.restore();
 }

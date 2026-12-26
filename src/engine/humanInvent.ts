@@ -1,3 +1,4 @@
+import { storeOf } from './humanTown';
 import { Entity, MAT, MatId } from '../types/sandbox';
 import type { Grid } from './grid';
 import type { XorShift32 } from './rng';
@@ -14,6 +15,12 @@ export const TOOLS = 1;
 export const FIREBREAK = 2;
 /** A well near home, to save the long walk to water. */
 export const WELL = 4;
+/** Warm coats against the winter. */
+export const COATS = 8;
+/** A plough: more grain from every cutting. */
+export const PLOUGH = 16;
+/** A handcart: more brought back from each trip for timber or stone. */
+export const CART = 32;
 
 /** Mark (grid.data) of the stone under a well. */
 export const WELL_SPRING = 202;
@@ -64,13 +71,17 @@ export function invent(people: Entity[], grid: Grid): void {
     !(known & FIREBREAK) && people.some((e) => e.body!.sawFire) ? FIREBREAK
     : !(known & TOOLS) && built >= 40 ? TOOLS
     : !(known & WELL) && grown.some((e) => e.body!.homeY !== undefined && !waterNear(grid, e.body!.home! + 8, e.body!.homeY)) ? WELL
+    : !(known & COATS) && people.some((e) => (e.body!.cold ?? 0) > 50) ? COATS
+    : !(known & PLOUGH) && storeOf(grid).field ? PLOUGH
+    : !(known & CART) && known & TOOLS && built >= 80 ? CART
     : 0;
   if (!problem) return;
-  thinker.ponder = (thinker.ponder ?? 0) + 30;
+  thinker.ponder = (thinker.ponder ?? 0) + (thinker.trait === 'curious' ? 60 : 30);
   if (thinker.ponder < PONDER) return;
   thinker.ponder = 0;
   thinker.knows = (thinker.knows ?? 0) | problem;
   thinker.idea = BRIGHT;
+  thinker.thought = true;
 }
 
 /** Raise one row of a well: a basin over its own spring, two posts and a little roof. */

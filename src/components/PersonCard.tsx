@@ -1,3 +1,4 @@
+import { DREAM_TEXT, familyName, personName, stageOf, type Dream } from '../engine/humanCivic';
 import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
 import type { BodyState, Entity } from '../types/sandbox';
@@ -5,9 +6,7 @@ import { HOUSE_COST } from '../engine/humanLife';
 import { bestFriend } from '../engine/humanBonds';
 import { storeOf } from '../engine/humanTown';
 
-const WOMEN = ['Mariam', 'Nour', 'Salma', 'Hana', 'Laila', 'Farida'];
-const MEN = ['Omar', 'Youssef', 'Ali', 'Karim', 'Adam', 'Ziad'];
-export const personName = (id: number): string => (id % 2 === 0 ? WOMEN : MEN)[Math.floor(id / 2) % 6];
+export { personName };
 
 const DOING: Record<string, string> = {
   drink: 'Going for water', eat: 'Looking for food', wood: 'Gathering material', build: 'Building a house',
@@ -17,7 +16,7 @@ const DOING: Record<string, string> = {
   clear: 'Clearing growth', craft: 'Making a tool', store: 'At the village store', harvest: 'Gathering food to store',
   bridge: 'Laying a bridge',
 };
-const IDEAS: Array<[number, string]> = [[1, 'Stone tools'], [2, 'Firebreak'], [4, 'Well']];
+const IDEAS: Array<[number, string]> = [[1, 'Stone tools'], [2, 'Firebreak'], [4, 'Well'], [8, 'Warm coats'], [16, 'Plough'], [32, 'Handcart']];
 const TOOLS = ['axe', 'hoe', 'shovel', 'pick'] as const;
 
 function doing(b: BodyState): string {
@@ -59,9 +58,10 @@ export function PersonCard({ sim, id, onClose }: { sim: SandboxSimulation; id: n
     <div className="absolute bottom-2 left-2 z-20 w-[min(66vw,230px)] max-h-[62%] overflow-y-auto rounded-lg bg-[#14112b]/95 border border-white/10 p-2.5 text-[11px] leading-snug text-slate-100 space-y-1">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="font-display font-bold text-sm">{personName(ent!.id)}</div>
+          <div className="font-display font-bold text-sm">{b.chief ? '👑 ' : ''}{personName(ent!.id)} {familyName(b.family ?? ent!.id)}</div>
           <div className="text-slate-400 capitalize">
-            {b.size !== undefined ? 'Child' : ent!.id % 2 === 0 ? 'Woman' : 'Man'}
+            {stageOf(b) === 'Adult' ? (ent!.id % 2 === 0 ? 'Woman' : 'Man') : stageOf(b)}
+            {b.trait ? ` · ${b.trait}` : ''}
             {b.job ? ` · ${b.job}` : ''}
           </div>
         </div>
@@ -74,6 +74,12 @@ export function PersonCard({ sim, id, onClose }: { sim: SandboxSimulation; id: n
         <span className="text-slate-400"> · Friend: </span>
         {bestFriend(b) !== undefined ? personName(bestFriend(b)!) : 'none yet'}
       </div>
+      {b.size === undefined && (
+        <div><span className="text-slate-400">Married to: </span>{b.spouse !== undefined ? personName(b.spouse) : 'no one yet'}</div>
+      )}
+      {b.dream && (
+        <div><span className="text-slate-400">Hopes to: </span>{DREAM_TEXT[b.dream as Dream]}{b.dreamDone ? ' ✅' : ''}</div>
+      )}
       <Meter label="Health" value={b.health} good />
       <Meter label="Thirst" value={b.thirst ?? 0} />
       <Meter label="Hunger" value={b.hunger ?? 0} />

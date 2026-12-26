@@ -203,7 +203,7 @@ export function doFarm(grid: Grid, b: BodyState, rng: XorShift32, water: () => b
         }
       }
     }
-    if (cut > 2) s.grain = Math.min(GRAIN_LIMIT, s.grain + (b.job === 'farmer' ? 2 : 1));
+    if (cut > 2) s.grain = Math.min(GRAIN_LIMIT, s.grain + (b.job === 'farmer' ? 2 : 1) + ((b.knows ?? 0) & 16 ? 1 : 0));
     return done();
   }
   if (b.goal === 'mill') {

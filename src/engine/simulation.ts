@@ -1760,7 +1760,7 @@ export class SandboxSimulation {
       busB64: u8ToB64(busArr),
       tapMatB64: u8ToB64(tapArr),
       partB64: u8ToB64(this.grid.seed.map((v, i) => (isShapedPlant(this.grid.type[i]) && v >= PART_MIN ? v : 0))),
-      store: (({ wood, stone, food, grain, field, mill }) => structuredClone({ wood, stone, food, grain, field, mill }))(storeOf(this.grid)),
+      store: (({ x, floor, need, ...kept }) => structuredClone(kept))(storeOf(this.grid)),
       entities: this.entities.map(cloneEntity),
     };
   }
