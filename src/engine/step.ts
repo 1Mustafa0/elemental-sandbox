@@ -1,3 +1,4 @@
+import { settleTrees } from './plantShape';
 import { precipitate, skyAt, weatherMode } from './weather';
 import { Entity, MAT, MatId } from '../types/sandbox';
 import { ElectronicHooks, ElectronicsSolver } from './electronics';
@@ -1774,5 +1775,6 @@ export function executeSimulationTick(
   const lived = hooks.entities.some((e) => e.body?.kind === 'human' && e.body.alive);
   const sky = skyAt(weatherMode(grid), tickCount, lived);
   if (sky !== 'clear') precipitate(grid, rng);
+  if (tickCount % 4 === 0) settleTrees(grid, rng);
   villageStep(hooks.entities, grid, rng, tickCount, hooks.spawnEntity);
 }

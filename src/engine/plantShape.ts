@@ -221,3 +221,66 @@ export function ornamentHeld(grid: Grid, x: number, y: number, id: number): bool
   }
   return false;
 }
+
+/** How far along its own leaves a crown can reach out from the trunk that carries it. */
+const LEAF_REACH = 9;
+
+/**
+ * Whatever part of a tree no longer joins its roots comes down: a cut trunk drops with its
+ * crown, and leaves with nothing left to carry them wither away.
+ */
+export function settleTrees(grid: Grid, rng: XorShift32): void {
+  const w = grid.width;
+  const { type, seed } = grid;
+  const trunk = (i: number): boolean => type[i] === MAT.TREE && (seed[i] < PART_MIN || isTrunkPart(seed[i]));
+  const all: number[] = [];
+  for (let i = 0; i < grid.size; i++) if (type[i] === MAT.TREE) all.push(i);
+  if (all.length === 0) return;
+
+  const reach = new Map<number, number>();
+  const queue: number[] = [];
+  // rooted: trunk standing on something that is not tree, air or gas
+  for (const i of all) {
+    if (!trunk(i)) continue;
+    const under = i + w < grid.size ? type[i + w] : MAT.WALL;
+    if (under !== MAT.TREE && under !== MAT.EMPTY && under !== MAT.SMOKE && under !== MAT.STEAM && under !== MAT.FIRE) {
+      reach.set(i, 0);
+      queue.push(i);
+    }
+  }
+  const spread = (from: number, leaves: boolean): void => {
+    const x = from % w;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const n = from + dy * w + dx;
+        if (x + dx < 0 || x + dx >= w || n < 0 || n >= grid.size || type[n] !== MAT.TREE || reach.has(n)) continue;
+        if (trunk(n) === leaves) continue;
+        const far = leaves ? reach.get(from)! + 1 : 0;
+        if (far > LEAF_REACH) continue;
+        reach.set(n, far);
+        queue.push(n);
+      }
+    }
+  };
+  // the standing wood first, then the leaves it carries (nearest first)
+  for (let k = 0; k < queue.length; k++) spread(queue[k], false);
+  for (let k = 0; k < queue.length; k++) spread(queue[k], true);
+  if (reach.size === all.length) return;
+
+  // bottom rows first, so a loose crown comes down in one piece
+  for (let k = all.length - 1; k >= 0; k--) {
+    const i = all[k];
+    if (reach.has(i)) continue;
+    const x = i % w;
+    const y = (i / w) | 0;
+    const leaf = !trunk(i);
+    const below = i + w < grid.size ? type[i + w] : MAT.WALL;
+    if (leaf && (below !== MAT.EMPTY || rng.chance(0.06))) {
+      grid.setCell(x, y, MAT.EMPTY, rng);
+    } else if (below === MAT.EMPTY) {
+      grid.swapCells(i, i + w);
+      grid.wakeCell(x, y + 1);
+    }
+    grid.wakeCell(x, y);
+  }
+}
