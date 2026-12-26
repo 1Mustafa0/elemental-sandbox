@@ -3,7 +3,7 @@ import type { Grid } from './grid';
 import type { XorShift32 } from './rng';
 
 /**
- * Grass, flower and bamboo are drawn from parts. The part of a cell is kept in grid.seed
+ * Grass, flower, bamboo and trees are drawn from parts. The part of a cell is kept in grid.seed
  * (which travels with the cell); values below PART_MIN are ordinary colour grain.
  */
 export const PART_MIN = 240;
@@ -29,7 +29,7 @@ export const PART = {
 } as const;
 
 export const isShapedPlant = (id: number): boolean =>
-  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.WOOD || id === MAT.STONE;
+  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.TREE || id === MAT.WOOD || id === MAT.STONE;
 
 /** Dressed stone in a house wall: blocks with mortar joints. Shared by both renderers. */
 export const STONE_BLOCK: [number, number, number] = [166, 160, 150];
@@ -44,6 +44,7 @@ export const isOrnament = (part: number): boolean =>
 
 /** Height of a full grown stem above its first cell; neighbours differ a little. */
 export function plantHeight(id: MatId, x: number): number {
+  if (id === MAT.TREE) return 17 + ((x * 7) % 5);
   if (id === MAT.BAMBOO) return 15 + ((x * 7) % 5);
   if (id === MAT.FLOWER) return 5 + ((x * 5) % 3);
   return 2 + ((x * 7) % 3);
@@ -68,6 +69,47 @@ export const PART_COLOR: Record<number, [number, number, number]> = {
   [PART.WINDOW]: [246, 214, 128],
   [PART.DOOR]: [78, 48, 30],
 };
+
+/** A tree is painted differently from the other plants that share its part codes. */
+export const TREE_PART_COLOR: Record<number, [number, number, number]> = {
+  [PART.STEM]: [112, 76, 44],
+  [PART.NODE]: [88, 58, 34],
+  [PART.SIDE]: [138, 98, 58],
+  [PART.SIDE_NODE]: [112, 76, 44],
+  [PART.LEAF]: [62, 142, 58],
+  [PART.PETAL_RED]: [44, 112, 52],
+  [PART.PETAL_YELLOW]: [94, 172, 68],
+};
+
+export const partColor = (id: number, part: number): [number, number, number] | undefined =>
+  id === MAT.TREE ? TREE_PART_COLOR[part] : PART_COLOR[part];
+
+/** Leaf or ornament cells of a tree are not timber. */
+export const isTrunkPart = (part: number): boolean => !isOrnament(part) || part === PART.SIDE || part === PART.SIDE_NODE;
+
+/** How far the crown reaches past the two trunk columns, from its lowest row up. */
+const CROWNS = [
+  [1, 2, 3, 4, 5, 6, 6, 5, 4, 2], // broad
+  [1, 2, 3, 4, 4, 5, 4, 4, 3, 2, 1], // tall
+  [1, 2, 3, 4, 5, 6, 5, 3, 2], // flat topped
+];
+
+/**
+ * The crown of a tree whose trunk tip is (x, y): the trunk fills columns x and x + 1.
+ * Listed bottom row first, and no row reaches more than one cell past the row under it,
+ * so every leaf rests on something.
+ */
+export function crownCells(x: number, y: number): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  CROWNS[(x * 3) % CROWNS.length].forEach((reach, k) => {
+    const cy = y + 3 - k;
+    for (let cx = x - reach; cx <= x + 1 + reach; cx++) {
+      const shade = (cx * 7 + cy * 13 + ((cx * cy) % 5)) % 9;
+      out.push([cx, cy, shade < 2 ? PART.PETAL_RED : shade < 4 ? PART.PETAL_YELLOW : PART.LEAF]);
+    }
+  });
+  return out;
+}
 
 function add(grid: Grid, rng: XorShift32, x: number, y: number, id: MatId, part: number): void {
   if (!grid.inBounds(x, y) || y < 1) return;
@@ -106,6 +148,13 @@ export function growPart(grid: Grid, rng: XorShift32, id: MatId, x: number, y: n
         add(grid, rng, x + dx, y + dy, id, petal);
       }
     }
+  } else if (id === MAT.TREE) {
+    // a two cell trunk, a few low leaves while young, and a round crown once grown
+    const knot = (level * 5 + x) % 7 === 0;
+    if (knot) grid.seed[i] = PART.NODE;
+    add(grid, rng, x + 1, y, id, knot ? PART.SIDE_NODE : PART.SIDE);
+    if (level === 4 || level === 7) add(grid, rng, level === 4 ? x - 1 : x + 2, y, id, PART.LEAF);
+    if (level === full) for (const [cx, cy, part] of crownCells(x, y)) add(grid, rng, cx, cy, id, part);
   } else {
     // a thick jointed cane with narrow leaves at the joints and the crown
     const node = level % 4 === 0;
@@ -130,9 +179,23 @@ export function growPart(grid: Grid, rng: XorShift32, id: MatId, x: number, y: n
   }
 }
 
+/** Whether a tree's trunk stands close enough under a leaf to carry it. */
+export function trunkUnder(grid: Grid, x: number, y: number): boolean {
+  for (let dy = -3; dy <= 9; dy++) {
+    for (let dx = -7; dx <= 7; dx++) {
+      if (!grid.inBounds(x + dx, y + dy)) continue;
+      const i = (y + dy) * grid.width + x + dx;
+      if (grid.type[i] === MAT.TREE && (grid.seed[i] === PART.STEM || grid.seed[i] === PART.NODE)) return true;
+    }
+  }
+  return false;
+}
+
 /** A leaf or petal stays while something of its plant, or the ground, is under it. */
 export function ornamentHeld(grid: Grid, x: number, y: number, id: number): boolean {
   if (y >= grid.height - 1) return true;
+  // a crown hangs from its trunk: without one near, the leaves come down
+  if (id === MAT.TREE) return grid.type[(y + 1) * grid.width + x] !== MAT.EMPTY && grid.type[(y + 1) * grid.width + x] !== id ? true : trunkUnder(grid, x, y);
   for (let dx = -1; dx <= 1; dx++) {
     if (!grid.inBounds(x + dx, y + 1)) continue;
     const t = grid.type[(y + 1) * grid.width + x + dx];

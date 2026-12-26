@@ -1,7 +1,7 @@
 import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
 import { Grid } from './grid';
 import { XorShift32 } from './rng';
-import { PART, PART_MIN } from './plantShape';
+import { PART, PART_MIN, isTrunkPart } from './plantShape';
 import { choosePurpose, doPurpose, feelWants, isPurpose } from './humanPurpose';
 import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCelsius } from './materialsTable';
 
@@ -132,7 +132,7 @@ export const DOOR_X = 5;
 
 /** Plants are walked past, not climbed over. */
 export const isPassablePlant = (id: number): boolean =>
-  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.VINE || id === MAT.SEED;
+  id === MAT.GRASS || id === MAT.FLOWER || id === MAT.BAMBOO || id === MAT.TREE || id === MAT.VINE || id === MAT.SEED;
 
 interface Axes {
   ux: number;
@@ -141,7 +141,9 @@ interface Axes {
 
 const isFood = (grid: Grid, i: number): boolean => grid.type[i] === MAT.GRASS || grid.type[i] === MAT.FLOWER;
 export const isTimber = (grid: Grid, i: number): boolean =>
-  (grid.type[i] === MAT.WOOD && !isDoorway(grid, i) && grid.seed[i] !== PART.PLANK) || grid.type[i] === MAT.BAMBOO;
+  (grid.type[i] === MAT.WOOD && !isDoorway(grid, i) && grid.seed[i] !== PART.PLANK) ||
+  grid.type[i] === MAT.BAMBOO ||
+  (grid.type[i] === MAT.TREE && (grid.seed[i] < PART_MIN || isTrunkPart(grid.seed[i])));
 /**
  * Stone lying about, as in a heap: open air within a few steps on both sides of it. The ground,
  * pool linings and dressed house walls are left alone.
@@ -300,7 +302,7 @@ function brush(grid: Grid, home: number, floor: number, skip: number | undefined
   return -1;
 }
 const HOUSE_SPAN = 17;
-const isTinder = (id: number): boolean => id === MAT.GRASS || id === MAT.BAMBOO || id === MAT.VINE || id === MAT.MOSS;
+const isTinder = (id: number): boolean => id === MAT.GRASS || id === MAT.BAMBOO || id === MAT.TREE || id === MAT.VINE || id === MAT.MOSS;
 
 function give(b: BodyState): void {
   // a plot that cannot be reached is forgotten
@@ -314,7 +316,7 @@ function give(b: BodyState): void {
 /** Water used up: by one mouthful, and by watering one spot of the garden. */
 const DRINK_CELLS = 2;
 const WATERING_CELLS = 3;
-const BUCKET_CELLS = 4;
+const BUCKET_CELLS = 8;
 /** Farther than this, digging is quicker than the trip to water. */
 const WATER_RUN = 60;
 
@@ -335,6 +337,11 @@ function throwWater(grid: Grid, x: number, y: number, rng: XorShift32, R: number
       const id = grid.type[i];
       if (id === MAT.FIRE || id === MAT.BLUE_FIRE) {
         grid.setCell(x + dx, y + dy, wet && rng.chance(0.4) ? MAT.STEAM : MAT.EMPTY, rng);
+        grid.wakeCell(x + dx, y + dy);
+      } else if ((id === MAT.WOOD || id === MAT.TREE) && grid.data[i] > 0) {
+        // the timber itself is put out, or it would only throw up new flames
+        grid.data[i] = 0;
+        grid.heat[i] = grid.ambientHeatQ;
         grid.wakeCell(x + dx, y + dy);
       } else if (heatQToCelsius(grid.heat[i]) > 60 && id !== MAT.LAVA) {
         grid.heat[i] = grid.ambientHeatQ;
@@ -432,6 +439,31 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   }
   // the order that keeps someone alive: warmth first, then water, food and only then rest
   if (b.chilled && door >= 0 && pick('shelter', door)) return;
+  const store = storeOf(grid);
+  // a gap in the way is worth a few planks
+  if (b.gap) {
+    const column = nextPlank(grid, b, x);
+    if (column < 0) b.gap = undefined;
+    else {
+      const dir = column >= x ? 1 : -1;
+      const edge = column - dir;
+      const thisSide = (want: (g: Grid, i: number) => boolean) => (g: Grid, i: number) => want(g, i) && ((i % g.width) - edge) * dir < 0;
+      // needs are seen to first, unless what is needed lies over the gap
+      const cutOff =
+        (thirst > 45 && seek(grid, x, y, skip, thisSide(isDrink)) < 0) || (hunger > 45 && seek(grid, x, y, skip, thisSide(isFood)) < 0);
+      if (cutOff || (thirst <= 45 && hunger <= 45 && !b.night && (b.tired ?? 0) <= 70)) {
+      if ((b.wood ?? 0) > 0) {
+        if (pick('bridge', column - dir * 3)) return;
+      } else if (store.x >= 0 && store.wood > 0 && (store.x - (column - dir)) * dir <= 0) {
+        if (pick('store', store.x)) return;
+      } else {
+        // timber from this side of the gap: the far side is what they cannot reach yet
+        if (pick('wood', seek(grid, x, y, skip, thisSide(isTimber)))) return;
+      }
+      }
+    }
+  }
+
   if (thirst > 75 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
   if (hunger > 85 && pick('eat', seek(grid, x, y, skip, isFood))) return;
   // at night the housed go home to bed
@@ -460,7 +492,6 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       } else if (thirst <= 45 && hunger <= 45 && pick('wood', seek(grid, x, y, skip, isStone))) return;
     }
   }
-  const store = storeOf(grid);
   if (store.x >= 0) {
     // hungry with nothing growing within reach: eat from the store
     if (hunger > 45 && store.food > 0 && pick('store', store.x)) return;
@@ -468,24 +499,6 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     const short = built ? stock === 0 && b.home !== undefined && b.homeY !== undefined && brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow) >= 0 : stock < HOUSE_COST - (b.built ?? 0);
     if (short && store.wood + store.stone > 0 && pick('store', store.x)) return;
   }
-  // a gap in the way is worth a few planks
-  if (b.gap) {
-    const column = nextPlank(grid, b, x);
-    if (column < 0) b.gap = undefined;
-    else if (thirst <= 45 && hunger <= 45) {
-      const dir = column >= x ? 1 : -1;
-      if ((b.wood ?? 0) > 0) {
-        if (pick('bridge', column - dir * 3)) return;
-      } else if (store.x >= 0 && store.wood > 0) {
-        if (pick('store', store.x)) return;
-      } else {
-        // timber from this side of the gap: the far side is what they cannot reach yet
-        const edge = column - dir;
-        if (pick('wood', seek(grid, x, y, skip, (g, i) => isTimber(g, i) && ((i % g.width) - edge) * dir < 0))) return;
-      }
-    }
-  }
-
   // a tool in the hand saves far more work than it costs to make
   if (thirst <= 45 && hunger <= 45) {
     const heap = seek(grid, x, y, skip, isStone);
@@ -577,7 +590,7 @@ export function liveLife(
 
   const dx = b.to - x;
   const reach =
-    goal === 'build' || goal === 'repair' || goal === 'invent' || goal === 'craft' || goal === 'bridge' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 10 : goal === 'follow' ? 6 : 4;
+    goal === 'build' || goal === 'repair' || goal === 'invent' || goal === 'craft' || goal === 'bridge' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 16 : goal === 'follow' ? 6 : 4;
   // nobody lies down in a pool: keep going until they are out of it
   const wetBed = goal === 'sleep' && b.submerged > 0;
   if (Math.abs(dx) > reach || wetBed) {
@@ -603,8 +616,9 @@ export function liveLife(
   if (goal === 'douse') {
     ent.dir = dx >= 0 ? 1 : -1;
     b.act = 'work';
-    if (beat % 20 === 0) {
-      if (b.alarm !== undefined && b.alarmY !== undefined) throwWater(grid, b.alarm, b.alarmY, rng, b.earth ? 5 : 7, !b.earth);
+    // water is slung quickly; earth takes a shovel stroke at a time
+    if (beat % (b.earth ? 20 : 10) === 0) {
+      if (b.alarm !== undefined && b.alarmY !== undefined) throwWater(grid, b.alarm, b.alarmY, rng, b.earth ? 6 : 10, !b.earth);
       b.bucket = (b.bucket ?? 1) - 1;
       if (b.bucket <= 0) b.goal = undefined;
     }
@@ -830,7 +844,7 @@ export function liveLife(
     // in an emergency the trip to the pool is for a bucket, unless they are parched
     if (b.alarmFire && (b.thirst ?? 0) < 75 && b.size === undefined) {
       if (drawWater(grid, cx, y, BUCKET_CELLS) > 0) {
-        b.bucket = b.job === 'firefighter' ? 5 : 3;
+        b.bucket = b.job === 'firefighter' ? 10 : 8;
         b.earth = false;
       }
       b.goal = undefined;

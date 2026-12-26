@@ -177,6 +177,7 @@ export const SLOW_BURN_LIFE: Record<number, number> = {
   [MAT.WOOD]: 230,
   [MAT.SAWDUST]: 45,
   [MAT.BAMBOO]: 140,
+  [MAT.TREE]: 190,
   [MAT.GRASS]: 55,
   [MAT.VINE]: 70,
   [MAT.FLOWER]: 45,
@@ -322,6 +323,7 @@ function isSpecialReactionId(id: MatId): boolean {
     id === MAT.SEED ||
     id === MAT.GRASS ||
     id === MAT.BAMBOO ||
+    id === MAT.TREE ||
     id === MAT.FLOWER ||
     id === MAT.VINE ||
     id === MAT.MOSS ||

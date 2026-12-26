@@ -32,7 +32,7 @@ console.log('PASS a sealed tap stays dry');
 {
   const sim = new SandboxSimulation('medium', 22, 0xabc123);
   sim.clear();
-  PRESETS.find((p) => p.id === 'village')!.build(sim.width, sim.height, (x, y, id, t) => sim.setCell(x, y, id, t), (k, x, y) => sim.spawnEntity(k, x, y));
+  PRESETS.find((p) => p.id === 'village')!.build(sim.width, sim.height, (x, y, id, t) => sim.setCell(x, y, id, t), (k, x, y) => sim.spawnEntity(k, x, y), (x, y, v) => sim.setCellData(x, y, v));
   // the pool itself lies below ground level; a well the villagers build is not counted
   const pool = () => sim.grid.type.reduce((n, id, i) => n + (id === MAT.WATER && i / sim.width >= 118 ? 1 : 0), 0);
   const before = pool();

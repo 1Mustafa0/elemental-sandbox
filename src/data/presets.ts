@@ -1,4 +1,5 @@
 import { MAT, MatId, PresetView, PresetLabel } from '../types/sandbox';
+import { PART, crownCells, plantHeight } from '../engine/plantShape';
 
 export interface PresetDefinition {
   id: string;
@@ -87,7 +88,7 @@ export const PRESETS: PresetDefinition[] = [
   {
     id: 'village',
     name: 'The Village',
-    subtitle: 'People who drink, gather bamboo, build homes, farm and sleep on their own',
+    subtitle: 'People who drink, cut trees, build homes, farm and sleep on their own',
     build: (w, h, setCell, spawnEntity, setCellData) => {
       const ground = Math.floor(h * 0.74);
       const soil = 6;
@@ -113,10 +114,21 @@ export const PRESETS: PresetDefinition[] = [
       for (let k = 0; k < 7; k++) tuft(poolR + 6 + k * 3, 2 + (k % 3));
       for (let k = 0; k < 3; k++) rect(poolR + 8 + k * 7, ground - 6, poolR + 8 + k * 7, ground - 1, MAT.FLOWER);
 
-      // a bamboo grove: timber that can be walked through and grows again
-      for (let k = 0; k < 7; k++) {
-        const x = w - 8 - k * 5;
-        rect(x, ground - 13 - ((k * 3) % 5), x + 1, ground - 1, MAT.BAMBOO);
+      // a stand of grown trees: timber that can be walked past and is planted again
+      const trees = w >= 200 ? 3 : 2;
+      for (let k = 0; k < trees; k++) {
+        const x = w - 10 - k * 15;
+        const tall = plantHeight(MAT.TREE, x);
+        const put = (cx: number, cy: number, part: number) => {
+          if (cx < 0 || cx >= w) return;
+          setCell(cx, cy, MAT.TREE);
+          setCellData?.(cx, cy, part);
+        };
+        for (let y = ground - 1; y >= ground - 1 - tall; y--) {
+          put(x, y, PART.STEM);
+          put(x + 1, y, PART.SIDE);
+        }
+        for (const [cx, cy, part] of crownCells(x, ground - 1 - tall)) if (cy < ground - 1 - tall || cx < x || cx > x + 1) put(cx, cy, part);
       }
 
       const people = w >= 200 ? [0.36, 0.5, 0.62] : [0.4, 0.58];
@@ -125,7 +137,7 @@ export const PRESETS: PresetDefinition[] = [
       return {
         labels: [
           { x: w / 2, y: ground - 40, text: 'The village', size: 4, color: '#86efac' },
-          { x: w / 2, y: ground + 12, text: 'Give them water, plants and bamboo, then watch', size: 2.4, color: '#a3e635' },
+          { x: w / 2, y: ground + 12, text: 'Give them water, plants and trees, then watch', size: 2.4, color: '#a3e635' },
         ],
         focus: { x: 0, y: ground - 46, w, h: 62 },
       };

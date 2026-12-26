@@ -263,8 +263,42 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     ctx.fill();
     ctx.stroke();
   }
+  // a pail for fighting fire: empty on the way to fill it, then water or earth inside
+  const loaded = (b.bucket ?? 0) > 0;
+  const pail = !dead && !b.panic && b.alarmFire === true && b.size === undefined && (loaded || b.goal === 'drink' || b.goal === 'dig');
+  if (pail) {
+    const hand = P[H_R_HAND];
+    const top = hand.y + s * 0.9;
+    const low = top + s * 2.4;
+    ctx.strokeStyle = '#20222c';
+    ctx.lineWidth = Math.max(0.8, s * 0.3);
+    ctx.beginPath();
+    ctx.arc(hand.x, top, s * 1.2, Math.PI, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#a7adb8';
+    ctx.beginPath();
+    ctx.moveTo(hand.x - s * 1.4, top);
+    ctx.lineTo(hand.x + s * 1.4, top);
+    ctx.lineTo(hand.x + s, low);
+    ctx.lineTo(hand.x - s, low);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (loaded) {
+      ctx.fillStyle = b.earth ? '#7a5536' : '#38bdf8';
+      ctx.fillRect(hand.x - s * 1.3, top - s * 0.5, s * 2.6, s * 0.9);
+      // what is being thrown arcs toward the flames
+      if (b.goal === 'douse' && b.act === 'work') {
+        const phase = (performance.now() / 260) % 1;
+        for (let k = 0; k < 7; k++) {
+          const q = (phase + k / 7) % 1;
+          dot(ctx, hand.x + dir * s * 9 * q, top - s * 5 * q * (1 - q), s * 0.45, ctx.fillStyle as string, 0);
+        }
+      }
+    }
+  }
   // the tool in their hand while at work
-  if (!dead && !b.panic) {
+  if (!dead && !b.panic && !pail) {
     const job = b.goal ?? '';
     const tool =
       job === 'dig' ? 'shovel'

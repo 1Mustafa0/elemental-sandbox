@@ -637,6 +637,15 @@ export const MaterialIcon: React.FC<MaterialIconProps> = ({
             <line x1="34" y1="11" x2="32" y2="39" />
           </g>
         );
+      case MAT.TREE:
+        return (
+          <g stroke="#181a24" strokeWidth="1.6">
+            <rect x="21" y="24" width="6" height="16" fill="#70502c" />
+            <circle cx="16" cy="21" r="7.5" fill="#2c7034" />
+            <circle cx="32" cy="21" r="7.5" fill="#2c7034" />
+            <circle cx="24" cy="15" r="9.5" fill="#3e8e3a" />
+          </g>
+        );
       case MAT.FLOWER:
         return (
           <g stroke="#181a24" strokeWidth="1.8">

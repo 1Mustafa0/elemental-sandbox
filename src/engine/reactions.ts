@@ -16,7 +16,7 @@ import {
   heatQToCelsius,
   STATE_SOLID,
 } from './materialsTable';
-import { PART, growPart, isOrnament, ornamentHeld, plantHeight } from './plantShape';
+import { PART, growPart, isOrnament, ornamentHeld, plantHeight, trunkUnder } from './plantShape';
 import { XorShift32 } from './rng';
 import {
   CHUNK_MASK,
@@ -262,6 +262,8 @@ export function combustionResidue(id: MatId, rng: XorShift32): MatId {
   switch (id) {
     case MAT.WOOD:
       return r < 0.55 ? MAT.ASH : r < 0.67 ? MAT.COAL : MAT.SMOKE;
+    case MAT.TREE:
+      return r < 0.55 ? MAT.ASH : r < 0.65 ? MAT.COAL : MAT.SMOKE;
     case MAT.BAMBOO:
       return r < 0.5 ? MAT.ASH : r < 0.58 ? MAT.COAL : MAT.SMOKE;
     case MAT.COAL:
@@ -918,7 +920,8 @@ export function processSpecialReaction(
       const ny = y + DY4[d];
       if (grid.inBounds(nx, ny)) {
         const ni = ny * w + nx;
-        const chainP = SLOW_BURN_LIFE[id] !== undefined ? 0.03 : 0.25;
+        // living wood is full of sap: flames creep through it far more slowly than through timber
+        const chainP = id === MAT.TREE ? 0.008 : SLOW_BURN_LIFE[id] !== undefined ? 0.03 : 0.25;
         if (grid.type[ni] === id && grid.data[ni] === 0 && rng.chance(chainP)) {
           grid.data[ni] =
             SLOW_BURN_LIFE[id] ?? (id === MAT.THERMITE ? 100 : id === MAT.MAGNESIUM ? 80 : 40);
@@ -1144,7 +1147,7 @@ export function processSpecialReaction(
       }
     }
   } else if (id === MAT.SEED) {
-    // grid.data holds the species: 0 = mixed, 1 grass, 2 flower, 3 bamboo, 4 vine, 5 moss
+    // grid.data holds the species: 0 = mixed, 1 grass, 2 flower, 3 bamboo, 4 vine, 5 moss, 6 tree
     const species = grid.data[i];
     if (species === 4 || species === 5) {
       for (let d = 0; d < 4; d++) {
@@ -1168,6 +1171,7 @@ export function processSpecialReaction(
         if (species === 1) plant = MAT.GRASS;
         else if (species === 2) plant = MAT.FLOWER;
         else if (species === 3) plant = MAT.BAMBOO;
+        else if (species === 6) plant = MAT.TREE;
         else {
           const r = rng.nextFloat();
           plant = r < 0.55 ? MAT.GRASS : r < 0.8 ? MAT.FLOWER : MAT.BAMBOO;
@@ -1178,9 +1182,17 @@ export function processSpecialReaction(
         return true;
       }
     }
-  } else if (id === MAT.GRASS || id === MAT.BAMBOO || id === MAT.FLOWER) {
+  } else if (id === MAT.GRASS || id === MAT.BAMBOO || id === MAT.FLOWER || id === MAT.TREE) {
     if (dieIfSmothered(grid, rng, x, y)) return true;
     const ornament = isOrnament(grid.seed[i]);
+    // leaves that have lost their tree wither away instead of piling up
+    if (ornament && id === MAT.TREE && !trunkUnder(grid, x, y)) {
+      grid.wakeCell(x, y);
+      if (rng.chance(0.03)) {
+        grid.setCell(x, y, MAT.EMPTY, rng);
+        return true;
+      }
+    }
     // A plant cannot hang in the air: with nothing under it, it falls
     if (y < h - 1 && grid.type[i + w] === MAT.EMPTY && !(ornament && ornamentHeld(grid, x, y, id))) {
       grid.swapCells(i, i + w);

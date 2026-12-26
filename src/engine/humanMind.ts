@@ -69,6 +69,23 @@ function dangerSide(grid: Grid, px: number, py: number, a: Axes): number {
   return 0;
 }
 
+/** The side with less fire to get through: how far the flames reach each way. Zero if neither is better. */
+function wayOut(grid: Grid, px: number, py: number): number {
+  const reach = (side: number): number => {
+    let last = 0;
+    for (let r = 1; r <= 40; r++) {
+      for (let dy = -6; dy <= 7; dy++) {
+        const i = at(grid, px + r * side, py + dy);
+        if (i >= 0 && (grid.type[i] === MAT.FIRE || grid.type[i] === MAT.BLUE_FIRE || grid.type[i] === MAT.LAVA)) last = r;
+      }
+    }
+    return last;
+  };
+  const left = reach(-1);
+  const right = reach(1);
+  return left === right ? 0 : left < right ? -1 : 1;
+}
+
 /** Fire within a step of where someone stands. */
 function flamesClose(grid: Grid, px: number, py: number): boolean {
   for (let dx = -4; dx <= 4; dx++) {
@@ -284,7 +301,7 @@ export function thinkHuman(
     const side = dangerSide(grid, pelvis.x, pelvis.y, a);
     if (side) {
       // with the village fire known, run from it, not merely from the last flicker seen
-      ent.dir = b.alarmFire && b.alarm !== undefined ? (pelvis.x >= b.alarm ? 1 : -1) : -side;
+      ent.dir = b.alarmFire && b.alarm !== undefined ? wayOut(grid, pelvis.x, pelvis.y) || (pelvis.x >= b.alarm ? 1 : -1) : -side;
       b.panic = 90;
     }
   }
@@ -299,7 +316,7 @@ export function thinkHuman(
   if (b.onFire && grounded) {
     // standing in the flames themselves: get out of them before anything else
     if (burningHere(grid, pts)) {
-      if (b.alarm !== undefined) ent.dir = pelvis.x >= b.alarm ? 1 : -1;
+      if (b.alarm !== undefined) ent.dir = wayOut(grid, pelvis.x, pelvis.y) || (pelvis.x >= b.alarm ? 1 : -1);
       return 1.8;
     }
     const wet = waterSide(grid, pelvis.x, pelvis.y, a);
@@ -355,5 +372,7 @@ export function thinkHuman(
   const lean = (pts[HEAD].x - pelvis.x) * a.ux + (pts[HEAD].y - pelvis.y) * a.uy;
   if (grounded && lean < 4.2) return 0;
   const pace = b.health < 35 ? 0.45 : b.health < 70 ? 0.7 : 1;
-  return running ? pace * 1.8 : pace;
+  // fetching water or earth for a fire is done at a run
+  const rushing = plan === 'walk' && b.alarmFire === true && b.size === undefined && (b.goal === 'drink' || b.goal === 'douse' || b.goal === 'dig');
+  return running || rushing ? pace * 1.8 : pace;
 }

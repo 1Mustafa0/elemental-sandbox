@@ -1,5 +1,5 @@
 import { MAT, ViewMode } from '../types/sandbox';
-import { PART_COLOR, PART_MIN, STONE_BLOCK, STONE_MORTAR, STONE_QUOIN, PART } from './plantShape';
+import { PART_COLOR, PART_MIN, TREE_PART_COLOR, STONE_BLOCK, STONE_MORTAR, STONE_QUOIN, PART } from './plantShape';
 import { EffectsSystem } from './effects';
 import { ElectronicsSolver } from './electronics';
 import { buildPaletteTextureData } from './materialsTable';
@@ -383,6 +383,10 @@ void main() {
   // grown plants: elecByte holds the part (leaf, petal, stem...)
   if (elecByte >= ${PART_MIN} && (id == ${MAT.GRASS} || id == ${MAT.FLOWER} || id == ${MAT.BAMBOO} || id == ${MAT.WOOD})) {
     ${Object.entries(PART_COLOR).map(([part, c]) => `if (elecByte == ${part}) col = vec3(${c.join('.0, ')}.0) / 255.0;`).join('\n    ')}
+  }
+
+  if (elecByte >= ${PART_MIN} && id == ${MAT.TREE}) {
+    ${Object.entries(TREE_PART_COLOR).map(([part, c]) => `if (elecByte == ${part}) col = vec3(${c.join('.0, ')}.0) / 255.0;`).join('\n    ')}
   }
 
   // stone house walls: courses of blocks with mortar joints (see stonePartColor)

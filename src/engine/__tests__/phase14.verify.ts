@@ -46,7 +46,10 @@ for (const size of ['medium', 'small'] as const) {
   const sim = village('medium');
   for (let t = 0; t < 9000; t++) sim.step();
   const floor = bodies(sim).find((b) => b.homeY !== undefined)!.homeY!;
-  const x0 = 60, x1 = 70;
+  // (clear of the well the villagers put up beside the pool)
+  const x0 = 80, x1 = 90;
+  // dig while everyone is on the house side, where the timber is: nobody falls in or is cut off
+  for (let t = 0; t < 40000 && bodies(sim).some((b) => b.pts[2].x < x1 + 5); t++) sim.step();
   for (let y = floor - 3; y < floor + 14; y++) for (let x = x0; x <= x1; x++) sim.setCell(x, y, MAT.EMPTY);
   for (let x = x0; x <= x1; x++) sim.setCell(x, floor + 14, MAT.STONE);
   let planks = 0;

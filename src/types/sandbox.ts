@@ -105,6 +105,7 @@ export const MAT = {
   GRASS: 58,
   VINE: 59,
   BAMBOO: 60,
+  TREE: 120,
   FLOWER: 61,
   MOSS: 62,
   SEED: 63,

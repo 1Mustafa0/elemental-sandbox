@@ -101,7 +101,22 @@ function hallSite(grid: Grid, b: BodyState, people: Entity[], y: number): boolea
   return false;
 }
 
-/** Bare soil beside standing bamboo, so the grove they cut keeps growing. */
+/** Room for a young tree: another stands a crown's width away, none closer. */
+const isGrove = (grid: Grid, i: number): boolean => {
+  const x = i % grid.width;
+  // never look past the edge of the row: that reads the far side of the world
+  const tree = (d: number) => x + d >= 0 && x + d < grid.width && grid.type[i + d] === MAT.TREE;
+  const near = (from: number, to: number) => {
+    for (let d = from; d <= to; d++) if (tree(d) || tree(-d)) return true;
+    return false;
+  };
+  // and no more than a small stand of them, or the village turns into a wood
+  let trunks = 0;
+  for (let c = i - x; c < i - x + grid.width; c++) if (grid.type[c] === MAT.TREE) trunks++;
+  return trunks < 8 && near(15, 17) && !near(2, 14);
+};
+
+/** Bare soil near standing timber but clear of its crown, so the wood they cut grows back. */
 function shootSpot(grid: Grid, x: number, y: number): number {
   for (let r = 1; r <= 200; r++) {
     for (const s of [-1, 1]) {
@@ -110,7 +125,7 @@ function shootSpot(grid: Grid, x: number, y: number): number {
       if (floor < 2) continue;
       const soil = grid.type[floor * grid.width + cx];
       if ((soil !== MAT.SOIL && soil !== MAT.WET_SOIL) || grid.type[(floor - 1) * grid.width + cx] !== MAT.EMPTY) continue;
-      const beside = [-3, -2, 2, 3].some((d) => grid.type[(floor - 1) * grid.width + cx + d] === MAT.BAMBOO);
+      const beside = isGrove(grid, (floor - 1) * grid.width + cx);
       const room = grid.type[(floor - 1) * grid.width + cx - 1] === MAT.EMPTY && grid.type[(floor - 1) * grid.width + cx + 1] === MAT.EMPTY;
       if (beside && room && canWalk(grid, x, cx, y)) return cx;
     }
@@ -282,13 +297,14 @@ export function doPurpose(grid: Grid, ent: Entity, b: BodyState, people: Entity[
     return b.wood > 0 && brokenRow(grid, b.hallX, b.hallY, HALL_ROWS, hallRow) >= 0 ? 'stay' : done();
   }
 
-  // plant a bamboo shoot, or a flower
+  // plant a young tree, or a flower
   if (b.to !== undefined) {
     const floor = floorOf(grid, b.to, Math.round(b.ay ?? b.pts[2].y));
     if (floor > 1 && grid.type[(floor - 1) * grid.width + b.to] === MAT.EMPTY) {
       const row = (floor - 1) * grid.width + b.to;
-      const grove = [-3, -2, 2, 3].some((d) => grid.type[row + d] === MAT.BAMBOO);
-      grid.setCell(b.to, floor - 1, (grove ? MAT.BAMBOO : MAT.FLOWER) as MatId, rng);
+      const grove = isGrove(grid, row);
+      grid.setCell(b.to, floor - 1, (grove ? MAT.TREE : MAT.FLOWER) as MatId, rng);
+      if (grove) grid.seed[row] = PART.STEM;
       grid.wakeCell(b.to, floor - 1);
       practise(b, 'green', isBuilder(ent) ? 0.5 : 2);
       b.growth = Math.min(100, (b.growth ?? 0) + 35);
