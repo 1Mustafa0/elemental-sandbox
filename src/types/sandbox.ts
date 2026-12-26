@@ -343,6 +343,10 @@ export interface BodyState {
   haul?: { kind: string; n: number };
   /** The village's metal: 1 copper, 2 iron. */
   metal?: number;
+  /** Tends the sick. */
+  healer?: boolean;
+  /** Already noted as being in danger. */
+  imperilled?: boolean;
   /** The raw material they set out to dig. */
   seeking?: string;
   /** Has thought of something themselves. */

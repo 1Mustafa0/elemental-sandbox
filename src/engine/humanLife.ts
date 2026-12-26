@@ -1,3 +1,4 @@
+import { LOG_BURNS, goWithout, patientOf, tend } from './humanSurvival';
 import { doFarm, farmWork, isFarmGoal, millDone, reserved } from './humanFarm';
 import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
 import { Grid } from './grid';
@@ -15,7 +16,7 @@ import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './human
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
 import { RAWS, foodRoom, has, isSeam, nextTech, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -515,6 +516,17 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
 
   if (thirst > 75 && pick('drink', seek(grid, x, y, skip, reachable(isDrink)))) return;
   if (hunger > 85 && pick('eat', seek(grid, x, y, skip, reachable(isFood)))) return;
+  // the healer goes to whoever is worst off
+  if (b.healer && thirst < 75 && hunger < 75) {
+    const patient = patientOf(people, ent);
+    if (patient && pick('heal', Math.round(patient.body!.pts[2].x))) return;
+  }
+  // the village hearth: warm up at it, and feed it when it has gone out
+  const hearth = store.hearth;
+  if (hearth && b.winter && thirst < 75 && hunger < 75) {
+    if (hearth.lit <= 0 && (b.wood ?? 0) > 0 && pick('warm', hearth.x - 4)) return;
+    if (hearth.lit > 0 && (b.cold ?? 0) > 40 && door < 0 && pick('warm', hearth.x + (ent.id % 2 ? 5 : -5))) return;
+  }
   // chilled through: indoors until warm again
   if (freezing && roof >= 0 && thirst < 75 && hunger < 75 && pick('sleep', roof)) return;
   // the badly hurt rest at home until they mend
@@ -773,6 +785,24 @@ export function liveLife(
     });
     return 'stay';
   }
+  if (goal === 'heal') {
+    const patient = patientOf(people, ent)?.body;
+    if (!patient || Math.abs(patient.pts[2].x - x) > 9 || !tend(grid, patient)) {
+      b.goal = undefined;
+      return 'stay';
+    }
+    b.act = 'work';
+    return 'stay';
+  }
+  if (goal === 'warm') {
+    const h = storeOf(grid).hearth;
+    if (h && h.lit <= 0 && (b.wood ?? 0) > 0) {
+      b.wood!--;
+      h.lit = LOG_BURNS;
+      b.goal = undefined;
+    } else if (!h || h.lit <= 0 || (b.cold ?? 0) < 8 || (b.thirst ?? 0) > 75 || (b.hunger ?? 0) > 75) b.goal = undefined;
+    return 'stay';
+  }
   if (goal === 'mine') {
     const raw = (b.seeking ?? 'wood') as Raw;
     const want = raw === 'wood' ? isTimber : raw === 'stone' ? isStone : isSeam(raw);
@@ -1017,11 +1047,11 @@ export function liveLife(
   return 'stay';
 }
 
-/** Needs grow with time. Going without wears a person down but does not kill. */
 /** A childhood lasts about five minutes. */
 const GROWTH_PER_TICK = 0.45 / 18000;
 
-export function feelNeeds(ent: Entity, b: BodyState): void {
+/** Needs grow with time. */
+export function feelNeeds(ent: Entity, b: BodyState, grid: Grid): void {
   feelWants(ent, b);
   // people do not all get thirsty at the same moment
   const own = 0.8 + ((ent.id * 37) % 40) / 100;
@@ -1036,5 +1066,5 @@ export function feelNeeds(ent: Entity, b: BodyState): void {
       b.parent = undefined;
     }
   }
-  if ((b.thirst >= 100 || b.hunger >= 100) && b.health > 30) b.health -= 0.01;
+  goWithout(b, grid);
 }

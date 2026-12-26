@@ -201,3 +201,46 @@ export function drawFarm(c: Ctx, store: Store, sx: number, sy: number): void {
   }
   c.restore();
 }
+
+/** The village hearth: a ring of stones, crossed logs, and flames while it is lit. */
+export function drawHearth(c: Ctx, store: Store, tick: number, sx: number, sy: number): void {
+  const h = store.hearth;
+  if (!h) return;
+  const x = (h.x + 0.5) * sx;
+  const y = h.floor * sy;
+  c.save();
+  if (h.lit > 0) {
+    const glow = c.createRadialGradient(x, y - 2 * sy, 0, x, y - 2 * sy, 14 * sx);
+    glow.addColorStop(0, 'rgba(255,160,60,0.45)');
+    glow.addColorStop(1, 'rgba(255,160,60,0)');
+    c.fillStyle = glow;
+    c.fillRect(x - 14 * sx, y - 16 * sy, 28 * sx, 16 * sy);
+  }
+  c.strokeStyle = '#7a4d2a';
+  c.lineWidth = Math.max(1.5, sx * 0.9);
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(x - 2.5 * sx, y - 0.6 * sy);
+  c.lineTo(x + 2.5 * sx, y - 2 * sy);
+  c.moveTo(x + 2.5 * sx, y - 0.6 * sy);
+  c.lineTo(x - 2.5 * sx, y - 2 * sy);
+  c.stroke();
+  if (h.lit > 0) {
+    for (const [dx, tall, colour] of [[-1.3, 4, '#ff7a1a'], [1.2, 4.6, '#ff7a1a'], [0, 6, '#ff9d2e'], [0, 3.4, '#ffe07a']] as const) {
+      const flick = 1 + 0.18 * Math.sin(tick / 5 + dx * 3 + tall);
+      c.fillStyle = colour;
+      c.beginPath();
+      c.moveTo(x + (dx - 1.2) * sx, y - sy);
+      c.quadraticCurveTo(x + (dx - 0.6) * sx, y - tall * 0.6 * sy, x + dx * sx, y - tall * flick * sy);
+      c.quadraticCurveTo(x + (dx + 0.6) * sx, y - tall * 0.6 * sy, x + (dx + 1.2) * sx, y - sy);
+      c.fill();
+    }
+  }
+  c.fillStyle = '#8b8f9a';
+  for (let k = -3; k <= 3; k += 1.5) {
+    c.beginPath();
+    c.ellipse(x + k * sx, y - 0.4 * sy, 0.75 * sx, 0.55 * sy, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}

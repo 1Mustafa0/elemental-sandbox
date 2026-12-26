@@ -18,6 +18,8 @@ const FIELD_WIDE = [22, 16, 10];
 const GAP = 3;
 const GRAIN_LIMIT = 30;
 const BREAD_LIMIT = 20;
+/** Autumn is for laying by against the winter. */
+const breadWanted = (s: Store): number => BREAD_LIMIT + (s.marks?.season === 'Autumn' || s.marks?.season === 'Winter' ? 20 : 0);
 
 export function millRow(n: number): Array<[number, number]> {
   const cells: Array<[number, number]> = [];
@@ -151,7 +153,8 @@ export function farmWork(
     const x1 = ripe(grid, s, x);
     if (x1 >= 0 && pick('reap', x1)) return true;
   }
-  if (farmer) {
+  // nothing is sown in the snow
+  if (farmer && !b.winter) {
     const x1 = bare(grid, s);
     if (x1 >= 0 && pick('sow', x1)) return true;
   }
@@ -161,7 +164,7 @@ export function farmWork(
     if ((b.wood ?? 0) + (b.stone ?? 0) > 0) return pick('mill', m.x + 5);
     return fetch();
   }
-  if (s.grain > 0 && s.food < BREAD_LIMIT) return pick('grind', m.x + 5);
+  if (s.grain > 0 && s.food < breadWanted(s)) return pick('grind', m.x + 5);
   return false;
 }
 
@@ -222,9 +225,9 @@ export function doFarm(grid: Grid, b: BodyState, rng: XorShift32, water: () => b
     return;
   }
   if (b.goal === 'grind') {
-    if (!millDone(s) || s.grain <= 0 || s.food >= BREAD_LIMIT) return done();
+    if (!millDone(s) || s.grain <= 0 || s.food >= breadWanted(s)) return done();
     s.grain--;
-    s.food = Math.min(BREAD_LIMIT, s.food + 2);
+    s.food = Math.min(breadWanted(s), s.food + 2);
     return;
   }
   // bread eaten at the mill door

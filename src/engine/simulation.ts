@@ -1,5 +1,5 @@
 import type { Scene } from '../types/sandbox';
-import { drawFarm, drawHouses, drawMill } from './decor';
+import { drawFarm, drawHouses, drawMill, drawHearth } from './decor';
 import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawCreature } from './creatureRender';
 import { drawBody } from './bodyRender';
@@ -1507,6 +1507,7 @@ export class SandboxSimulation {
       drawHouses(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
       drawFarm(ctx, storeOf(this.grid), scaleX, scaleY);
       drawMill(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
+      drawHearth(ctx, storeOf(this.grid), this.tickCount, scaleX, scaleY);
     }
     if (dark > 0) {
       ctx.fillStyle = `rgba(8,8,40,${(dark * 0.5).toFixed(3)})`;

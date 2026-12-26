@@ -22,6 +22,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
   const [logOpen, setLogOpen] = useState(false);
   const [log, setLog] = useState<Array<{ day: number; text: string }>>([]);
   const [tech, setTech] = useState('');
+  const [gentle, setGentle] = useState(false);
   const [town, setTown] = useState<{ need: TownNeed; grain: number; food: number; people: number; chief?: number } | null>(null);
 
   useEffect(() => {
@@ -32,6 +33,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       const { need, grain, food, chief, log: entries = [] } = storeOf(s.grid);
       setLog((p) => (p === entries ? p : entries));
       const store = storeOf(s.grid);
+      setGentle(!!store.marks?.gentle);
       const next = nextTech(store, seasonOf(s.tickCount), () => true);
       const learned = TREE.filter((t) => has(store, t.id)).map((t) => t.name);
       const progress = next
@@ -102,6 +104,18 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
             {town.chief !== undefined && <> · 👑 {personName(town.chief)}</>}
           </div>
           <div className="whitespace-pre-line border-t border-white/10 pt-1.5">🔬 {tech}</div>
+          <button
+            onClick={() => {
+              const s = sim();
+              if (!s) return;
+              const store = storeOf(s.grid);
+              store.marks = { ...store.marks, gentle: !gentle };
+              setGentle(!gentle);
+            }}
+            className="w-full rounded border border-white/10 px-2 py-1.5 text-left cursor-pointer"
+          >
+            {gentle ? '🛡️ Death from need: off' : '⚠️ Death from need: on'}
+          </button>
           <ol className="max-h-36 overflow-y-auto border-t border-white/10 pt-1.5 space-y-1">
             {log.length === 0 && <li className="text-slate-400">Nothing has happened yet.</li>}
             {[...log].reverse().map((l, i) => (

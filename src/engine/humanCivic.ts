@@ -1,3 +1,4 @@
+import { survivalStep } from './humanSurvival';
 import { learn, metalAge } from './techTree';
 /**
  * The life of the village as a community: ages and families, a chief who shares out the work,
@@ -133,7 +134,8 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
     const b = e.body!;
     if (b.alive || b.deathNoted) continue;
     b.deathNoted = true;
-    note(store, tick, `🕯️ ${personName(e.id)} died`);
+    const why = (b.thirst ?? 0) >= 100 ? ' of thirst' : (b.hunger ?? 0) >= 100 ? ' of hunger' : (b.cold ?? 0) > 95 ? ' of the cold' : '';
+    note(store, tick, `🕯️ ${personName(e.id)} died${why}`);
     for (const o of people) if (o.body!.spouse === e.id) o.body!.spouse = undefined;
   }
   if (people.length === 0) return;
@@ -184,7 +186,7 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
   if (fire !== !!marks.fire) note(store, tick, fire ? '🔥 Fire! Everyone to the water' : '💧 The fire is out');
   const season = weatherMode(grid) === 'auto' ? seasonOf(tick) : undefined;
   if (season && marks.season && marks.season !== season) note(store, tick, `🗓️ ${season} has come`);
-  store.marks = { field: marks.field || !!store.field, mill: marks.mill || millDone(store), fire, season: season ?? marks.season };
+  store.marks = { gentle: marks.gentle, field: marks.field || !!store.field, mill: marks.mill || millDone(store), fire, season: season ?? marks.season };
   const known = people.reduce((n, e) => n | (e.body!.knows ?? 0), 0);
   for (const [bit, text] of IDEA_TEXT) {
     if (!(known & bit) || (store.ideas ?? 0) & bit) continue;
@@ -202,5 +204,6 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
     note(store, tick, `👑 ${personName(chief.id)} is the village chief`);
   }
   for (const e of people) e.body!.chief = e === chief;
+  survivalStep(people, grid, (text) => note(store, tick, text), personName);
   if (tick % ORDERS_EVERY === 0) orders(people, grid, store, tick, chief);
 }

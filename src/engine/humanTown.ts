@@ -44,7 +44,9 @@ export interface Store {
   /** Raw materials laid by for learning, and the steps of the tree already learned. */
   mats?: Partial<Record<string, number>>;
   tech?: string[];
-  marks?: { field?: boolean; mill?: boolean; fire?: boolean; season?: string };
+  /** The village fire; `lit` counts down the ticks left on it. */
+  hearth?: { x: number; floor: number; lit: number };
+  marks?: { gentle?: boolean; field?: boolean; mill?: boolean; fire?: boolean; season?: string };
 }
 export type TownNeed = 'none' | 'water' | 'food' | 'shelter' | 'mill';
 export const emptyStore = (): Store => ({ wood: 0, stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {}, mats: {}, tech: [] });

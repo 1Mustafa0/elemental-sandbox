@@ -1,3 +1,4 @@
+import { byHearth, mortal } from './humanSurvival';
 import { has } from './techTree';
 import { stageOf } from './humanCivic';
 import { findGap, storeOf } from './humanTown';
@@ -279,17 +280,18 @@ export function thinkHuman(
   b.chilled = around < 2 || (b.chilled === true && around < 10);
 
   // out in the winter the cold creeps in; a roof or a fire drives it out
-  const sheltered = b.indoors || around > 30 || !b.winter;
+  const sheltered = b.indoors || around > 30 || !b.winter || byHearth(grid, pelvis.x);
   b.cold = Math.max(0, Math.min(100, (b.cold ?? 0) + (sheltered ? -0.15 : 0.035 * ((b.knows ?? 0) & 8 ? 0.45 : 1) * (b.trait === 'hardy' ? 0.6 : 1) * warmth(grid))));
-  // it wears them down, but winter alone does not kill
-  if (b.cold > 95 && b.health > 70) hurt += 0.004;
+  // left out in it long enough, the cold can kill
+  if (b.cold > 95 && b.health > (mortal(storeOf(grid)) ? 0 : 70)) hurt += 0.004;
 
   b.health -= hurt;
   if (b.health <= 0) {
     b.alive = false;
     return 0;
   }
-  if (hurt === 0 && !b.onFire) b.health = Math.min(100, b.health + 0.01);
+  // nobody mends while they go without
+  if (hurt === 0 && !b.onFire && (b.thirst ?? 0) < 100 && (b.hunger ?? 0) < 100) b.health = Math.min(100, b.health + 0.01);
   if (b.stun && b.stun > 0) {
     b.stun--;
     return 0;
@@ -299,7 +301,7 @@ export function thinkHuman(
   b.indoors = false;
 
   // ---- decisions ----
-  if (walker) feelNeeds(ent, b);
+  if (walker) feelNeeds(ent, b, grid);
   if (b.panic && b.panic > 0) b.panic--;
   const beat = ent.timer + ent.id * 97;
 
