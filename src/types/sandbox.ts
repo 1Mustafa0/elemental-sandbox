@@ -254,6 +254,9 @@ export interface BodyState {
   gave?: number;
   /** the well in hand is the one for the houses */
   fireWell?: boolean;
+  /** whether it is winter, and how chilled to the bone they are, 0..100 */
+  winter?: boolean;
+  cold?: number;
   pts: BodyPoint[];
   links: BodyLink[];
   /** relative to water = 10 (see MAT_DENSITY) */
@@ -387,6 +390,7 @@ export interface SaveSlot {
   /** Leaf/petal/stem marks of shaped plants; absent in older saves. */
   partB64?: string;
   /** The village store and bridge planks; absent in older saves. */
+  weather?: 'auto' | 'clear' | 'rain' | 'winter';
   store?: { wood: number; stone: number; food: number };
   entities: Entity[];
 }

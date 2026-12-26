@@ -1,3 +1,4 @@
+import { precipitate, skyAt, weatherMode } from './weather';
 import { Entity, MAT, MatId } from '../types/sandbox';
 import { ElectronicHooks, ElectronicsSolver } from './electronics';
 import { Grid } from './grid';
@@ -1769,5 +1770,9 @@ export function executeSimulationTick(
 
   // 5. Entities & Creatures
   stepEntities(grid, rng, gravityAngle, hooks);
+  // 6. Weather
+  const lived = hooks.entities.some((e) => e.body?.kind === 'human' && e.body.alive);
+  const sky = skyAt(weatherMode(grid), tickCount, lived);
+  if (sky !== 'clear') precipitate(grid, rng);
   villageStep(hooks.entities, grid, rng, tickCount, hooks.spawnEntity);
 }

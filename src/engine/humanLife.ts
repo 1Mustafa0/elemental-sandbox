@@ -382,6 +382,20 @@ export function drawWater(grid: Grid, x: number, y: number, cells: number): numb
   }
   return taken;
 }
+const isDoor = (o: BodyState | undefined, x: number | undefined): boolean =>
+  o?.home !== undefined && (o.built ?? 0) >= HOUSE_COST && x === o.home + DOOR_X;
+
+/** The nearest finished house of anyone, or -1. */
+function neighbourDoor(people: Entity[], x: number): number {
+  let best = -1;
+  for (const e of people) {
+    const o = e.body;
+    if (o?.home === undefined || (o.built ?? 0) < HOUSE_COST) continue;
+    if (best < 0 || Math.abs(o.home + DOOR_X - x) < Math.abs(best - x)) best = o.home + DOOR_X;
+  }
+  return best;
+}
+
 
 /** Choose what to do next, by what matters most. */
 function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, people: Entity[]): void {
@@ -400,8 +414,12 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   const thirst = b.thirst ?? 0;
   const hunger = b.hunger ?? 0;
   const door = built && b.home !== undefined ? b.home + DOOR_X : -1;
+  // out in the winter: stay in until properly warm, under a neighbour's roof if they have none
+  const freezing = (b.cold ?? 0) > 70 || (b.goal === 'sleep' && (b.cold ?? 0) > 15);
+  const roof = door >= 0 || !freezing ? door : neighbourDoor(people, x);
 
   if (b.size !== undefined) {
+    if (freezing && roof >= 0 && b.alarm === undefined && thirst < 75 && hunger < 75 && pick('sleep', roof)) return;
     // a child: indoors in an emergency or the cold, otherwise close to a parent
     if ((b.alarm !== undefined || b.chilled || b.night || (b.tired ?? 0) > 70) && door >= 0 && !(b.alarm !== undefined && b.home !== undefined && Math.abs(b.alarm - b.home - 8) < 20)) {
       pick(b.alarm !== undefined || b.chilled ? 'shelter' : 'sleep', door);
@@ -477,6 +495,8 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
 
   if (thirst > 75 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
   if (hunger > 85 && pick('eat', seek(grid, x, y, skip, isFood))) return;
+  // chilled through: indoors until warm again
+  if (freezing && roof >= 0 && thirst < 75 && hunger < 75 && pick('sleep', roof)) return;
   // the badly hurt rest at home until they mend
   if (b.health < 65 && door >= 0 && thirst < 60 && hunger < 60 && pick('sleep', door)) return;
   // at night the housed go home to bed
@@ -643,7 +663,9 @@ export function liveLife(
   }
   b.stuck = 0;
   // at their own door: inside they go
-  const atHome = b.home !== undefined && (b.built ?? 0) >= HOUSE_COST && b.to === b.home + DOOR_X;
+  const atHome =
+    (b.home !== undefined && (b.built ?? 0) >= HOUSE_COST && b.to === b.home + DOOR_X) ||
+    ((b.cold ?? 0) > 0 && people.some((e) => isDoor(e.body, b.to)));
   if (goal === 'follow' || goal === 'flee') {
     b.goal = goal === 'flee' && b.alarm !== undefined ? goal : undefined;
     return 'stay';
@@ -684,7 +706,7 @@ export function liveLife(
     b.indoors = atHome;
     b.tired = Math.max(0, (b.tired ?? 0) - 0.07);
     if (b.indoors) b.health = Math.min(100, b.health + 0.03);
-    if (b.tired <= 1 && !b.night && (b.health >= 80 || (b.thirst ?? 0) > 60 || (b.hunger ?? 0) > 60)) b.goal = undefined;
+    if (b.tired <= 1 && !b.night && !((b.cold ?? 0) > 15) && (b.health >= 80 || (b.thirst ?? 0) > 60 || (b.hunger ?? 0) > 60)) b.goal = undefined;
     return 'stay';
   }
   // stone tools make light work of building

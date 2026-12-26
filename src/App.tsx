@@ -1,3 +1,4 @@
+import { WeatherPicker } from './components/WeatherPicker';
 import { PersonCard } from './components/PersonCard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX, Eye, Flame, Zap, Minus, Plus, Menu, ArrowDown, Smartphone, Undo2 } from 'lucide-react';
@@ -89,6 +90,7 @@ function drawPresetLabels(ctx: CanvasRenderingContext2D, sim: SandboxSimulation,
 }
 
 export default function App() {
+  const getSim = useCallback(() => simRef.current, []);
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [settings, setSettings] = useState<SandboxSettings>(loadInitialSettings);
   const [saves, setSaves] = useState<SaveSlot[]>(loadInitialSaves);
@@ -1227,6 +1229,9 @@ export default function App() {
               >
                 <Menu className="w-4 h-4" />
               </button>
+            </div>
+            <div className="basis-full flex justify-end">
+              <WeatherPicker sim={getSim} />
             </div>
           </div>
         )}

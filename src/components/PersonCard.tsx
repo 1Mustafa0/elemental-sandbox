@@ -78,6 +78,7 @@ export function PersonCard({ sim, id, onClose }: { sim: SandboxSimulation; id: n
       <Meter label="Thirst" value={b.thirst ?? 0} />
       <Meter label="Hunger" value={b.hunger ?? 0} />
       <Meter label="Tired" value={b.tired ?? 0} />
+      {(b.cold ?? 0) > 5 && <Meter label="Cold" value={b.cold ?? 0} />}
       <div><span className="text-slate-400">Home: </span>{home}</div>
       <div><span className="text-slate-400">Carrying: </span>{b.wood ?? 0} wood, {b.stone ?? 0} stone, {b.food ?? 0} food</div>
       <div><span className="text-slate-400">Tools: </span>{tools.join(', ') || 'none'}</div>

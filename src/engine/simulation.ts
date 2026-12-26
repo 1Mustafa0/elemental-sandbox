@@ -1,6 +1,7 @@
+import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawCreature } from './creatureRender';
 import { drawBody } from './bodyRender';
-import { darkness, isNight, storeOf, type Store } from './humanTown';
+import { darkness, storeOf, type Store } from './humanTown';
 import { HOUSE_COST } from './humanLife';
 import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
 import { MATERIAL_BY_ID } from '../data/materials';
@@ -254,6 +255,7 @@ export class SandboxSimulation {
     if (this.restAmbient !== null) this.ambientTemp = this.restAmbient;
     this.grid.clear(this.rng);
     Object.assign(storeOf(this.grid), { wood: 0, stone: 0, food: 0, x: -1, floor: -1 });
+    setWeatherMode(this.grid, 'auto');
     this.grid.mayHavePortals = false;
     this.entities.length = 0;
     this.electronics.clearOverlays();
@@ -1436,6 +1438,60 @@ export class SandboxSimulation {
     this.renderEntities(ctx, scaleX, scaleY);
   }
 
+  /** What is falling from the sky at this moment. */
+  public sky(): Sky {
+    return skyAt(weatherMode(this.grid), this.tickCount, this.entities.some((e) => e.body?.kind === 'human' && e.body.alive));
+  }
+
+  public get weather(): WeatherMode {
+    return weatherMode(this.grid);
+  }
+
+  public set weather(mode: WeatherMode) {
+    setWeatherMode(this.grid, mode);
+  }
+
+  /** Falling streaks or flakes, stopping at the first roof or ground, and snow lying on top. */
+  private drawSky(ctx: CanvasRenderingContext2D, sx: number, sy: number): void {
+    const sky = this.sky();
+    if (sky === 'clear') return;
+    const { type, width: w, height: h } = this.grid;
+    const tops = new Int16Array(w).fill(h);
+    for (let x = 0; x < w; x++) {
+      for (let y = 0; y < h; y++) {
+        const id = type[y * w + x];
+        if (id === MAT.EMPTY || id === MAT.SMOKE || id === MAT.STEAM || id === MAT.FIRE) continue;
+        tops[x] = y;
+        break;
+      }
+    }
+    const now = performance.now() / 1000;
+    ctx.save();
+    ctx.fillStyle = sky === 'rain' ? 'rgba(90,110,160,0.12)' : 'rgba(210,225,255,0.10)';
+    ctx.fillRect(0, 0, w * sx, h * sy);
+    if (sky === 'snow') {
+      ctx.fillStyle = 'rgba(244,248,255,0.92)';
+      for (let x = 0; x < w; x++) {
+        const y = tops[x];
+        if (y >= h || type[y * w + x] === MAT.WATER) continue;
+        ctx.fillRect(x * sx, y * sy - sy * 0.35, sx + 0.5, sy * 0.8);
+      }
+    }
+    ctx.fillStyle = sky === 'rain' ? 'rgba(150,195,255,0.75)' : 'rgba(255,255,255,0.9)';
+    const count = Math.round(w * (sky === 'rain' ? 0.9 : 0.6));
+    for (let k = 0; k < count; k++) {
+      const seed = (k * 7919 + 13) % 997;
+      const speed = sky === 'rain' ? 120 + (seed % 40) : 12 + (seed % 9);
+      const y = (now * speed + seed * 3.7) % h;
+      const sway = sky === 'snow' ? Math.sin(now + seed) * 2 : 0;
+      const x = (((k * 37.31 + (seed % 11) + sway) % w) + w) % w;
+      if (y >= tops[Math.floor(x)]) continue;
+      if (sky === 'rain') ctx.fillRect(x * sx, y * sy, Math.max(1, sx * 0.22), sy * 2.6);
+      else ctx.fillRect(x * sx, y * sy, sx * 0.7, sy * 0.7);
+    }
+    ctx.restore();
+  }
+
   public renderEntities(ctx: CanvasRenderingContext2D, scaleX: number, scaleY: number): void {
     // a village has its nights
     const people = this.entities.some((e) => e.body?.kind === 'human' && e.body.alive);
@@ -1444,11 +1500,9 @@ export class SandboxSimulation {
       ctx.fillStyle = `rgba(8,8,40,${(dark * 0.5).toFixed(3)})`;
       ctx.fillRect(0, 0, this.width * scaleX, this.height * scaleY);
     }
+    this.drawSky(ctx, scaleX, scaleY);
     if (people) {
       drawStore(ctx, storeOf(this.grid), scaleX, scaleY);
-      ctx.font = `${Math.max(14, 8 * Math.min(scaleX, scaleY))}px sans-serif`;
-      ctx.textAlign = 'right';
-      ctx.fillText(isNight(this.tickCount) ? '🌙' : '☀️', this.width * scaleX - 3 * scaleX, this.height * scaleY * 0.3);
     }
     if (dark > 0.4) {
       // lamps behind the windows of finished houses
@@ -1632,7 +1686,9 @@ export class SandboxSimulation {
   public restoreSnapshot(sn: WorldSnapshot): boolean {
     const g = this.grid;
     if (sn.w !== g.width || sn.h !== g.height) return false;
+    const mode = this.weather;
     this.clear();
+    this.weather = mode; // undo takes back strokes, not the sky
     g.type.set(sn.type);
     g.heat.set(sn.heat);
     g.data.set(sn.data);
@@ -1698,6 +1754,7 @@ export class SandboxSimulation {
   }
 
   public deserialize(slot: SaveSlot): void {
+    setWeatherMode(this.grid, slot.weather ?? 'auto');
     this.labels = [];
     const b64ToU8 = (b64: string) => {
       const bin = atob(b64);

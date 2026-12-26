@@ -21,7 +21,8 @@ for (const size of ['medium', 'small'] as const) {
   assert.equal(well?.wellRows, WELL_ROWS, `${size}: well built`);
   assert.ok(water >= 4, `${size}: well holds water`);
 
-  // a fire teaches them to keep growth away from the houses
+  // a fire teaches them to keep growth away from the houses (on a dry day)
+  sim.weather = 'clear';
   const b = bodies().find((q) => q.size === undefined && q.home !== undefined)!;
   for (let x = b.home! - 5; x < b.home! - 2; x++) sim.setCell(x, b.homeY! - 1, MAT.FIRE);
   for (let t = 0; t < 12000; t++) sim.step();

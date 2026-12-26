@@ -243,6 +243,12 @@ export function thinkHuman(
   if (coldest < -25 && !b.indoors) hurt += (-25 - coldest) / 1500;
   b.chilled = around < 2 || (b.chilled === true && around < 10);
 
+  // out in the winter the cold creeps in; a roof or a fire drives it out
+  const sheltered = b.indoors || around > 30 || !b.winter;
+  b.cold = Math.max(0, Math.min(100, (b.cold ?? 0) + (sheltered ? -0.15 : 0.035)));
+  // it wears them down, but winter alone does not kill
+  if (b.cold > 95 && b.health > 70) hurt += 0.004;
+
   b.health -= hurt;
   if (b.health <= 0) {
     b.alive = false;
