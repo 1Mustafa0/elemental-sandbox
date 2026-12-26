@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
 import { isNight, storeOf, type TownNeed } from '../engine/humanTown';
+import { personName } from '../engine/humanCivic';
 import { seasonOf, WeatherMode } from '../engine/weather';
 
 const MODES: Array<{ id: WeatherMode; icon: string; label: string }> = [
@@ -19,17 +20,21 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
 
   const [logOpen, setLogOpen] = useState(false);
   const [log, setLog] = useState<Array<{ day: number; text: string }>>([]);
-  const [town, setTown] = useState<{ need: TownNeed; grain: number; food: number } | null>(null);
+  const [town, setTown] = useState<{ need: TownNeed; grain: number; food: number; people: number; chief?: number } | null>(null);
 
   useEffect(() => {
     const read = () => {
       const s = sim();
       if (!s) return;
       const mode = s.weather;
-      const { need, grain, food, log: entries = [] } = storeOf(s.grid);
+      const { need, grain, food, chief, log: entries = [] } = storeOf(s.grid);
       setLog((p) => (p === entries ? p : entries));
-      const lived = s.entities.some((e) => e.body?.kind === 'human' && e.body.alive);
-      setTown((p) => (!lived ? null : p && p.need === need && p.grain === grain && p.food === food ? p : { need, grain, food }));
+      // the village controls exist only while somebody lives on the map
+      const people = s.entities.filter((e) => e.body?.kind === 'human' && e.body.alive).length;
+      if (!people) setLogOpen(false);
+      setTown((p) =>
+        !people ? null : p && p.need === need && p.grain === grain && p.food === food && p.people === people && p.chief === chief ? p : { need, grain, food, people, chief }
+      );
       const sky = s.sky();
       const icon = sky === 'rain' ? '🌧️' : sky === 'snow' ? '❄️' : isNight(s.tickCount) && s.entities.some((e) => e.body?.kind === 'human' && e.body.alive) ? '🌙' : '☀️';
       const label = mode === 'auto' ? seasonOf(s.tickCount) : MODES.find((m) => m.id === mode)!.label;
@@ -42,12 +47,6 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
 
   return (
     <div className="pointer-events-auto flex flex-col items-end gap-1">
-      {town && (
-        <div className="rounded-lg border border-white/10 bg-[#1b1738]/90 px-3 py-1.5 text-xs text-slate-100 text-right" aria-live="polite">
-          <div>Town needs: <b>{NEEDS[town.need]}</b></div>
-          <div className="text-slate-300">🌾 {town.grain} · 🍞 {town.food}</div>
-        </div>
-      )}
       <button
         onClick={() => setOpen((o) => !o)}
         aria-label="Weather"
@@ -83,19 +82,26 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
           aria-expanded={logOpen}
           className="h-11 px-3 rounded-lg border border-white/10 bg-[#1b1738]/90 text-xs text-slate-100 cursor-pointer"
         >
-          📜 Village log
+          🏘️ Village {town.need === 'none' ? '✅' : NEEDS[town.need].split(' ')[0]}
         </button>
       )}
       {town && logOpen && (
-        <ol className="w-[min(78vw,300px)] max-h-56 overflow-y-auto rounded-lg border border-white/10 bg-[#14112b]/95 p-2 text-[11px] leading-snug text-slate-100 space-y-1">
-          {log.length === 0 && <li className="text-slate-400">Nothing has happened yet.</li>}
-          {[...log].reverse().map((l, i) => (
-            <li key={log.length - i}>
-              <span className="text-slate-400">Day {l.day} · </span>
-              {l.text}
-            </li>
-          ))}
-        </ol>
+        <div className="w-[min(78vw,300px)] rounded-lg border border-white/10 bg-[#14112b]/95 p-2 text-[11px] leading-snug text-slate-100 space-y-1.5">
+          <div>Needs: <b>{NEEDS[town.need]}</b></div>
+          <div className="text-slate-300">
+            👥 {town.people} · 🌾 {town.grain} · 🍞 {town.food}
+            {town.chief !== undefined && <> · 👑 {personName(town.chief)}</>}
+          </div>
+          <ol className="max-h-44 overflow-y-auto border-t border-white/10 pt-1.5 space-y-1">
+            {log.length === 0 && <li className="text-slate-400">Nothing has happened yet.</li>}
+            {[...log].reverse().map((l, i) => (
+              <li key={log.length - i}>
+                <span className="text-slate-400">Day {l.day} · </span>
+                {l.text}
+              </li>
+            ))}
+          </ol>
+        </div>
       )}
     </div>
   );
