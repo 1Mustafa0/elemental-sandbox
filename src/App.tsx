@@ -1,3 +1,5 @@
+import { WORLD_DIMS } from './engine/tuning';
+import { spanOf } from './data/camera';
 import { WeatherPicker } from './components/WeatherPicker';
 import { PersonCard } from './components/PersonCard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -91,6 +93,8 @@ function drawPresetLabels(ctx: CanvasRenderingContext2D, sim: SandboxSimulation,
 
 export default function App() {
   const getSim = useCallback(() => simRef.current, []);
+  const [wide, setWide] = useState(false);
+  const applyViewRef = useRef<(s: number, tx: number, ty: number) => void>(() => {});
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [settings, setSettings] = useState<SandboxSettings>(loadInitialSettings);
   const [saves, setSaves] = useState<SaveSlot[]>(loadInitialSaves);
@@ -258,7 +262,7 @@ export default function App() {
       if (!raw) return;
       const slot = JSON.parse(raw) as SaveSlot;
       sim.deserialize(slot);
-      const sizeMatch: WorldSize = slot.width <= 165 ? 'small' : slot.width <= 250 ? 'medium' : 'large';
+      const sizeMatch: WorldSize = slot.width <= 165 ? 'small' : slot.width <= 250 || slot.height <= 160 ? 'medium' : 'large';
       setSettings((s) => ({ ...s, worldSize: sizeMatch }));
       clearUndo();
       setGameState('PLAYING');
@@ -268,11 +272,20 @@ export default function App() {
     }
   };
 
+  // back to the chosen world size after a map that brought its own
+  const restoreSize = (sim: SandboxSimulation) => {
+    const size = settingsRef.current.worldSize;
+    const dims = WORLD_DIMS[size];
+    if (sim.width !== dims.w || sim.height !== dims.h) sim.resize(size);
+  };
+
   // Helper to load a built-in preset
   const loadPreset = useCallback((presetId: string) => {
     const sim = simRef.current;
     if (!sim) return;
     const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
+    if (preset.size) sim.resizeDims(preset.size.w, preset.size.h);
+    else restoreSize(sim);
     sim.clear();
     clearUndo();
     const view = preset.build(sim.width, sim.height, sim.setCell, sim.spawnEntity, sim.setCellData);
@@ -286,7 +299,7 @@ export default function App() {
         applyView(1, 0, 0);
         return;
       }
-      const px = rect.width / sim.width;
+      const px = (rect.width * spanOf(sim)) / sim.width;
       const py = rect.height / sim.height;
       const s = Math.max(1, Math.min(8, Math.min(rect.width / (f.w * px), rect.height / (f.h * py))));
       const cx = (f.x + f.w / 2) * px;
@@ -302,7 +315,9 @@ export default function App() {
         loadPreset(presetId);
       } else {
         // Start with clean open canvas or keep backdrop? Give user a clean canvas when clicking Start Sandbox!
-        simRef.current?.clear();
+        const sim = simRef.current;
+        if (sim) restoreSize(sim);
+        sim?.clear();
       }
       setGameState('PLAYING');
       sandboxAudio.playTap(580, 0.06, 0.05);
@@ -437,7 +452,13 @@ export default function App() {
       if (!sim || !glCanvas || !overlayCanvas || !container) return;
 
       const rect = container.getBoundingClientRect();
-      const targetW = Math.max(1, Math.floor(rect.width));
+      const span = spanOf(sim);
+      if (worldRef.current && worldRef.current.style.width !== `${span * 100}%`) {
+        worldRef.current.style.width = `${span * 100}%`;
+        setWide(span > 1);
+        if (span === 1) applyViewRef.current(1, 0, 0);
+      }
+      const targetW = Math.max(1, Math.floor(rect.width * span));
       const targetH = Math.max(1, Math.floor(rect.height));
       // a phone that cannot keep up draws at a lower resolution until it can
       frameAvg += (rawDelta > MAX_FRAME_DELTA_MS ? 0 : (rawDelta - frameAvg) * 0.05);
@@ -734,11 +755,21 @@ export default function App() {
     const W = rect?.width ?? 0;
     const H = rect?.height ?? 0;
     const ns = Math.max(1, Math.min(8, s));
-    const nx = Math.max(W * (1 - ns), Math.min(0, tx));
+    const span = simRef.current ? spanOf(simRef.current) : 1;
+    const nx = Math.max(W * (1 - ns * span), Math.min(0, tx));
     const ny = Math.max(H * (1 - ns), Math.min(0, ty));
     viewRef.current = { s: ns, tx: nx, ty: ny };
     if (worldRef.current) worldRef.current.style.transform = `translate(${nx}px, ${ny}px) scale(${ns})`;
     setZoomLabel((prev) => (Math.abs(prev - ns) > 0.01 ? ns : prev));
+  };
+
+  applyViewRef.current = applyView;
+
+  /** Move the camera along a wide map by part of a screen. */
+  const slide = (dir: number) => {
+    const W = containerRef.current?.getBoundingClientRect().width ?? 0;
+    const v = viewRef.current;
+    applyView(v.s, v.tx - dir * W * 0.6, v.ty);
   };
 
   const zoomAround = (cx: number, cy: number, factor: number) => {
@@ -941,6 +972,11 @@ export default function App() {
       e.preventDefault();
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        const v = viewRef.current;
+        applyView(v.s, v.tx - e.deltaX, v.ty);
+        return;
+      }
       zoomAround(e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * 0.0015));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -961,7 +997,7 @@ export default function App() {
     if (!sim) return;
     sim.deserialize(slot);
     clearUndo();
-    const sizeMatch: WorldSize = slot.width <= 165 ? 'small' : slot.width <= 250 ? 'medium' : 'large';
+    const sizeMatch: WorldSize = slot.width <= 165 ? 'small' : slot.width <= 250 || slot.height <= 160 ? 'medium' : 'large';
     setSettings((s) => ({ ...s, worldSize: sizeMatch }));
     sandboxAudio.playTap(600, 0.06, 0.05);
   };
@@ -991,7 +1027,18 @@ export default function App() {
         {personId !== null && gameState === 'PLAYING' && simRef.current && (
           <PersonCard sim={simRef.current} id={personId} onClose={() => setPersonId(null)} />
         )}
-        <div ref={worldRef} className="absolute inset-0" style={{ transformOrigin: '0 0', willChange: 'transform' }}>
+        {wide && gameState !== 'TITLE_MENU' &&
+          ([[-1, 'left-2', '◀', 'Look left'], [1, 'right-2', '▶', 'Look right']] as const).map(([dir, side, arrow, label]) => (
+            <button
+              key={label}
+              onClick={() => slide(dir)}
+              aria-label={label}
+              className={`absolute ${side} bottom-3 z-10 h-11 w-11 rounded-full border border-white/15 bg-[#1b1738]/85 text-sm text-slate-100 cursor-pointer`}
+            >
+              {arrow}
+            </button>
+          ))}
+        <div ref={worldRef} className="absolute top-0 bottom-0 left-0 w-full" style={{ transformOrigin: '0 0', willChange: 'transform' }}>
         <canvas
           ref={glCanvasRef}
           className="block w-full h-full pointer-events-none"

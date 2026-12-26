@@ -1786,10 +1786,9 @@ export class SandboxSimulation {
       return arr;
     };
 
-    const matchingSize: WorldSize =
-      slot.width <= 165 ? 'small' : slot.width <= 250 ? 'medium' : 'large';
     if (this.grid.width !== slot.width || this.grid.height !== slot.height) {
-      this.resize(matchingSize);
+      // some maps (the village) are wider than any of the standard sizes
+      this.resizeDims(slot.width, slot.height);
     }
     this.clear();
 

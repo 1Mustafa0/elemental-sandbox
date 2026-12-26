@@ -5,6 +5,8 @@ export interface PresetDefinition {
   id: string;
   name: string;
   subtitle: string;
+  /** A preset with its own map size, whatever the world-size setting says. */
+  size?: { w: number; h: number };
   build: (
     w: number,
     h: number,
@@ -89,9 +91,12 @@ export const PRESETS: PresetDefinition[] = [
     id: 'village',
     name: 'The Village',
     subtitle: 'People who drink, cut trees, build homes, farm and sleep on their own',
+    size: { w: 420, h: 160 },
     build: (w, h, setCell, spawnEntity, setCellData) => {
       const ground = Math.floor(h * 0.74);
       const soil = 6;
+      // the first screenful; a wider map carries on to the right of it
+      const near = Math.min(w, 240);
       const rect = (x0: number, y0: number, x1: number, y1: number, id: MatId) => {
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) setCell(x, y, id);
       };
@@ -101,11 +106,19 @@ export const PRESETS: PresetDefinition[] = [
 
       // a shallow stone-lined pool of clean water
       const poolL = 6;
-      const poolR = poolL + Math.floor(w * 0.15);
+      const poolR = poolL + Math.floor(near * 0.15);
       rect(poolL - 1, ground, poolR + 1, ground + 5, MAT.STONE);
       rect(poolL, ground, poolR, ground + 4, MAT.WATER);
       // a spring under the middle of the pool fills it again as water is taken
       for (let k = 0; k < 3; k++) setCellData?.(Math.floor((poolL + poolR) / 2) + k * 4 - 4, ground + 5, 201);
+
+      // a second pool out in the open country
+      if (w > 340) {
+        rect(299, ground, 337, ground + 5, MAT.STONE);
+        rect(300, ground, 336, ground + 4, MAT.WATER);
+        for (let k = 0; k < 3; k++) setCellData?.(314 + k * 4, ground + 5, 201);
+        for (let k = 0; k < 6; k++) rect(343 + k * 3, ground - 2 - (k % 3), 343 + k * 3, ground - 1, MAT.GRASS);
+      }
 
       // wild food
       const tuft = (x: number, tall: number) => {
@@ -115,9 +128,10 @@ export const PRESETS: PresetDefinition[] = [
       for (let k = 0; k < 3; k++) rect(poolR + 8 + k * 7, ground - 6, poolR + 8 + k * 7, ground - 1, MAT.FLOWER);
 
       // a stand of grown trees: timber that can be walked past and is planted again
-      const trees = w >= 200 ? 3 : 2;
-      for (let k = 0; k < trees; k++) {
-        const x = w - 10 - k * 15;
+      const trees: number[] = [];
+      for (let k = 0; k < (w >= 200 ? 3 : 2); k++) trees.push(near - 10 - k * 15);
+      if (w > 340) for (let k = 0; k < 3; k++) trees.push(w - 10 - k * 15);
+      for (const x of trees) {
         const tall = plantHeight(MAT.TREE, x);
         const put = (cx: number, cy: number, part: number) => {
           if (cx < 0 || cx >= w) return;
@@ -132,14 +146,14 @@ export const PRESETS: PresetDefinition[] = [
       }
 
       const people = w >= 200 ? [0.36, 0.5, 0.62] : [0.4, 0.58];
-      for (const f of people) spawnEntity('walker', Math.floor(w * f), ground - 7);
+      for (const f of people) spawnEntity('walker', Math.floor(near * f), ground - 7);
 
       return {
         labels: [
-          { x: w / 2, y: ground - 40, text: 'The village', size: 4, color: '#86efac' },
-          { x: w / 2, y: ground + 12, text: 'Give them water, plants and trees, then watch', size: 2.4, color: '#a3e635' },
+          { x: near / 2, y: ground - 40, text: 'The village', size: 4, color: '#86efac' },
+          { x: near / 2, y: ground + 12, text: 'Give them water, plants and trees, then watch', size: 2.4, color: '#a3e635' },
         ],
-        focus: { x: 0, y: ground - 46, w, h: 62 },
+        focus: { x: 0, y: ground - 46, w: near, h: 62 },
       };
     },
   },
