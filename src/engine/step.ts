@@ -124,6 +124,39 @@ let stepPx = 1;
 let stepPy = 0;
 let stepTick = 0;
 
+const isStanding = (id: number): boolean =>
+  id === MAT.TREE || id === MAT.WHEAT || id === MAT.BAMBOO || id === MAT.FLOWER || id === MAT.GRASS;
+
+/** How much growth water can get through in one go: down through a crown, or across a trunk. */
+const SEEP_DOWN = 24;
+const SEEP_ACROSS = 6;
+
+/**
+ * Plants stand in this flat world as single sheets of cells, which would otherwise dam water into
+ * columns. A liquid held up by them moves to the first open cell beyond, below before beside.
+ */
+function seepPastPlants(
+  grid: Grid, rng: XorShift32, x: number, y: number, i: number, gx: number, gy: number, px: number, py: number
+): boolean {
+  const w = grid.width;
+  const through = (dx: number, dy: number, reach: number): boolean => {
+    for (let s = 1; s <= reach + 1; s++) {
+      const tx = x + dx * s;
+      const ty = y + dy * s;
+      if (!grid.inBounds(tx, ty)) return false;
+      const id = grid.type[ty * w + tx];
+      if (isStanding(id)) continue;
+      if (s === 1 || id !== MAT.EMPTY) return false;
+      grid.swapCellsXY(x, y, i, tx, ty, ty * w + tx);
+      return true;
+    }
+    return false;
+  };
+  if (through(gx, gy, SEEP_DOWN)) return true;
+  const d = rng.chance(0.5) ? 1 : -1;
+  return through(px * d, py * d, SEEP_ACROSS) || through(-px * d, -py * d, SEEP_ACROSS);
+}
+
 /** How readily each gas moves per tick in open air: the further its density is from air, the faster. */
 function gasPace(id: MatId): number {
   if (id === MAT.HYDROGEN) return 1;
@@ -761,6 +794,9 @@ function moveLiquid(
     grid.swapCellsXY(x, y, i, dx, dy, dy * w + dx);
     return;
   }
+
+  // a trunk or a stalk is no wall: water gets round it to the other side
+  if (seepPastPlants(grid, rng, x, y, i, gx, gy, px, py)) return;
 
   moveLiquidLateral(grid, rng, x, y, i, id, density, visc);
 }
