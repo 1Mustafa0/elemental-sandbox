@@ -414,6 +414,7 @@ export interface SaveSlot {
   tapMatB64: string;
   /** Leaf/petal/stem marks of shaped plants; absent in older saves. */
   partB64?: string;
+  scene?: Scene;
   /** The village store and bridge planks; absent in older saves. */
   weather?: 'auto' | 'clear' | 'rain' | 'winter';
   store?: { wood: number; stone: number; food: number; grain?: number; field?: { x: number; floor: number; wide: number }; mill?: { x: number; floor: number; rows: number }; chief?: number; log?: Array<{ day: number; text: string }>; vacant?: Array<{ x: number; floor: number }>; ideas?: number; marks?: { field?: boolean; mill?: boolean; fire?: boolean; season?: string } };
@@ -442,7 +443,15 @@ export interface PresetLabel {
 }
 
 /** Optional extras returned by a preset: overlay labels and the area the camera should zoom to. */
+/** Painted scenery behind the world: hills, and the dark inside a mine (x0, y0, x1, y1). */
+export interface Scene {
+  cave: [number, number, number, number];
+}
+
 export interface PresetView {
+  scene?: Scene;
+  /** Ground set aside for the windmill and its field. */
+  plan?: { mill: { x: number; floor: number; rows: number }; field: { x: number; floor: number; wide: number } };
   labels?: PresetLabel[];
   focus?: { x: number; y: number; w: number; h: number };
 }

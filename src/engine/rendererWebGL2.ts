@@ -1,3 +1,4 @@
+import type { Scene } from '../types/sandbox';
 import { MAT, ViewMode } from '../types/sandbox';
 import { PART_COLOR, PART_MIN, TREE_PART_COLOR, WHEAT_PART_COLOR, STONE_BLOCK, STONE_MORTAR, STONE_QUOIN, PART } from './plantShape';
 import { EffectsSystem } from './effects';
@@ -58,6 +59,8 @@ uniform float uEdgeShadow;
 uniform float uLiquidSurfaceBoost;
 uniform float uHeatBleedStrength;
 uniform float uGasDriftSpeed;
+uniform float uScene; // 1 when the world has scenery behind it
+uniform vec4 uCave;
 
 in vec2 vUv;
 out vec4 outColor;
@@ -265,6 +268,21 @@ void main() {
     bgColor = vec3(24.0 - vigDist * 8.0, 22.0 - vigDist * 7.0, 52.0 - vigDist * 16.0) / 255.0;
   } else {
     bgColor = vec3(52.0 - vigDist * 18.0, 44.0 - vigDist * 15.0, 102.0 - vigDist * 28.0) / 255.0;
+  }
+  if (uScene > 0.5 && uMode == 0) {
+    float fx = float(c.x);
+    float fy = float(c.y);
+    // far range with snow on its peaks, then green hills in front of it
+    float far = 66.0 + 15.0 * sin(fx * 0.031) + 9.0 * sin(fx * 0.077 + 2.0) + 2.0 * sin(fx * 0.31);
+    float near = 98.0 + 7.0 * sin(fx * 0.052 + 1.3) + 4.0 * sin(fx * 0.127);
+    if (fy > far) bgColor = mix(bgColor, vec3(96.0, 98.0, 160.0) / 255.0, 0.55);
+    if (fy > far && fy < far + 4.0 && far < 58.0) bgColor = mix(bgColor, vec3(214.0, 222.0, 245.0) / 255.0, 0.55);
+    if (fy > near) bgColor = mix(bgColor, vec3(52.0, 110.0, 92.0) / 255.0, 0.6);
+    // inside the mine it is rock all round
+    if (fx >= uCave.x && fy >= uCave.y && fx <= uCave.z && fy <= uCave.w) {
+      float rock = step(0.72, hash11(floor(fx / 3.0) * 7.1 + floor(fy / 2.0) * 13.7));
+      bgColor = (vec3(38.0, 30.0, 34.0) + rock * vec3(12.0, 10.0, 10.0)) / 255.0;
+    }
   }
   bgColor += dither * (3.5 / 255.0);
 
@@ -696,6 +714,8 @@ export class WebGL2SandboxRenderer {
   private readonly uShadeLiqSurf: WebGLUniformLocation | null;
   private readonly uShadeBleed: WebGLUniformLocation | null;
   private readonly uShadeGasDrift: WebGLUniformLocation | null;
+  private readonly uShadeScene: WebGLUniformLocation | null;
+  private readonly uShadeCave: WebGLUniformLocation | null;
 
   private readonly uUpShadedTex: WebGLUniformLocation | null;
   private readonly uUpGridSize: WebGLUniformLocation | null;
@@ -733,6 +753,8 @@ export class WebGL2SandboxRenderer {
     this.uShadeLiqSurf = gl.getUniformLocation(this.shadeProg, 'uLiquidSurfaceBoost');
     this.uShadeBleed = gl.getUniformLocation(this.shadeProg, 'uHeatBleedStrength');
     this.uShadeGasDrift = gl.getUniformLocation(this.shadeProg, 'uGasDriftSpeed');
+    this.uShadeScene = gl.getUniformLocation(this.shadeProg, 'uScene');
+    this.uShadeCave = gl.getUniformLocation(this.shadeProg, 'uCave');
 
     this.uUpShadedTex = gl.getUniformLocation(this.upscaleProg, 'uShadedTex');
     this.uUpGridSize = gl.getUniformLocation(this.upscaleProg, 'uGridSize');
@@ -854,7 +876,8 @@ export class WebGL2SandboxRenderer {
     mode: ShaderRenderMode,
     tickCount: number,
     effects: EffectsSystem,
-    electronics: ElectronicsSolver
+    electronics: ElectronicsSolver,
+    scene?: Scene
   ): void {
     const gl = this.gl;
     const w = this.gridW;
@@ -888,6 +911,9 @@ export class WebGL2SandboxRenderer {
     gl.uniform1f(this.uShadeLiqSurf, RENDER_LIQUID_SURFACE_BOOST);
     gl.uniform1f(this.uShadeBleed, RENDER_HEAT_BLEED_STRENGTH);
     gl.uniform1f(this.uShadeGasDrift, RENDER_GAS_DRIFT_SPEED);
+    gl.uniform1f(this.uShadeScene, scene ? 1 : 0);
+    const [cx0, cy0, cx1, cy1] = scene?.cave ?? [0, 0, -1, -1];
+    gl.uniform4f(this.uShadeCave, cx0, cy0, cx1, cy1);
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 

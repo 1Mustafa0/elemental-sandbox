@@ -1,3 +1,4 @@
+import type { Scene } from '../types/sandbox';
 import { drawFarm, drawHouses, drawMill } from './decor';
 import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawCreature } from './creatureRender';
@@ -253,6 +254,7 @@ export class SandboxSimulation {
   }
 
   public clear(): void {
+    this.scene = undefined;
     if (this.restAmbient !== null) this.ambientTemp = this.restAmbient;
     this.grid.clear(this.rng);
     Object.assign(storeOf(this.grid), emptyStore());
@@ -1445,6 +1447,8 @@ export class SandboxSimulation {
     return skyAt(weatherMode(this.grid), this.tickCount, this.entities.some((e) => e.body?.kind === 'human' && e.body.alive));
   }
 
+  public scene?: Scene;
+
   public get weather(): WeatherMode {
     return weatherMode(this.grid);
   }
@@ -1699,8 +1703,10 @@ export class SandboxSimulation {
     const g = this.grid;
     if (sn.w !== g.width || sn.h !== g.height) return false;
     const mode = this.weather;
+    const scene = this.scene;
     this.clear();
     this.weather = mode; // undo takes back strokes, not the sky
+    this.scene = scene;
     g.type.set(sn.type);
     g.heat.set(sn.heat);
     g.data.set(sn.data);
@@ -1760,6 +1766,7 @@ export class SandboxSimulation {
       busB64: u8ToB64(busArr),
       tapMatB64: u8ToB64(tapArr),
       partB64: u8ToB64(this.grid.seed.map((v, i) => (isShapedPlant(this.grid.type[i]) && v >= PART_MIN ? v : 0))),
+      scene: this.scene,
       store: (({ x, floor, need, ...kept }) => structuredClone(kept))(storeOf(this.grid)),
       entities: this.entities.map(cloneEntity),
     };
@@ -1780,6 +1787,7 @@ export class SandboxSimulation {
       this.resizeDims(slot.width, slot.height);
     }
     this.clear();
+    this.scene = slot.scene;
 
     const tArr = b64ToU8(slot.typeB64);
     const tempBytes = b64ToU8(slot.tempB64);

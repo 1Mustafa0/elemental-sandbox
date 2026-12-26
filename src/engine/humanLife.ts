@@ -184,9 +184,9 @@ function inColumn(grid: Grid, x: number, y: number, want: (g: Grid, i: number) =
   return -1;
 }
 
-export function seek(grid: Grid, x: number, y: number, skip: number | undefined, want: (g: Grid, i: number) => boolean): number {
+export function seek(grid: Grid, x: number, y: number, skip: number | undefined, want: (g: Grid, i: number) => boolean, reach = SIGHT): number {
   const shut = [false, false];
-  for (let r = 0; r <= SIGHT; r++) {
+  for (let r = 0; r <= reach; r++) {
     for (let s = -1; s <= 1; s += 2) {
       const side = s < 0 ? 0 : 1;
       if (shut[side]) continue;
@@ -230,6 +230,10 @@ export function floorOf(grid: Grid, x: number, y: number): number {
 export function buildingPlot(grid: Grid, x: number, y: number, wide = WIDE, tall = HOUSE_COST, yard = EAVE + 4, clears = false): number {
   const floor = floorOf(grid, x, y);
   if (floor < tall + 2 || reserved(grid, x, x + wide)) return -1;
+  // never on a bridge: there is nothing under the planks
+  for (let cx = Math.max(0, x - yard); cx <= Math.min(grid.width - 1, x + wide + yard); cx++) {
+    if (grid.seed[floor * grid.width + cx] === PART.PLANK) return -1;
+  }
   // not in a hollow: a drained pool would fill up again
   for (let k = 1; k <= 24; k++) {
     for (const cx of [x - yard - k, x + wide + yard + k]) {
@@ -581,7 +585,9 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     } else if (b.size === undefined && people.filter((e) => e.id !== ent.id && (e.body?.goal === 'mine' || e.body?.goal === 'haul')).length < 2) {
       const at: Partial<Record<Raw, number>> = {};
       const find = (raw: Raw): number =>
-        (at[raw] ??= seek(grid, x, y, skip, raw === 'wood' ? isTimber : raw === 'stone' ? isStone : isSeam(raw)));
+        (at[raw] ??= seek(grid, x, y, skip, raw === 'wood' ? isTimber : raw === 'stone' ? isStone : isSeam(raw),
+          // everyone knows where the mine is, however far
+          grid.width));
       const next = nextTech(store, store.marks?.season ?? '', (raw) => find(raw) >= 0);
       const want = next && RAWS.find((r) => short(store, next, r) > 0);
       if (want) {

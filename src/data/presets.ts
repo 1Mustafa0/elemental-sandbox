@@ -16,6 +16,100 @@ export interface PresetDefinition {
   ) => PresetView | void;
 }
 
+type Build = PresetDefinition['build'];
+
+/**
+ * The full village, west to east: the river with its clay bank, a meadow, ground for homes, the
+ * windmill and its field, the forest, a stream with a footbridge, and a mountain with a mine in it.
+ */
+const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
+  const ground = Math.floor(h * 0.74);
+  const soil = 6;
+  const rect = (x0: number, y0: number, x1: number, y1: number, id: MatId) => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (x >= 0 && x < w && y >= 0 && y < h) setCell(x, y, id);
+  };
+  const water = (x0: number, x1: number, springs: number) => {
+    rect(x0 - 1, ground, x1 + 1, ground + 5, MAT.STONE);
+    rect(x0, ground, x1, ground + 4, MAT.WATER);
+    // springs in the bed fill it again as water is taken
+    for (let k = 0; k < springs; k++) setCellData?.(Math.floor((x0 + x1) / 2) + k * 4 - 2 * (springs - 1), ground + 5, 201);
+  };
+  rect(0, ground + soil, w - 1, h - 1, MAT.STONE);
+  rect(0, ground, w - 1, ground + soil - 1, MAT.WET_SOIL);
+
+  // the river, with clay on its bank
+  water(5, 40, 3);
+  rect(44, ground - 1, 51, ground - 1, MAT.CLAY);
+  rect(45, ground - 2, 50, ground - 2, MAT.CLAY);
+
+  // meadow: wild food and flowers
+  for (let k = 0; k < 6; k++) rect(56 + k * 3, ground - 2 - (k % 3), 56 + k * 3, ground - 1, MAT.GRASS);
+  for (let k = 0; k < 3; k++) rect(58 + k * 6, ground - 6, 58 + k * 6, ground - 1, MAT.FLOWER);
+
+  // the forest
+  for (const x of [236, 251, 266, 281]) {
+    const tall = plantHeight(MAT.TREE, x);
+    const put = (cx: number, cy: number, part: number) => {
+      setCell(cx, cy, MAT.TREE);
+      setCellData?.(cx, cy, part);
+    };
+    for (let y = ground - 1; y >= ground - 1 - tall; y--) {
+      put(x, y, PART.STEM);
+      put(x + 1, y, PART.SIDE);
+    }
+    for (const [cx, cy, part] of crownCells(x, ground - 1 - tall)) if (cy < ground - 1 - tall || cx < x || cx > x + 1) put(cx, cy, part);
+  }
+
+  // a stream with a footbridge over it
+  water(300, 316, 2);
+  for (let x = 299; x <= 317; x++) {
+    setCell(x, ground, MAT.WOOD);
+    setCellData?.(x, ground, PART.PLANK);
+  }
+
+  // the mountain: rock rising to a peak, with a level gallery running into it
+  const roof = ground - 17;
+  const mouth = 336;
+  for (let x = mouth - 2; x < w; x++) {
+    const rise = x < 388 ? 24 + ((x - mouth) * 48) / 52 : 72 - ((x - 388) * 26) / (w - 388);
+    const top = ground - Math.round(rise + 3 * Math.sin(x * 0.45) + 2 * Math.sin(x * 0.17));
+    rect(x, top, x, roof - 1, MAT.STONE);
+  }
+  rect(mouth - 8, ground, w - 1, ground + soil - 1, MAT.STONE);
+  // pit props: timber that people walk past
+  for (let x = mouth; x < w - 4; x += 16) {
+    for (let y = roof; y < ground; y++) {
+      setCell(x, y, MAT.WOOD);
+      setCellData?.(x, y, PART.BEAM);
+    }
+  }
+  const seam = (x0: number, id: MatId) => {
+    rect(x0, ground - 1, x0 + 8, ground - 1, id);
+    rect(x0 + 1, ground - 2, x0 + 7, ground - 2, id);
+  };
+  seam(342, MAT.STONE);
+  seam(358, MAT.COAL);
+  seam(374, MAT.COPPER_ORE);
+  seam(390, MAT.IRON_ORE);
+
+  for (const x of [90, 120, 150]) spawnEntity('walker', x, ground - 7);
+
+  const sign = (x: number, text: string) => ({ x, y: ground + 12, text, size: 2.6, color: '#cbd5e1' });
+  return {
+    labels: [
+      { x: 120, y: ground - 52, text: 'The village', size: 4, color: '#86efac' },
+      sign(22, 'River'),
+      sign(120, 'Homes'),
+      sign(194, 'Farm'),
+      sign(260, 'Forest'),
+      sign(372, 'Mine'),
+    ],
+    focus: { x: 0, y: ground - 46, w: 240, h: 62 },
+    scene: { cave: [mouth, roof, w, ground - 1] },
+    plan: { mill: { x: 176, floor: ground, rows: 0 }, field: { x: 190, floor: ground, wide: 22 } },
+  };
+};
+
 export const PRESETS: PresetDefinition[] = [
   {
     id: 'ecosystem',
@@ -100,6 +194,7 @@ export const PRESETS: PresetDefinition[] = [
       const rect = (x0: number, y0: number, x1: number, y1: number, id: MatId) => {
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) setCell(x, y, id);
       };
+      if (w > 340) return wideVillage(w, h, setCell, spawnEntity, setCellData);
       // one level field: stone underneath, wet soil on top so things grow
       rect(0, ground + soil, w - 1, h - 1, MAT.STONE);
       rect(0, ground, w - 1, ground + soil - 1, MAT.WET_SOIL);
@@ -112,26 +207,6 @@ export const PRESETS: PresetDefinition[] = [
       // a spring under the middle of the pool fills it again as water is taken
       for (let k = 0; k < 3; k++) setCellData?.(Math.floor((poolL + poolR) / 2) + k * 4 - 4, ground + 5, 201);
 
-      // a second pool out in the open country
-      if (w > 340) {
-        rect(299, ground, 337, ground + 5, MAT.STONE);
-        rect(300, ground, 336, ground + 4, MAT.WATER);
-        for (let k = 0; k < 3; k++) setCellData?.(314 + k * 4, ground + 5, 201);
-        for (let k = 0; k < 6; k++) rect(343 + k * 3, ground - 2 - (k % 3), 343 + k * 3, ground - 1, MAT.GRASS);
-      }
-
-      // seams of raw material lying on the open ground beyond the houses
-      if (w > 340) {
-        const seam = (x0: number, id: MatId) => {
-          rect(x0, ground - 1, x0 + 7, ground - 1, id);
-          rect(x0 + 1, ground - 2, x0 + 6, ground - 2, id);
-        };
-        seam(252, MAT.CLAY);
-        seam(264, MAT.COAL);
-        seam(276, MAT.COPPER_ORE);
-        seam(288, MAT.IRON_ORE);
-      }
-
       // wild food
       const tuft = (x: number, tall: number) => {
         rect(x, ground - tall, x, ground - 1, MAT.GRASS);
@@ -142,7 +217,6 @@ export const PRESETS: PresetDefinition[] = [
       // a stand of grown trees: timber that can be walked past and is planted again
       const trees: number[] = [];
       for (let k = 0; k < (w >= 200 ? 3 : 2); k++) trees.push(near - 10 - k * 15);
-      if (w > 340) for (let k = 0; k < 3; k++) trees.push(w - 10 - k * 15);
       for (const x of trees) {
         const tall = plantHeight(MAT.TREE, x);
         const put = (cx: number, cy: number, part: number) => {

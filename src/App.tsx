@@ -1,3 +1,4 @@
+import { storeOf } from './engine/humanTown';
 import { WORLD_DIMS } from './engine/tuning';
 import { spanOf } from './data/camera';
 import { WeatherPicker } from './components/WeatherPicker';
@@ -290,6 +291,8 @@ export default function App() {
     clearUndo();
     const view = preset.build(sim.width, sim.height, sim.setCell, sim.spawnEntity, sim.setCellData);
     sim.labels = (view && view.labels) || [];
+    sim.scene = (view && view.scene) || undefined;
+    if (view && view.plan) Object.assign(storeOf(sim.grid), structuredClone(view.plan));
     // Zoom the camera onto the preset's area of interest (e.g. the calculator) once the world is on screen
     window.setTimeout(() => {
       const rect = containerRef.current?.getBoundingClientRect();
@@ -563,7 +566,7 @@ export default function App() {
           const v = viewRef.current;
           if (worldRef.current) worldRef.current.style.transform = `translate(${v.tx}px, ${v.ty}px) scale(${v.s})`;
         }
-        renderer.render(glW, glH, viewModeRef.current, sim.tickCount, sim.effects, sim.electronics);
+        renderer.render(glW, glH, viewModeRef.current, sim.tickCount, sim.effects, sim.electronics, sim.scene);
 
         overlayCtx.clearRect(0, 0, targetW, targetH);
         sim.renderEntities(overlayCtx, scaleX, scaleY);
