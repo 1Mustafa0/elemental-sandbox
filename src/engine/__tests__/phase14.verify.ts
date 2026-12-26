@@ -52,8 +52,23 @@ for (const size of ['medium', 'small'] as const) {
   for (let t = 0; t < 40000 && bodies(sim).some((b) => b.pts[2].x < x1 + 5); t++) sim.step();
   for (let y = floor - 3; y < floor + 14; y++) for (let x = x0; x <= x1; x++) sim.setCell(x, y, MAT.EMPTY);
   for (let x = x0; x <= x1; x++) sim.setCell(x, floor + 14, MAT.STONE);
+  const count = () => Array.from({ length: x1 - x0 + 1 }, (_, k) => sim.grid.seed[floor * sim.width + x0 + k]).filter((d) => d === PART.PLANK).length;
+  // nothing on the far side is missed while there is water by the houses: no bridge for its own sake
+  const spring = () => {
+    for (let x = x1 + 60; x < x1 + 70; x++) sim.setCell(x, floor - 1, MAT.WATER);
+  };
+  for (let t = 0; t < 6000; t++) {
+    if (t % 100 === 0) spring();
+    sim.step();
+  }
+  assert.equal(count(), 0, 'no bridge without a need');
+  // now the only water lies over the trench
+  const parch = () => {
+    for (let i = 0; i < sim.grid.type.length; i++) if (sim.grid.type[i] === MAT.WATER && i % sim.width > x1) sim.grid.eraseCell(i % sim.width, (i / sim.width) | 0);
+  };
   let planks = 0;
   for (let t = 0; t < 30000 && planks < x1 - x0 + 1; t++) {
+    if (t % 100 === 0) parch();
     sim.step();
     if (t % 100 === 0) planks = Array.from({ length: x1 - x0 + 1 }, (_, k) => sim.grid.seed[floor * sim.width + x0 + k]).filter((d) => d === PART.PLANK).length;
   }

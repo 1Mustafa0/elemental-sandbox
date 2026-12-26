@@ -140,7 +140,8 @@ interface Axes {
   uy: number;
 }
 
-const isFood = (grid: Grid, i: number): boolean => grid.type[i] === MAT.GRASS || grid.type[i] === MAT.FLOWER;
+/** Wild greens are eaten; flowers are only there to be looked at. */
+const isFood = (grid: Grid, i: number): boolean => grid.type[i] === MAT.GRASS;
 export const isTimber = (grid: Grid, i: number): boolean =>
   (grid.type[i] === MAT.WOOD && !isDoorway(grid, i) && grid.seed[i] !== PART.PLANK) ||
   grid.type[i] === MAT.BAMBOO ||
@@ -470,7 +471,9 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   // the order that keeps someone alive: warmth first, then water, food and only then rest
   if (b.chilled && door >= 0 && pick('shelter', door)) return;
   const store = storeOf(grid);
-  // a gap in the way is worth a few planks
+  // what can be got at without crossing a gap that lies ahead
+  let reachable = (want: (g: Grid, i: number) => boolean) => want;
+  // a gap is only worth planks when there is something to cross it for
   if (b.gap) {
     const column = nextPlank(grid, b, x);
     if (column < 0) b.gap = undefined;
@@ -478,10 +481,21 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       const dir = column >= x ? 1 : -1;
       const edge = column - dir;
       const thisSide = (want: (g: Grid, i: number) => boolean) => (g: Grid, i: number) => want(g, i) && ((i % g.width) - edge) * dir < 0;
-      // needs are seen to first, unless what is needed lies over the gap
-      const cutOff =
-        (thirst > 45 && seek(grid, x, y, skip, thisSide(isDrink)) < 0) || (hunger > 45 && seek(grid, x, y, skip, thisSide(isFood)) < 0);
-      if (cutOff || (thirst <= 45 && hunger <= 45 && !b.night && (b.tired ?? 0) <= 70)) {
+      reachable = thisSide;
+      // a crossing is built only for something that is wanted and can be had nowhere but over there
+      const far = column + dir * (Math.abs(b.gap.to - column) + 1);
+      const overThere = (want: (g: Grid, i: number) => boolean) =>
+        seek(grid, x, y, skip, thisSide(want)) < 0 && seek(grid, x, y, skip, (g, i) => want(g, i) && ((i % g.width) - far) * dir >= 0) >= 0;
+      // and one that is begun gets finished: half a bridge is a trap
+      const left = Math.min(b.gap.from, b.gap.to);
+      let begun = false;
+      for (let k = 0; k <= Math.abs(b.gap.to - b.gap.from); k++) begun ||= grid.seed[b.gap.y * grid.width + left + k] === PART.PLANK;
+      const needed =
+        begun ||
+        (thirst > 45 && overThere(isDrink)) ||
+        (hunger > 45 && store.food <= 0 && overThere(isFood)) ||
+        (!built && (b.wood ?? 0) + store.wood > 0 && overThere(isTimber));
+      if (needed) {
       if ((b.wood ?? 0) > 0) {
         if (pick('bridge', column - dir * 3)) return;
       } else if (store.x >= 0 && store.wood > 0 && (store.x - (column - dir)) * dir <= 0) {
@@ -494,8 +508,8 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     }
   }
 
-  if (thirst > 75 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
-  if (hunger > 85 && pick('eat', seek(grid, x, y, skip, isFood))) return;
+  if (thirst > 75 && pick('drink', seek(grid, x, y, skip, reachable(isDrink)))) return;
+  if (hunger > 85 && pick('eat', seek(grid, x, y, skip, reachable(isFood)))) return;
   // chilled through: indoors until warm again
   if (freezing && roof >= 0 && thirst < 75 && hunger < 75 && pick('sleep', roof)) return;
   // the badly hurt rest at home until they mend
@@ -507,9 +521,15 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     const bed = door >= 0 ? door : x;
     if (pick('sleep', skip !== undefined && Math.abs(bed - skip) < 6 ? x : bed)) return;
   }
-  if (thirst > 45 && thirst >= hunger && pick('drink', seek(grid, x, y, skip, isDrink))) return;
-  if (hunger > 45 && pick('eat', seek(grid, x, y, skip, isFood))) return;
-  if (thirst > 45 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
+  if (thirst > 45 && thirst >= hunger && pick('drink', seek(grid, x, y, skip, reachable(isDrink)))) return;
+  // bread that is already baked comes before picking wild greens
+  if (hunger > 45 && store.food > 0) {
+    if (store.x >= 0) {
+      if (pick('store', store.x)) return;
+    } else if (millDone(store) && pick('bread', store.mill!.x + 5)) return;
+  }
+  if (hunger > 45 && pick('eat', seek(grid, x, y, skip, reachable(isFood)))) return;
+  if (thirst > 45 && pick('drink', seek(grid, x, y, skip, reachable(isDrink)))) return;
   // no pavilion store yet: the bread is at the mill
   const town = storeOf(grid);
   if (hunger > 45 && town.food > 0 && millDone(town) && pick('bread', town.mill!.x + 5)) return;
