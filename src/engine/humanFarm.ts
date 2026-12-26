@@ -13,7 +13,8 @@ import { hallSite } from './humanPurpose';
 
 export const MILL_WIDE = 11;
 export const MILL_ROWS = 21;
-const FIELD_WIDE = [16, 10];
+const FIELD_WIDE = [22, 16, 10];
+const GAP = 3;
 const GRAIN_LIMIT = 30;
 const BREAD_LIMIT = 20;
 
@@ -78,6 +79,27 @@ function site(grid: Grid, people: Entity[], x: number, y: number, wide: number, 
   return null;
 }
 
+/** One farmyard: the mill with the wheat growing beside it; apart only where ground is short. */
+function markFarm(grid: Grid, s: Store, people: Entity[], x: number, y: number): void {
+  if (!s.field && !s.mill) {
+    for (const wide of FIELD_WIDE) {
+      const spot = site(grid, people, x, y, MILL_WIDE + GAP + wide, MILL_ROWS + 4, true);
+      if (!spot) continue;
+      s.mill = { x: spot.x, floor: spot.floor, rows: 0 };
+      s.field = { x: spot.x + MILL_WIDE + GAP, floor: spot.floor, wide };
+      return;
+    }
+  }
+  for (const wide of FIELD_WIDE) {
+    const spot = !s.field && site(grid, people, x, y, wide, 10, true);
+    if (spot) s.field = { ...spot, wide };
+  }
+  if (!s.mill && s.field) {
+    const spot = site(grid, people, x, y, MILL_WIDE, MILL_ROWS + 4, false);
+    if (spot) s.mill = { ...spot, rows: 0 };
+  }
+}
+
 /** A column of the field with grown ears on it, or -1. */
 function ripe(grid: Grid, s: Store, near: number): number {
   const f = s.field;
@@ -115,17 +137,11 @@ export function farmWork(
   const s = storeOf(grid);
   // land is only marked out once every roof is up, so houses come first
   const housed = people.every((e) => e.body!.size !== undefined || (e.body!.built ?? 0) >= HOUSE_COST);
-  if (!s.field) {
+  if (!s.field || !s.mill) {
     if (!housed || b.job !== 'farmer') return false;
     // the meeting place keeps its ground: it is marked out first
     hallSite(grid, b, people, y);
-    for (const wide of FIELD_WIDE) {
-      const spot = site(grid, people, x, y, wide, 10, true);
-      if (spot) {
-        s.field = { ...spot, wide };
-        break;
-      }
-    }
+    markFarm(grid, s, people, x, y);
     if (!s.field) return false;
   }
   const farmer = b.job === 'farmer';
@@ -137,11 +153,6 @@ export function farmWork(
   if (farmer) {
     const x1 = bare(grid, s);
     if (x1 >= 0 && pick('sow', x1)) return true;
-  }
-  if (!s.mill) {
-    if (!housed) return false;
-    const spot = site(grid, people, x, y, MILL_WIDE, MILL_ROWS + 4, false);
-    if (spot) s.mill = { ...spot, rows: 0 };
   }
   const m = s.mill;
   if (!m) return false;

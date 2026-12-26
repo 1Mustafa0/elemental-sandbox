@@ -212,6 +212,21 @@ export function thinkHuman(
   const smothered =
     hi >= 0 && (MAT_STATE[grid.type[hi]] === STATE_LIQUID || MAT_STATE[grid.type[hi]] === STATE_POWDER);
   b.air = smothered ? Math.max(0, (b.air ?? AIR_TICKS) - 1) : Math.min(AIR_TICKS, (b.air ?? AIR_TICKS) + 6);
+  // tipped head first into shallow water with their legs up the bank: they turn themselves over
+  if (walker && smothered && b.air < AIR_TICKS - 120) {
+    const head = pts[HEAD];
+    if ((head.x - pelvis.x) * a.ux + (head.y - pelvis.y) * a.uy < -1) {
+      const ox = pelvis.x;
+      const oy = pelvis.y;
+      for (const p of pts) {
+        for (const [kx, ky] of [['x', 'y'], ['px', 'py']] as const) {
+          const up = (p[kx] - ox) * a.ux + (p[ky] - oy) * a.uy;
+          p[kx] -= 2 * up * a.ux;
+          p[ky] -= 2 * up * a.uy;
+        }
+      }
+    }
+  }
   if (b.air === 0) hurt += 0.3;
 
   // ---- fire, electricity, cold ----

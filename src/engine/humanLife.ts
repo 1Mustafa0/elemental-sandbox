@@ -26,7 +26,7 @@ const EAVE = 2;
 const ROOF_ROWS = 6;
 export const HOUSE_COST = WALL + ROOF_ROWS;
 
-function houseRow(row: number): Array<[number, number]> {
+export function houseRow(row: number): Array<[number, number]> {
   const cells: Array<[number, number]> = [];
   if (row < WALL) {
     for (let dx = 0; dx < WIDE; dx++) {

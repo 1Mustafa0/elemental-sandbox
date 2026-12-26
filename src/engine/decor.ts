@@ -1,0 +1,200 @@
+/**
+ * Fine trimmings painted over what the villagers build: frames, shutters, shingles, chimneys,
+ * the mill's sails and the farmyard. Drawn only, so the cells underneath stay as built.
+ */
+import { Entity } from '../types/sandbox';
+import type { Grid } from './grid';
+import { brokenRow, HOUSE_COST, houseRow } from './humanLife';
+import { MILL_ROWS, MILL_WIDE, millDone, millRow } from './humanFarm';
+import type { Store } from './humanTown';
+
+type Ctx = CanvasRenderingContext2D;
+const SHUTTERS = ['#3f7d6b', '#35699c', '#9a4a5a', '#7a6a2e'];
+
+/** A rectangle and a line in cell units. */
+const box = (c: Ctx, color: string, x: number, y: number, w: number, h: number) => {
+  c.fillStyle = color;
+  c.fillRect(x, y, w, h);
+};
+const line = (c: Ctx, color: string, width: number, ...pts: number[]) => {
+  c.strokeStyle = color;
+  c.lineWidth = width;
+  c.beginPath();
+  c.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]);
+  c.stroke();
+};
+const dot = (c: Ctx, color: string, x: number, y: number, r: number) => {
+  c.fillStyle = color;
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+};
+
+/** Courses of rounded stones along the foot of a wall. */
+function footing(c: Ctx, from: number, to: number, floor: number, rows: number): void {
+  for (let r = 0; r < rows; r++) {
+    for (let x = from + (r % 2); x < to; x += 2) {
+      box(c, (x + r) % 3 ? '#9a96a0' : '#7f7b88', x + 0.08, floor - r - 1 + 0.08, Math.min(1.84, to - x - 0.08), 0.84);
+    }
+  }
+}
+
+function arch(c: Ctx, x: number, floor: number, w: number, tall: number): void {
+  c.fillStyle = '#5a3720';
+  c.beginPath();
+  c.moveTo(x, floor);
+  c.lineTo(x, floor - tall + w / 2);
+  c.arc(x + w / 2, floor - tall + w / 2, w / 2, Math.PI, 0);
+  c.lineTo(x + w, floor);
+  c.fill();
+  c.strokeStyle = '#d9c39a';
+  c.lineWidth = 0.45;
+  c.stroke();
+  for (let k = 1; k < 4; k++) line(c, '#3f2515', 0.18, x + (w * k) / 4, floor - tall + 1.6, x + (w * k) / 4, floor);
+  dot(c, '#f2c14e', x + w - 1, floor - tall * 0.42, 0.35);
+  box(c, '#b7b1bd', x - 0.5, floor - 0.6, w + 1, 0.6);
+}
+
+function house(c: Ctx, x: number, floor: number, tick: number): void {
+  const wall = floor - (HOUSE_COST - 6);
+  const trim = SHUTTERS[Math.floor(x / 7) % SHUTTERS.length];
+
+  // chimney behind the right slope, with its smoke
+  box(c, '#8a4a3c', x + 12.4, wall - 6, 2.2, 4);
+  for (let r = 0; r < 4; r++) box(c, '#5f2f28', x + 12.4, wall - 6 + r + 0.85, 2.2, 0.15);
+  box(c, '#3b2a2a', x + 12.1, wall - 6.6, 2.8, 0.7);
+  for (let k = 0; k < 3; k++) {
+    const t = ((tick + k * 40 + x * 7) % 120) / 120;
+    dot(c, `rgba(220,220,232,${(0.45 * (1 - t)).toFixed(2)})`, x + 13.5 + t * 2.5, wall - 7 - t * 6, 0.6 + t * 1.1);
+  }
+
+  // shingles, and pale boards along the gable
+  for (let r = 0; r < 6; r++) {
+    const from = x - 2 + Math.round(r * 1.9);
+    const to = x + 19 - Math.round(r * 1.9);
+    const y = wall - r;
+    line(c, 'rgba(60,20,16,0.55)', 0.15, from, y - 0.05, to, y - 0.05);
+    for (let sx = from + 1 + (r % 2); sx < to; sx += 2) line(c, 'rgba(60,20,16,0.4)', 0.14, sx, y - 0.9, sx, y - 0.1);
+  }
+  line(c, '#f1d9ad', 0.55, x - 2.2, wall + 0.1, x + 7.2, wall - 6, x + 9.8, wall - 6, x + 19.2, wall + 0.1);
+  line(c, '#4a2c1c', 0.6, x - 2, wall + 0.35, x + 19, wall + 0.35);
+  dot(c, '#f1d9ad', x + 8.5, wall - 2.6, 1.5);
+  dot(c, '#f6d680', x + 8.5, wall - 2.6, 1);
+  line(c, '#6b4a2e', 0.2, x + 7.5, wall - 2.6, x + 9.5, wall - 2.6);
+  line(c, '#6b4a2e', 0.2, x + 8.5, wall - 3.6, x + 8.5, wall - 1.6);
+
+  footing(c, x, x + 3, floor, 2);
+  footing(c, x + 8, x + 17, floor, 2);
+  arch(c, x + 3, floor, 5, 11);
+
+  // window: frame, cross, shutters and a box of flowers
+  c.strokeStyle = '#f4ead2';
+  c.lineWidth = 0.45;
+  c.strokeRect(x + 10, floor - 9, 4, 4);
+  line(c, '#6b4a2e', 0.3, x + 12, floor - 9, x + 12, floor - 5);
+  line(c, '#6b4a2e', 0.3, x + 10, floor - 7, x + 14, floor - 7);
+  for (const sx of [x + 8.5, x + 14.4]) {
+    box(c, trim, sx, floor - 9.2, 1.2, 4.4);
+    for (let k = 1; k < 5; k++) box(c, 'rgba(0,0,0,0.3)', sx, floor - 9.2 + k * 0.85, 1.2, 0.18);
+  }
+  box(c, '#7a4a2a', x + 9.6, floor - 4.7, 4.8, 1);
+  for (let k = 0; k < 5; k++) {
+    dot(c, '#3f9b48', x + 10.1 + k, floor - 4.8, 0.45);
+    dot(c, k % 2 ? '#ffd866' : '#f0607a', x + 10.1 + k, floor - 5.2, 0.35);
+  }
+}
+
+/** Every finished, undamaged house. */
+export function drawHouses(c: Ctx, grid: Grid, people: Entity[], tick: number, sx: number, sy: number): void {
+  const seen = new Set<number>();
+  c.save();
+  c.scale(sx, sy);
+  for (const e of people) {
+    const b = e.body;
+    if (!b || b.home === undefined || b.homeY === undefined || (b.built ?? 0) < HOUSE_COST || seen.has(b.home)) continue;
+    seen.add(b.home);
+    if (brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow) < 0) house(c, b.home, b.homeY, tick);
+  }
+  c.restore();
+}
+
+/** The mill's stonework and its turning sails. */
+export function drawMill(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
+  const m = store.mill;
+  if (!m || !millDone(store) || brokenRow(grid, m.x, m.floor, MILL_ROWS, millRow) >= 0) return;
+  const { x, floor } = m;
+  const mid = x + MILL_WIDE / 2;
+  c.save();
+  c.scale(sx, sy);
+  // a whitewashed tower on a stone foot
+  c.fillStyle = '#e8dcc0';
+  c.beginPath();
+  c.moveTo(x, floor);
+  c.lineTo(x + 2.4, floor - 17);
+  c.lineTo(x + MILL_WIDE - 2.4, floor - 17);
+  c.lineTo(x + MILL_WIDE, floor);
+  c.fill();
+  c.strokeStyle = '#8b7558';
+  c.lineWidth = 0.35;
+  c.stroke();
+  footing(c, x, x + MILL_WIDE, floor, 3);
+  arch(c, mid - 2, floor, 4, 8);
+  dot(c, '#6b4a2e', mid, floor - 11, 1.4);
+  dot(c, '#f6d680', mid, floor - 11, 1);
+  line(c, '#6b4a2e', 0.2, mid - 1, floor - 11, mid + 1, floor - 11);
+  // pointed cap
+  c.fillStyle = '#a8433a';
+  c.beginPath();
+  c.moveTo(x + 1.4, floor - 16.6);
+  c.quadraticCurveTo(mid, floor - 25, x + MILL_WIDE - 1.4, floor - 16.6);
+  c.fill();
+  line(c, '#f1d9ad', 0.5, x + 1.4, floor - 16.6, x + MILL_WIDE - 1.4, floor - 16.6);
+  // four lattice sails
+  c.translate(mid, floor - 17.5);
+  c.rotate(tick * 0.012);
+  for (let k = 0; k < 4; k++) {
+    c.rotate(Math.PI / 2);
+    box(c, 'rgba(248,240,218,0.92)', 2.5, 0.35, 8.5, 2.6);
+    for (let l = 2.5; l <= 11; l += 1.7) line(c, '#8b6a45', 0.18, l, 0.35, l, 2.95);
+    line(c, '#8b6a45', 0.18, 2.5, 1.65, 11, 1.65);
+    line(c, '#8b6a45', 0.22, 2.5, 2.95, 11, 2.95);
+    box(c, '#5c3a22', 0, -0.35, 11.3, 0.7);
+  }
+  dot(c, '#2b1c14', 0, 0, 1.1);
+  dot(c, '#c9a35c', 0, 0, 0.45);
+  c.restore();
+}
+
+/** Furrows, a fence at each end, bales for the grain in hand and sacks of flour. */
+export function drawFarm(c: Ctx, store: Store, sx: number, sy: number): void {
+  const f = store.field;
+  if (!f) return;
+  c.save();
+  c.scale(sx, sy);
+  box(c, '#5a3a1e', f.x, f.floor, f.wide, 0.9);
+  for (let x = f.x; x < f.x + f.wide; x += 1.5) box(c, '#8a5e30', x, f.floor, 0.7, 0.45);
+  for (const x of [f.x - 1, f.x + f.wide]) {
+    line(c, '#a9793f', 0.6, x + 0.5, f.floor, x + 0.5, f.floor - 4.5);
+    dot(c, '#c9975a', x + 0.5, f.floor - 4.6, 0.45);
+  }
+  line(c, 'rgba(169,121,63,0.8)', 0.35, f.x - 0.5, f.floor - 3.4, f.x + f.wide + 0.5, f.floor - 3.4);
+  const bales = Math.min(3, Math.floor(store.grain / 8));
+  for (let k = 0; k < bales; k++) {
+    const x = f.x + f.wide + 2 + (k % 2) * 4 + (k === 2 ? -2 : 0);
+    const y = f.floor - 3 - (k === 2 ? 3 : 0);
+    box(c, '#e2b84e', x, y, 3.8, 3);
+    for (let l = 0.6; l < 3; l += 0.8) box(c, '#b98d2c', x, y + l, 3.8, 0.15);
+    box(c, '#7a4a2a', x + 1.1, y, 0.3, 3);
+    box(c, '#7a4a2a', x + 2.5, y, 0.3, 3);
+  }
+  const m = store.mill;
+  if (m && millDone(store)) {
+    for (let k = 0; k < Math.min(3, Math.ceil(store.food / 7)); k++) {
+      const x = m.x + MILL_WIDE + 0.2 + k * 0.9;
+      dot(c, '#d8c8a0', x, m.floor - 1.1, 1);
+      box(c, '#8b6a45', x - 0.4, m.floor - 2.4, 0.8, 0.45);
+    }
+  }
+  c.restore();
+}

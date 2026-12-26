@@ -1,4 +1,4 @@
-import { MILL_WIDE, millDone } from './humanFarm';
+import { drawFarm, drawHouses, drawMill } from './decor';
 import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawCreature } from './creatureRender';
 import { drawBody } from './bodyRender';
@@ -97,26 +97,6 @@ function steelShade(x: number, y: number): number {
 }
 
 /** Crates and baskets under the pavilion, as many as the store holds. */
-/** The windmill's sails: cloth on four arms, turning once the tower is up. */
-function drawSails(ctx: CanvasRenderingContext2D, store: Store, tick: number, sx: number, sy: number): void {
-  const m = store.mill;
-  if (!m || !millDone(store)) return;
-  ctx.save();
-  ctx.translate((m.x + MILL_WIDE / 2) * sx, (m.floor - 17) * sy);
-  ctx.scale(sx, sy);
-  ctx.rotate(tick * 0.012);
-  for (let k = 0; k < 4; k++) {
-    ctx.rotate(Math.PI / 2);
-    ctx.fillStyle = '#5c3a22';
-    ctx.fillRect(0, -0.4, 10, 0.8);
-    ctx.fillStyle = 'rgba(244,236,214,0.95)';
-    ctx.fillRect(3, 0.4, 7, 2.4);
-  }
-  ctx.fillStyle = '#2b1c14';
-  ctx.fillRect(-1, -1, 2, 2);
-  ctx.restore();
-}
-
 function drawStore(ctx: CanvasRenderingContext2D, store: Store, sx: number, sy: number): void {
   if (store.x < 0) return;
   const piles: Array<[number, string]> = [[store.wood, '#a9713c'], [store.stone, '#9b968d'], [store.food, '#d9544d']];
@@ -1518,6 +1498,12 @@ export class SandboxSimulation {
     // a village has its nights
     const people = this.entities.some((e) => e.body?.kind === 'human' && e.body.alive);
     const dark = people ? darkness(this.tickCount) : 0;
+    // trimmings go on first, so that night falls over them too
+    if (people) {
+      drawHouses(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
+      drawFarm(ctx, storeOf(this.grid), scaleX, scaleY);
+      drawMill(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
+    }
     if (dark > 0) {
       ctx.fillStyle = `rgba(8,8,40,${(dark * 0.5).toFixed(3)})`;
       ctx.fillRect(0, 0, this.width * scaleX, this.height * scaleY);
@@ -1525,7 +1511,6 @@ export class SandboxSimulation {
     this.drawSky(ctx, scaleX, scaleY);
     if (people) {
       drawStore(ctx, storeOf(this.grid), scaleX, scaleY);
-      drawSails(ctx, storeOf(this.grid), this.tickCount, scaleX, scaleY);
     }
     if (dark > 0.4) {
       // lamps behind the windows of finished houses
@@ -1534,6 +1519,10 @@ export class SandboxSimulation {
         const b = e.body;
         if (!b?.alive || b.size !== undefined || b.home === undefined || b.homeY === undefined || (b.built ?? 0) < HOUSE_COST) continue;
         ctx.fillRect((b.home + 10) * scaleX, (b.homeY - 9) * scaleY, 4 * scaleX, 4 * scaleY);
+        ctx.fillStyle = '#6b4a2e';
+        ctx.fillRect((b.home + 11.85) * scaleX, (b.homeY - 9) * scaleY, 0.3 * scaleX, 4 * scaleY);
+        ctx.fillRect((b.home + 10) * scaleX, (b.homeY - 7.15) * scaleY, 4 * scaleX, 0.3 * scaleY);
+        ctx.fillStyle = 'rgba(255,205,100,0.75)';
       }
     }
     for (let i = 0; i < this.entities.length; i++) {
