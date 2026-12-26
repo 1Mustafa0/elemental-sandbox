@@ -97,12 +97,14 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
   b.ax = px;
   b.ay = py;
   const moving = speed > 0;
+  // a run is a longer, higher, bouncing step with the arms pumping
+  const sprint = speed > HUMAN_WALK_SPEED * 1.4;
   b.gait = (b.gait ?? (ent.id * 0.37) % 1) + speed / (STRIDE * 4);
   b.rise = Math.min(0.65, (b.rise ?? 0.1) + 0.025);
   const k = b.rise;
 
   const R = along(px, py);
-  const U = up(px, py) + (moving ? Math.abs(Math.sin(b.gait * Math.PI * 2)) * 0.25 - 0.1 : 0);
+  const U = up(px, py) + (moving ? Math.abs(Math.sin(b.gait * Math.PI * 2)) * (sprint ? 0.6 : 0.25) - 0.1 : 0);
   // targets are built in (forward, up) and turned back into world cells
   const wx = (r: number, u: number) => r * a.rx + u * a.ux;
   const wy = (r: number, u: number) => r * a.ry + u * a.uy;
@@ -141,7 +143,7 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
   const crouch = (b.act === 'work' || reaching) && !moving ? 1 : 0;
   // bending to a task, the hands move
   const busy = crouch ? Math.sin(ent.timer * 0.35) * 0.45 : 0;
-  const lean = dir * (crouch ? 2.1 : Math.min(0.7, speed * 1.1));
+  const lean = dir * (crouch ? 2.1 : (sprint ? 1.4 : Math.min(0.7, speed * 1.1)));
   const hipU = U - crouch * 1.7;
   const neckR = R + lean;
   const neckU = hipU + 3.35 - crouch * 0.7;
@@ -161,7 +163,7 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
       if (c < 0.5) rel = dir * STRIDE * (1 - 4 * c); // planted: stays put while the body passes over it
       else {
         rel = dir * STRIDE * (-1 + 4 * (c - 0.5));
-        step = Math.sin((c - 0.5) * Math.PI * 2) * 1.1;
+        step = Math.sin((c - 0.5) * Math.PI * 2) * (sprint ? 2.2 : 1.1);
       }
     }
     reachOf.push(rel);
@@ -198,6 +200,10 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
       const h = arm === 0 ? busy : -busy;
       put(arm === 0 ? 3 : 5, neckR + dir * 0.7, neckU - 1.7);
       put(arm === 0 ? 4 : 6, neckR + dir * (1.6 + h), neckU - 3.1 - h);
+    } else if (sprint) {
+      // elbows bent, fists driving forwards and back
+      put(arm === 0 ? 3 : 5, neckR + swing * 0.7 - dir * 0.8, neckU - 1.4);
+      put(arm === 0 ? 4 : 6, neckR + swing * 1.2 + dir * 0.6, neckU - 1.9 + Math.abs(swing) * 0.2);
     } else {
       put(arm === 0 ? 3 : 5, neckR + swing * 0.4 - dir * 0.25, neckU - 1.9);
       put(arm === 0 ? 4 : 6, neckR + swing, neckU - 3.5);

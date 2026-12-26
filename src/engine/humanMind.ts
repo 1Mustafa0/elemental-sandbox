@@ -165,6 +165,18 @@ function nearestShore(grid: Grid, px: number, py: number, a: Axes): number {
   return 0;
 }
 
+/** Whether there is reason to run rather than walk. Only danger moves someone who is worn out. */
+function inAHurry(b: BodyState): boolean {
+  const goal = b.goal;
+  // fire: water and earth are fetched at a run, and so is the way to safety
+  if (b.alarm !== undefined && (goal === 'flee' || goal === 'shelter' || goal === 'follow' || goal === 'douse' || goal === 'dig' || (b.alarmFire && goal === 'drink'))) return true;
+  if ((b.tired ?? 0) > 80) return false;
+  // parched, starving, or frozen and making for a roof
+  if (goal === 'drink' && (b.thirst ?? 0) > 80) return true;
+  if ((goal === 'eat' || goal === 'bread' || goal === 'store') && (b.hunger ?? 0) > 85) return true;
+  return goal === 'shelter' && b.chilled === true;
+}
+
 /** Out of their depth: chest under water. Wading to the hips is still walking. */
 export function isSwimming(b: BodyState, grid: Grid): boolean {
   const chest = b.pts[NECK];
@@ -395,7 +407,11 @@ export function thinkHuman(
   if (grounded && lean < 4.2) return 0;
   // the old take their time
   const pace = (b.health < 35 ? 0.45 : b.health < 70 ? 0.7 : 1) * (stageOf(b) === 'Elder' ? 0.8 : 1);
-  // fetching water or earth for a fire is done at a run
-  const rushing = plan === 'walk' && b.alarmFire === true && b.size === undefined && (b.goal === 'drink' || b.goal === 'douse' || b.goal === 'dig');
-  return running || rushing ? pace * 1.8 : pace;
+  const rushing = plan === 'walk' && inAHurry(b);
+  if ((running || rushing) && b.health >= 35) {
+    // running takes it out of a person
+    b.tired = Math.min(100, (b.tired ?? 0) + 0.004);
+    return pace * 1.8;
+  }
+  return pace;
 }

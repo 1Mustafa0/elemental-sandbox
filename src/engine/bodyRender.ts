@@ -1,4 +1,6 @@
 import { stageOf } from './humanCivic';
+import { drawTool, type ToolShape } from './toolRender';
+import type { Tool } from './humanTools';
 import { Entity } from '../types/sandbox';
 import {
   H_HEAD,
@@ -346,51 +348,23 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     }
   }
   // the tool in their hand while at work
-  if (!dead && !b.panic && !pail) {
+  if (!dead && !b.panic && !pail && b.size === undefined) {
     const job = b.goal ?? '';
-    const tool =
-      job === 'dig' ? 'shovel'
-      : job === 'farm' || job === 'plant' || job === 'clear' ? 'hoe'
-      : job === 'wood' ? (b.quarry ? 'pick' : 'axe')
-      : job === 'build' || job === 'repair' || job === 'invent' || job === 'project' ? 'axe'
-      : job === 'craft' ? b.making
-      : undefined;
-    const level = tool ? (b[tool] ?? 0) : 0;
-    if (tool && level > 0) {
+    // which tool's workmanship it is, and what it looks like in use
+    const [made, shape]: [Tool | undefined, ToolShape] =
+      job === 'dig' ? ['shovel', 'shovel']
+      : job === 'farm' || job === 'plant' || job === 'clear' || job === 'sow' ? ['hoe', 'hoe']
+      : job === 'reap' || job === 'harvest' ? ['hoe', 'sickle']
+      : job === 'wood' ? (b.quarry ? ['pick', 'pick'] : ['axe', 'axe'])
+      : job === 'build' || job === 'repair' || job === 'invent' || job === 'project' || job === 'mill' || job === 'bridge' ? ['axe', 'hammer']
+      : job === 'craft' && b.making ? [b.making, b.making]
+      : [undefined, 'axe'];
+    const level = made ? (b[made] ?? 0) : 0;
+    if (level > 0) {
       const hand = P[H_R_HAND];
-      // the haft swings while they work
-      const swing = b.act === 'work' ? Math.sin(performance.now() / 110) * 0.5 : 0;
-      const tx = hand.x + Math.sin(0.6 + swing) * dir * s * 3.4;
-      const ty = hand.y - Math.cos(0.6 + swing) * s * 3.4;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = '#8a5a2b';
-      ctx.lineWidth = Math.max(1, s * 0.55);
-      ctx.beginPath();
-      ctx.moveTo(hand.x, hand.y);
-      ctx.lineTo(tx, ty);
-      ctx.stroke();
-      ctx.strokeStyle = level === 2 ? '#b9bec6' : '#c99355';
-      ctx.fillStyle = ctx.strokeStyle;
-      ctx.lineWidth = Math.max(1.2, s * 0.8);
-      ctx.beginPath();
-      if (tool === 'pick') {
-        ctx.moveTo(tx - s * 1.5, ty + s * 0.8);
-        ctx.quadraticCurveTo(tx, ty - s * 0.9, tx + s * 1.5, ty + s * 0.8);
-        ctx.stroke();
-      } else if (tool === 'axe') {
-        ctx.moveTo(tx, ty - s * 0.3);
-        ctx.lineTo(tx + dir * s * 1.5, ty - s * 0.8);
-        ctx.lineTo(tx + dir * s * 1.5, ty + s * 1.1);
-        ctx.lineTo(tx, ty + s * 0.7);
-        ctx.fill();
-      } else if (tool === 'hoe') {
-        ctx.moveTo(tx, ty);
-        ctx.lineTo(tx + dir * s * 1.4, ty + s * 0.6);
-        ctx.stroke();
-      } else {
-        ctx.ellipse(tx, ty, s * 0.9, s * 1.2, dir * 0.6, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      // swung while they work, carried over the shoulder on the way there
+      const tilt = b.act === 'work' ? 0.75 + Math.sin(performance.now() / 110) * 0.6 : -0.6;
+      drawTool(ctx, shape, level as 1 | 2, hand.x, hand.y, s, dir, tilt);
     }
   }
   // flames licking a burning person
