@@ -34,6 +34,12 @@ export interface Store {
   /** Wheat cut and waiting for the mill; `food` is also the bread it makes. */
   grain: number;
   field?: { x: number; floor: number; wide: number };
+  /** The paved street through the settlement. */
+  /** Timber from felled trees, lying cut and waiting to be used. */
+  logs?: number;
+  /** Felled trees that will grow back: cells still to grow as [index, seed], lowest first. */
+  stumps?: Array<{ x: number; wait: number; cells: Array<[number, number]> }>;
+  road?: { x0: number; x1: number; floor: number };
   mill?: { x: number; floor: number; rows: number };
   need: TownNeed;
   chief?: number;
@@ -52,13 +58,34 @@ export interface Store {
   marks?: { gentle?: boolean; field?: boolean; mill?: boolean; fire?: boolean; season?: string };
 }
 export type TownNeed = 'none' | 'water' | 'food' | 'shelter' | 'mill';
-export const emptyStore = (): Store => ({ wood: 0, stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {}, mats: {}, tech: [] });
+export const emptyStore = (): Store => ({ wood: 0, logs: 0, stumps: [], stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {}, mats: {}, tech: [] });
 export const STORE_LIMIT = { wood: 40, stone: 40, food: 20 };
 const stores = new WeakMap<Grid, Store>();
 export function storeOf(grid: Grid): Store {
   let s = stores.get(grid);
   if (!s) stores.set(grid, (s = emptyStore()));
   return s;
+}
+
+/** Village steps before a stump shoots again (about ten minutes), and cells grown per step. */
+export const REGROW_WAIT = 1200;
+const REGROW_PER_STEP = 4;
+
+/** Felled trees come back from the stump, from the ground up, unless something was built there. */
+export function regrow(grid: Grid, rng: XorShift32): void {
+  const store = storeOf(grid);
+  if (!store.stumps?.length) return;
+  store.stumps = store.stumps.filter((s) => {
+    if (s.wait > 0) return s.wait-- > 0;
+    const w = grid.width;
+    for (const [i, seed] of s.cells.splice(0, REGROW_PER_STEP)) {
+      if (grid.type[i] !== MAT.EMPTY) continue;
+      grid.setCell(i % w, (i / w) | 0, MAT.TREE, rng);
+      grid.seed[i] = seed;
+      grid.wakeCell(i % w, (i / w) | 0);
+    }
+    return s.cells.length > 0;
+  });
 }
 
 // ---- trades ----

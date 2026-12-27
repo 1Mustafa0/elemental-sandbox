@@ -1,5 +1,5 @@
 import type { Scene } from '../types/sandbox';
-import { drawFarm, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
+import { drawFarm, drawRoad, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
 import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawCreature } from './creatureRender';
 import { drawBody, setAnimTime } from './bodyRender';
@@ -100,7 +100,7 @@ function steelShade(x: number, y: number): number {
 /** Crates and baskets under the pavilion, as many as the store holds. */
 function drawStore(ctx: CanvasRenderingContext2D, store: Store, sx: number, sy: number): void {
   if (store.x < 0) return;
-  const piles: Array<[number, string]> = [[store.wood, '#a9713c'], [store.stone, '#9b968d'], [store.food, '#d9544d']];
+  const piles: Array<[number, string]> = [[store.wood + (store.logs ?? 0), '#a9713c'], [store.stone, '#9b968d'], [store.food, '#d9544d']];
   ctx.strokeStyle = '#241a2e';
   ctx.lineWidth = 1;
   piles.forEach(([n, colour], k) => {
@@ -1510,6 +1510,7 @@ export class SandboxSimulation {
     if (people) {
       drawHouses(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
       drawGraves(ctx, storeOf(this.grid), scaleX, scaleY);
+      drawRoad(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawFarm(ctx, storeOf(this.grid), scaleX, scaleY);
       drawMill(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawHearth(ctx, storeOf(this.grid), this.tickCount, scaleX, scaleY);

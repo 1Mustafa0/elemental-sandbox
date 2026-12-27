@@ -7,7 +7,7 @@ import { Entity, MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 import type { XorShift32 } from './rng';
 import { HOUSE_COST, isPassablePlant } from './humanLife';
-import { assignJobs, isNight, storeOf } from './humanTown';
+import { assignJobs, isNight, regrow, storeOf } from './humanTown';
 import { HALL_ROWS, hallBuilt } from './humanPurpose';
 import { invent, WELL_SPRING, WELL_DEPTH } from './humanInvent';
 
@@ -147,6 +147,7 @@ export function villageStep(
   const store = storeOf(grid);
   store.need = townNeed(grid, people);
   civicStep(entities, grid, tick);
+  regrow(grid, rng);
   store.x = -1;
   for (const e of people) {
     const b = e.body!;

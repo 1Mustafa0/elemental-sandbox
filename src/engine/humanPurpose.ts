@@ -4,7 +4,7 @@ import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
 import { Grid } from './grid';
 import { XorShift32 } from './rng';
 import { PART, PART_MIN } from './plantShape';
-import { HOUSE_COST, brokenRow, buildingPlot, canWalk, floorOf, practise, raiseRow, workBeat, isTimber, seek, type Goal } from './humanLife';
+import { HOUSE_COST, brokenRow, buildingPlot, canWalk, floorOf, practise, raiseRow, workBeat, isTimber, seek, takeLogs, type Goal } from './humanLife';
 
 /**
  * Where a person's life goes once thirst, hunger, rest and a roof are taken care of. Three
@@ -173,7 +173,7 @@ export function choosePurpose(
   const raiseHall = (): boolean => {
     if (!hallSite(grid, b, people, y)) return false;
     if (hallBuilt(grid, b.hallX!, b.hallY!) >= HALL_ROWS && brokenRow(grid, b.hallX!, b.hallY!, HALL_ROWS, hallRow) < 0) return false;
-    if ((b.wood ?? 0) < 1) return pick('wood', seek(grid, x, y, b.avoid, isTimber));
+    if ((b.wood ?? 0) < 1 && !takeLogs(grid, b)) return pick('wood', seek(grid, x, y, b.avoid, isTimber));
     return pick('project', b.hallX! + 5);
   };
   const wants: Array<['company' | 'worth' | 'growth', number]> = [
@@ -216,7 +216,7 @@ export function choosePurpose(
         b.friend = needy.id;
         // timber first, then take it to them
         if ((b.wood ?? 0) < 4) {
-          if (pick('wood', seek(grid, x, y, b.avoid, isTimber))) return true;
+          if (takeLogs(grid, b) || pick('wood', seek(grid, x, y, b.avoid, isTimber))) return true;
         } else if (pick('help', Math.round(needy.body!.pts[2].x))) return true;
       } else {
         // nobody needs a house: do something everyone benefits from

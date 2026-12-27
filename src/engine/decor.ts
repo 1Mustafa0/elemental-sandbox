@@ -2,7 +2,7 @@
  * Fine trimmings painted over what the villagers build: frames, shutters, shingles, chimneys,
  * the mill's sails and the farmyard. Drawn only, so the cells underneath stay as built.
  */
-import { Entity } from '../types/sandbox';
+import { Entity, MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 import { brokenRow, HOUSE_COST, houseRow } from './humanLife';
 import { MILL_ROWS, MILL_WIDE, millDone, millRow } from './humanFarm';
@@ -260,4 +260,26 @@ export function drawGraves(ctx: CanvasRenderingContext2D, store: { graves?: Arra
     cell(2.2, 2, 0.4, 1, '#3f8f4a');
     cell(1.9, 3, 1, 1, '#f472b6');
   }
+}
+
+/**
+ * Cobbles laid along the street. The farmland is left as earth, and so is anywhere that is no
+ * longer solid ground (dug, flooded or bridged).
+ */
+export function drawRoad(c: Ctx, grid: Grid, store: Store, sx: number, sy: number): void {
+  const r = store.road;
+  if (!r) return;
+  const f = store.field;
+  c.save();
+  c.scale(sx, sy);
+  for (let x = r.x0; x <= r.x1 && x < grid.width; x++) {
+    if (f && x >= f.x - 2 && x < f.x + f.wide + 2) continue;
+    const id = grid.type[r.floor * grid.width + x];
+    if (id !== MAT.SOIL && id !== MAT.WET_SOIL && id !== MAT.STONE) continue;
+    // a bed of mortar, two courses of setts laid to break joint
+    box(c, '#4b4e57', x, r.floor, 1, 1);
+    box(c, x % 2 ? '#a7abb4' : '#8f939d', x + 0.08, r.floor, 0.84, 0.45);
+    box(c, x % 2 ? '#7f838d' : '#999da7', x + (x % 2 ? 0.55 : 0.1), r.floor + 0.55, 0.55, 0.38);
+  }
+  c.restore();
 }

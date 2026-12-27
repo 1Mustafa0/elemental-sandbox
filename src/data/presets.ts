@@ -106,7 +106,7 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
     ],
     focus: { x: 0, y: ground - 46, w: 240, h: 62 },
     scene: { cave: [mouth, roof, w, ground - 1] },
-    plan: { mill: { x: 176, floor: ground, rows: 0 }, field: { x: 190, floor: ground, wide: 22 } },
+    plan: { mill: { x: 176, floor: ground, rows: 0 }, field: { x: 190, floor: ground, wide: 22 }, road: { x0: 53, x1: mouth - 9, floor: ground } },
   };
 };
 
