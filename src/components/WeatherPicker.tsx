@@ -45,7 +45,8 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
 
   const [logOpen, setLogOpen] = useState(false);
   const [log, setLog] = useState<Array<{ day: number; text: string }>>([]);
-  const [works, setWorks] = useState('');
+  const [works, setWorks] = useState<Array<{ name: string; does: string; done: number }>>([]);
+  const [stock, setStock] = useState<number[]>([]);
   const [tech, setTech] = useState<TechView>({ done: [], costs: [] });
   const [treeOpen, setTreeOpen] = useState(false);
   const [gentle, setGentle] = useState(false);
@@ -64,7 +65,10 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       const land = new Set<number>(s.grid.type);
       const here = (r: Raw) => (r === 'wood' ? land.has(MAT.TREE) || land.has(MAT.WOOD) : r === 'stone' ? land.has(MAT.STONE) : land.has(SEAM[r] ?? RAW_MAT[r]));
       const next = nextTech(store, seasonOf(s.tickCount), here);
-      setWorks((store.works ?? []).map((w) => `${WORKS[w.kind].ar}${w.done < 1 ? ` ${Math.floor(w.done * 100)}%` : ''}`).join(' · '));
+      setWorks((store.works ?? []).map((w) => ({ name: WORKS[w.kind].ar, does: WORKS[w.kind].does, done: w.done })));
+      // only what has been carried in is counted
+      const m = store.mats ?? {};
+      setStock([store.wood + (m.wood ?? 0), store.stone + (m.stone ?? 0), m.clay ?? 0, m.coal ?? 0, m.copper ?? 0, m.iron ?? 0, store.grain, store.food]);
       setTech({
         done: TREE.filter((t) => has(store, t.id)).map((t) => t.id),
         next: next?.id,
@@ -134,7 +138,26 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
             {town.chief !== undefined && <> · 👑 {personName(town.chief)}</>}
           </div>
           <div className="border-t border-white/10 pt-1.5 space-y-1">
-            {works && <div dir="rtl" lang="ar">🏗️ {works}</div>}
+            <div dir="rtl" lang="ar" className="rounded border border-white/10 px-2 py-1.5 space-y-1">
+              <div className="font-bold">📦 مخزن القرية</div>
+              <div className="grid grid-cols-4 gap-1 text-center">
+                {['خشب', 'حجر', 'طين', 'فحم', 'نحاس', 'حديد', 'قمح', 'أكل'].map((label, i) => (
+                  <div key={label} className="rounded bg-white/5 py-0.5">
+                    <div className="text-[10px] opacity-75">{label}</div>
+                    <b>{stock[i] ?? 0}</b>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {works.length > 0 && (
+              <ul dir="rtl" className="max-h-24 overflow-y-auto space-y-0.5 text-[10px]">
+                {works.map((w) => (
+                  <li key={w.name}>
+                    🏗️ <b lang="ar">{w.name}</b> {w.done < 1 ? `${Math.floor(w.done * 100)}%` : <span>· {w.does}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
             <button
               onClick={() => setTreeOpen((o) => !o)}
               aria-expanded={treeOpen}

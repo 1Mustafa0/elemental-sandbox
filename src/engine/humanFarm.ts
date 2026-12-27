@@ -1,4 +1,4 @@
-import { has, known } from './techTree';
+import { built, has, known } from './techTree';
 /**
  * Wheat, the windmill and the order a town sees to its needs:
  * water, then food, then a roof for everyone, then bread of its own.
@@ -132,6 +132,8 @@ function bare(grid: Grid, s: Store): number {
 }
 
 /** Field and mill work for someone whose own thirst and hunger are seen to. */
+const grainRoom = (s: Store): number => GRAIN_LIMIT + (built(s, 'granary') ? 20 : 0);
+
 export function farmWork(
   grid: Grid, b: BodyState, x: number, y: number, people: Entity[],
   pick: (goal: Goal, to: number) => boolean, fetch: () => boolean
@@ -151,10 +153,13 @@ export function farmWork(
   }
   const farmer = b.job === 'farmer';
   const eating = farmer || b.job === 'gatherer';
-  if (eating && s.grain < GRAIN_LIMIT) {
+  // a full armful goes to the mill before any more is cut
+  if (s.mill && (b.sheaf ?? 0) >= 4 && pick('deliver', s.mill.x + 5)) return true;
+  if (eating && s.grain < grainRoom(s)) {
     const x1 = ripe(grid, s, x);
     if (x1 >= 0 && pick('reap', x1)) return true;
   }
+  if (s.mill && (b.sheaf ?? 0) > 0 && pick('deliver', s.mill.x + 5)) return true;
   // nothing is sown in the snow
   if (farmer && !b.winter) {
     const x1 = bare(grid, s);
@@ -171,7 +176,7 @@ export function farmWork(
 }
 
 export const isFarmGoal = (goal: string | undefined): boolean =>
-  goal === 'sow' || goal === 'reap' || goal === 'mill' || goal === 'grind' || goal === 'bread';
+  goal === 'sow' || goal === 'reap' || goal === 'deliver' || goal === 'mill' || goal === 'grind' || goal === 'bread';
 
 /** One stroke of field or mill work, once they are there. */
 export function doFarm(grid: Grid, b: BodyState, rng: XorShift32, water: () => boolean): void {
@@ -209,7 +214,12 @@ export function doFarm(grid: Grid, b: BodyState, rng: XorShift32, water: () => b
         }
       }
     }
-    if (cut > 2) s.grain = Math.min(GRAIN_LIMIT, s.grain + (b.job === 'farmer' ? 2 : 1) + ((b.knows ?? 0) & 16 ? 1 : 0) + known(s, 'baskets', 'farming', 'plough', 'ironplough'));
+    if (cut > 2) b.sheaf = (b.sheaf ?? 0) + (b.job === 'farmer' ? 2 : 1) + ((b.knows ?? 0) & 16 ? 1 : 0) + known(s, 'baskets', 'farming', 'plough', 'ironplough');
+    return done();
+  }
+  if (b.goal === 'deliver') {
+    s.grain = Math.min(grainRoom(s), s.grain + (b.sheaf ?? 0));
+    b.sheaf = 0;
     return done();
   }
   if (b.goal === 'mill') {
@@ -229,7 +239,7 @@ export function doFarm(grid: Grid, b: BodyState, rng: XorShift32, water: () => b
   if (b.goal === 'grind') {
     if (!millDone(s) || s.grain <= 0 || s.food >= breadWanted(s)) return done();
     s.grain--;
-    s.food = Math.min(breadWanted(s), s.food + 2 + known(s, 'oven'));
+    s.food = Math.min(breadWanted(s), s.food + 2 + known(s, 'oven') + (built(s, 'bakery') ? 1 : 0));
     return;
   }
   // bread eaten at the mill door

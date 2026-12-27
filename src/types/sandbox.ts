@@ -354,6 +354,8 @@ export interface BodyState {
   healer?: boolean;
   /** A gatherer who has taken up the mine. */
   miner?: boolean;
+  /** Cut grain in the arms, on its way to the mill. */
+  sheaf?: number;
   /** Ticks left standing still for the healer. */
   treated?: number;
   /** Bouts of searching done at the rock face. */

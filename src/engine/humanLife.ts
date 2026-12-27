@@ -17,8 +17,8 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCe
 import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './humanInvent';
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
-import { RAWS, SEAM, foodRoom, has, isSeam, known, nextTech, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'prospect';
+import { built as builtWork, RAWS, SEAM, foodRoom, has, isSeam, known, nextTech, short, type Raw } from './techTree';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'prospect' | 'raise' | 'deliver';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -207,6 +207,8 @@ function uncover(grid: Grid, rng: XorShift32, b: BodyState, ore: Raw): void {
   }
 }
 
+const standingAt = (grid: Grid, kind: string): boolean => builtWork(storeOf(grid), kind);
+
 /** How much cut timber someone shoulders at once. */
 const ARMFUL = 6;
 
@@ -215,7 +217,8 @@ export function takeLogs(grid: Grid, b: BodyState): boolean {
   const store = storeOf(grid);
   const want = Math.max(ARMFUL, HOUSE_COST - (b.built ?? 0));
   const take = Math.min(store.logs ?? 0, want - (b.wood ?? 0) - (b.stone ?? 0));
-  if (take <= 0) return false;
+  // timber is picked up by hand, at the pile
+  if (take <= 0 || Math.abs(b.pts[2].x - (store.logAt ?? -99)) > 8) return false;
   b.wood = (b.wood ?? 0) + take;
   store.logs! -= take;
   return true;
@@ -604,6 +607,8 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
         if (pick('store', store.x)) return;
       } else {
         // timber from this side of the gap: the far side is what they cannot reach yet
+        const pile = store.logAt;
+        if ((store.logs ?? 0) > 0 && pile !== undefined && (pile - (column - dir)) * dir <= 0 && pick('wood', pile)) return;
         if (pick('wood', seek(grid, x, y, skip, thisSide(isTimber)))) return;
       }
       }
@@ -658,6 +663,7 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       b.goal = undefined;
       return true;
     }
+    if ((store.logs ?? 0) > 0 && store.logAt !== undefined && canWalk(grid, x, store.logAt, y)) return pick('wood', store.logAt);
     return pick('wood', seek(grid, x, y, skip, isStone)) || pick('wood', seek(grid, x, y, skip, isTimber));
   };
   if (built && b.home !== undefined && b.homeY !== undefined) {
@@ -695,6 +701,13 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       } else if (fetch()) return;
     }
   }
+  // a public building going up needs hands on the site
+  const site = store.works?.find((w) => w.done < 1);
+  if (site && thirst <= 45 && hunger <= 45 && !b.night && b.size === undefined &&
+    (b.job === 'builder' || !people.some((e) => e.id !== ent.id && e.body?.job === 'builder' && e.body.alive)) &&
+    canWalk(grid, x, site.x + 5, y)) {
+    if (pick('raise', site.x + 3 + (ent.id % 5))) return;
+  }
   // cobbling the street, once the village knows how
   const road = store.road;
   if (road && b.job === 'builder' && has(store, 'paving') && (road.laid ?? 0) <= road.x1 - road.x0 && thirst <= 45 && hunger <= 45 && !b.night) {
@@ -719,18 +732,12 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       const at: Partial<Record<Raw, number>> = {};
       const find = (raw: Raw): number =>
         // timber already cut counts as wood to be had
-        raw === 'wood' && (store.logs ?? 0) >= 2 ? x : (at[raw] ??= seek(grid, x, y, skip, raw === 'wood' ? isTimber : raw === 'stone' ? isRock : isSeam(raw),
+        raw === 'wood' && (store.logs ?? 0) >= 2 ? store.logAt ?? x : (at[raw] ??= seek(grid, x, y, skip, raw === 'wood' ? isTimber : raw === 'stone' ? isRock : isSeam(raw),
           // everyone knows where the mine is, however far
           grid.width));
       const next = nextTech(store, store.marks?.season ?? '', (raw) => find(raw) >= 0);
       const want = next && RAWS.find((r) => short(store, next, r) > 0);
-      if (want === 'wood' && (store.logs ?? 0) >= 2) {
-        // felled timber goes to the camp before another tree comes down
-        const n = Math.min(store.logs!, 2 + (b.metal ?? 0) + known(store, 'wheel'));
-        store.logs! -= n;
-        b.haul = { kind: 'wood', n };
-        if (pick('haul', camp)) return;
-      } else if (want) {
+      if (want) {
         b.seeking = want;
         if (pick('mine', find(want))) return;
       }
@@ -801,7 +808,7 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     if (store.x >= 0 && thirst <= 45 && hunger <= 45) {
       // lay things by for harder days
       if ((b.food ?? 0) >= 2 && store.food < foodRoom(store, STORE_LIMIT.food) && pick('store', store.x)) return;
-      if (stock >= 4 && store.wood + store.stone < STORE_LIMIT.wood && pick('store', store.x)) return;
+      if (stock >= 4 && store.wood + store.stone < STORE_LIMIT.wood + (builtWork(store, 'market') ? 20 : 0) && pick('store', store.x)) return;
       if (b.job === 'farmer' && store.food < foodRoom(store, STORE_LIMIT.food) && (b.food ?? 0) < 2 && pick('harvest', seek(grid, x, y, skip, isFood))) return;
       if (b.job === 'gatherer' && store.wood < 20 && stock < 4 && fetch()) return;
     }
@@ -946,6 +953,11 @@ export function liveLife(
     });
     return 'stay';
   }
+  if (goal === 'raise') {
+    if (!storeOf(grid).works?.some((w) => w.done < 1)) b.goal = undefined;
+    else b.act = 'work';
+    return 'stay';
+  }
   if (goal === 'pave') {
     const road = storeOf(grid).road;
     if (!road || (road.laid ?? 0) > road.x1 - road.x0) {
@@ -991,6 +1003,15 @@ export function liveLife(
   if (goal === 'mine') {
     const raw = (b.seeking ?? 'wood') as Raw;
     const want = raw === 'wood' ? isTimber : raw === 'stone' ? isRock : isSeam(raw);
+    const pile = storeOf(grid);
+    if (raw === 'wood' && (pile.logs ?? 0) >= 2 && Math.abs(x - (pile.logAt ?? -99)) <= 6) {
+      // cut timber is shouldered and carried to the camp
+      const n = Math.min(pile.logs!, 2 + (b.metal ?? 0) + known(pile, 'wheel'));
+      pile.logs! -= n;
+      b.haul = { kind: 'wood', n };
+      b.goal = undefined;
+      return 'stay';
+    }
     let i = -1;
     for (let r = 0; r <= 5 && i < 0; r++) {
       i = inColumn(grid, b.to + r, y, want);
@@ -1000,10 +1021,10 @@ export function liveLife(
       const cx = i % grid.width;
       const cy = (i / grid.width) | 0;
       // the whole tree comes down: what does not go in this load is cut and waiting for later
-      if (grid.type[i] === MAT.TREE && (storeOf(grid).logs ?? 0) >= 2) storeOf(grid).logs! -= 2; // from the cut timber
-      else if (grid.type[i] === MAT.TREE) {
+      if (grid.type[i] === MAT.TREE) {
         const lengths = fellTree(grid, rng, i) - 1;
         const store = storeOf(grid);
+        if (!store.logs) store.logAt = cx;
         store.logs = (store.logs ?? 0) + lengths * woodLoad(b);
       }
       else {
@@ -1044,7 +1065,7 @@ export function liveLife(
       // keep what a job in hand still needs, leave the rest
       if (need === 0) {
         for (const kind of ['wood', 'stone'] as const) {
-          const give = Math.min(b[kind] ?? 0, STORE_LIMIT[kind] - store[kind]);
+          const give = Math.min(b[kind] ?? 0, STORE_LIMIT[kind] + (builtWork(store, 'market') ? 20 : 0) - store[kind]);
           store[kind] += give;
           b[kind] = (b[kind] ?? 0) - give;
         }
@@ -1194,6 +1215,10 @@ export function liveLife(
   // loose stone first, so long as some is within reach
   let stony = false;
   if (goal === 'wood') for (let r = -5; r <= 5 && !stony; r++) stony = inColumn(grid, b.to + r, y, isStone) >= 0;
+  if (goal === 'wood' && Math.abs(x - (storeOf(grid).logAt ?? -99)) <= 5 && takeLogs(grid, b)) {
+    b.goal = undefined;
+    return 'stay';
+  }
   const want = goal === 'drink' ? isDrink : goal === 'eat' || goal === 'harvest' ? isFood : stony ? isStone : isTimber;
   let i = -1;
   for (let r = 0; r <= 5 && i < 0; r++) {
@@ -1211,7 +1236,7 @@ export function liveLife(
     // in an emergency the trip to the pool is for a bucket, unless they are parched
     if (b.alarmFire && (b.thirst ?? 0) < 75 && b.size === undefined) {
       if (drawWater(grid, cx, y, BUCKET_CELLS) > 0) {
-        b.bucket = b.job === 'firefighter' ? 10 : 8;
+        b.bucket = (b.job === 'firefighter' ? 10 : 8) + (standingAt(grid, 'potter') ? 4 : 0);
         b.earth = false;
       }
       b.goal = undefined;
@@ -1245,10 +1270,11 @@ export function liveLife(
   } else {
     const kind = stony ? 'stone' : 'wood';
     b.quarry = stony;
-    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0) + (b.metal ?? 0) + known(storeOf(grid), 'stonework', 'bronze', 'steel');
+    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0) + (b.metal ?? 0) + known(storeOf(grid), 'stonework', 'bronze', 'steel') + (standingAt(grid, 'smithy') ? 1 : 0);
     // every length of the felled trunk is worth a load, as it was when cut piece by piece
     if (felled > 1) {
       const store = storeOf(grid);
+      if (!store.logs) store.logAt = cx;
       store.logs = (store.logs ?? 0) + (felled - 1) * woodLoad(b);
       takeLogs(grid, b);
     }

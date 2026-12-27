@@ -1,5 +1,5 @@
 import { byHearth, mortal } from './humanSurvival';
-import { has } from './techTree';
+import { built, has } from './techTree';
 import { stageOf } from './humanCivic';
 import { findGap, storeOf } from './humanTown';
 import { floorOf } from './humanLife';
@@ -170,7 +170,7 @@ function nearestShore(grid: Grid, px: number, py: number, a: Axes): number {
 /** Kept fires, then charcoal, make the winter easier to bear. */
 const warmth = (grid: Grid): number => {
   const store = storeOf(grid);
-  return (has(store, 'fire') ? 0.8 : 1) * (has(store, 'charcoal') ? 0.75 : 1) * (has(store, 'bricks') ? 0.85 : 1);
+  return (has(store, 'fire') ? 0.8 : 1) * (has(store, 'charcoal') ? 0.75 : 1) * (has(store, 'bricks') ? 0.85 : 1) * (built(store, 'tent') ? 0.9 : 1);
 };
 
 /** Whether there is reason to run rather than walk. Only danger moves someone who is worn out. */
@@ -415,7 +415,7 @@ export function thinkHuman(
   const lean = (pts[HEAD].x - pelvis.x) * a.ux + (pts[HEAD].y - pelvis.y) * a.uy;
   if (grounded && lean < 4.2) return 0;
   // the old take their time
-  const pace = (b.health < 35 ? 0.45 : b.health < 70 ? 0.7 : 1) * (stageOf(b) === 'Elder' ? 0.8 : 1);
+  const pace = (b.alarm !== undefined && built(storeOf(grid), 'tower') ? 1.2 : 1) * (b.health < 35 ? 0.45 : b.health < 70 ? 0.7 : 1) * (stageOf(b) === 'Elder' ? 0.8 : 1);
   const rushing = plan === 'walk' && inAHurry(b);
   if ((running || rushing) && b.health >= 35) {
     // running takes it out of a person

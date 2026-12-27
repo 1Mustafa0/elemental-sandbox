@@ -21,17 +21,17 @@ export interface Work {
   back?: boolean;
 }
 
-export const WORKS: Record<WorkKind, { tech: TechId; name: string; ar: string; wide: number; tall: number }> = {
-  tent: { tech: 'fire', name: 'Hide tent', ar: 'خيمة', wide: 12, tall: 11 },
-  rack: { tech: 'baskets', name: 'Drying rack', ar: 'منشر التجفيف', wide: 10, tall: 10 },
-  healer: { tech: 'herbs', name: "Healer's hut", ar: 'دار العلاج', wide: 13, tall: 14 },
-  granary: { tech: 'farming', name: 'Granary', ar: 'صومعة الغلال', wide: 10, tall: 17 },
-  potter: { tech: 'pottery', name: 'Pottery', ar: 'ورشة الفخار', wide: 14, tall: 13 },
-  bakery: { tech: 'oven', name: 'Bakery', ar: 'المخبز', wide: 13, tall: 14 },
-  market: { tech: 'wheel', name: 'Market', ar: 'السوق', wide: 16, tall: 12 },
-  smithy: { tech: 'copper', name: 'Smithy', ar: 'الحدادة', wide: 15, tall: 14 },
-  school: { tech: 'writing', name: 'Scribe house', ar: 'دار الكتابة', wide: 15, tall: 16 },
-  tower: { tech: 'iron', name: 'Watchtower', ar: 'برج المراقبة', wide: 8, tall: 26 },
+export const WORKS: Record<WorkKind, { tech: TechId; name: string; ar: string; wide: number; tall: number; does: string }> = {
+  tent: { tech: 'fire', name: 'Hide tent', ar: 'خيمة', wide: 12, tall: 11, does: 'البرد أخف في الشتا' },
+  rack: { tech: 'baskets', name: 'Drying rack', ar: 'منشر التجفيف', wide: 10, tall: 10, does: 'بيحفظ 6 أكل زيادة' },
+  healer: { tech: 'herbs', name: "Healer's hut", ar: 'دار العلاج', wide: 13, tall: 14, does: 'المرضى يخفوا أسرع' },
+  granary: { tech: 'farming', name: 'Granary', ar: 'صومعة الغلال', wide: 10, tall: 17, does: 'أكل +10 وقمح +20' },
+  potter: { tech: 'pottery', name: 'Pottery', ar: 'ورشة الفخار', wide: 14, tall: 13, does: 'جرار أكبر للمطافي وأكل +6' },
+  bakery: { tech: 'oven', name: 'Bakery', ar: 'المخبز', wide: 13, tall: 14, does: 'رغيف زيادة من كل شيلة قمح' },
+  market: { tech: 'wheel', name: 'Market', ar: 'السوق', wide: 16, tall: 12, does: 'المخزن يشيل خشب وحجر +20' },
+  smithy: { tech: 'copper', name: 'Smithy', ar: 'الحدادة', wide: 15, tall: 14, does: 'أدوات أحسن: حمولة أكبر' },
+  school: { tech: 'writing', name: 'Scribe house', ar: 'دار الكتابة', wide: 15, tall: 16, does: 'الأفكار تيجي أسرع' },
+  tower: { tech: 'iron', name: 'Watchtower', ar: 'برج المراقبة', wide: 8, tall: 26, does: 'وقت الإنذار الناس تجري أسرع' },
 };
 
 /** Village steps to raise one. */
@@ -89,7 +89,9 @@ export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
   store.works = works;
   const rising = works.find((w) => w.done < 1);
   if (rising) {
-    if (people.some((e) => e.body!.size === undefined && e.body!.act !== 'sleep')) rising.done = Math.min(1, rising.done + 1 / BUILD_STEPS);
+    // it goes up only while somebody is on the site working at it
+    const hands = people.filter((e) => e.body!.goal === 'raise' && e.body!.act === 'work').length;
+    rising.done = Math.min(1, rising.done + hands / BUILD_STEPS);
     return;
   }
   const centre = Math.round(homed.reduce((n, e) => n + e.body!.home!, 0) / homed.length);

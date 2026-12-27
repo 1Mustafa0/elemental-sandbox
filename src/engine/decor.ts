@@ -333,3 +333,25 @@ export function drawMine(c: Ctx, store: Store, tick: number, sx: number, sy: num
   }
   c.restore();
 }
+
+/** Felled timber waiting where it was cut, stacked end on. */
+export function drawLogPile(c: Ctx, grid: Grid, store: Store, sx: number, sy: number): void {
+  const n = store.logs ?? 0;
+  const at = store.logAt;
+  if (n <= 0 || at === undefined) return;
+  let floor = 0;
+  while (floor < grid.height - 1 && grid.type[floor * grid.width + at] !== MAT.SOIL && grid.type[floor * grid.width + at] !== MAT.WET_SOIL && grid.type[floor * grid.width + at] !== MAT.STONE) floor++;
+  c.save();
+  c.scale(sx, sy);
+  const rows = [4, 3, 2, 1];
+  let left = Math.min(10, Math.ceil(n / 8));
+  for (let r = 0; r < rows.length && left > 0; r++) {
+    for (let k = 0; k < rows[r] && left > 0; k++, left--) {
+      const x = at - 3 + r + k * 2;
+      const y = floor - 1 - r * 1.7;
+      dot(c, '#6b4423', x, y, 1);
+      dot(c, '#d9ab6b', x, y, 0.6);
+    }
+  }
+  c.restore();
+}

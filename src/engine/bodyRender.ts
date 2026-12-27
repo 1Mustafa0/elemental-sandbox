@@ -19,6 +19,31 @@ import {
   H_R_KNEE,
 } from './bodies';
 
+const LUMP: Record<string, string> = { stone: '#a3a0a8', clay: '#b9774f', coal: '#2f2f36', copper: '#c9773d', iron: '#8d99ae' };
+
+/** A load in the arms: logs, a sheaf, a basket of food, or lumps of rock and ore. */
+function drawLoad(ctx: CanvasRenderingContext2D, kind: string, many: number, x: number, y: number, s: number, ink: number): void {
+  if (kind === 'wood') {
+    for (let k = 0; k < many; k++) {
+      const top = y - k * s * 0.85;
+      limb(ctx, [{ x: x - s * 1.7, y: top }, { x: x + s * 1.7, y: top }], s * 0.75, '#8b5a2b', ink);
+      dot(ctx, x + s * 1.7, top, s * 0.4, '#d9ab6b', ink * 0.4);
+    }
+  } else if (kind === 'grain') {
+    for (let k = -many; k <= many; k++) {
+      limb(ctx, [{ x, y: y + s }, { x: x + k * s * 0.45, y: y - s * 1.6 }], s * 0.22, '#e3b84a', ink * 0.4);
+      dot(ctx, x + k * s * 0.45, y - s * 1.7, s * 0.3, '#f4d35e', ink * 0.3);
+    }
+    limb(ctx, [{ x: x - s * 0.6, y }, { x: x + s * 0.6, y }], s * 0.3, '#8b5a2b', ink * 0.4);
+  } else if (kind === 'food') {
+    for (let k = 0; k <= many; k++) dot(ctx, x - s * 0.8 + k * s * 0.55, y - s * 0.4, s * 0.45, k % 2 ? '#d9544d' : '#7fae4c', ink * 0.5);
+    ctx.fillStyle = '#a5793f';
+    ctx.fillRect(x - s * 1.3, y - s * 0.2, s * 2.6, s * 1.2);
+  } else {
+    for (let k = 0; k < many; k++) dot(ctx, x + [0, -0.8, 0.8][k] * s, y - [0, -0.5, -0.5][k] * s - (k ? 0 : s * 0.4), s * 0.85, LUMP[kind] ?? '#a3a0a8', ink);
+  }
+}
+
 /** What each trade wears. */
 const OUTFITS = {
   healer: { shirt: '#f4f6f8', pants: '#8fa3b8', hat: '#ffffff' },
@@ -358,6 +383,22 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
       ctx.fillRect(hd.x - s * 0.4, hd.y - s * 1.6, s * 0.8, s * 0.3);
     }
   }
+  // whatever is being carried is held out in front, as much of it as there is
+  if (!dead && !b.panic && !b.bucket && b.act !== 'sleep' && b.act !== 'work') {
+    const load = b.haul ? { kind: b.haul.kind as string, n: b.haul.n }
+      : (b.sheaf ?? 0) > 0 ? { kind: 'grain', n: b.sheaf! }
+      : (b.wood ?? 0) > 0 ? { kind: 'wood', n: b.wood! }
+      : (b.stone ?? 0) > 0 ? { kind: 'stone', n: b.stone! }
+      : (b.food ?? 0) > 0 ? { kind: 'food', n: b.food! }
+      : undefined;
+    if (load) {
+      const cx = (P[H_L_HAND].x + P[H_R_HAND].x) / 2 + dir * s * 1.3;
+      const cy = (P[H_L_HAND].y + P[H_R_HAND].y) / 2 - s * 0.5;
+      drawLoad(ctx, load.kind, Math.min(3, Math.ceil(load.n / 4)), cx, cy, s, ink);
+      // the hands close round it
+      dot(ctx, cx - dir * s * 1.1, cy + s * 0.5, s * 0.55, skin, ink * 0.8);
+    }
+  }
   // a pail for fighting fire: empty on the way to fill it, then water or earth inside
   const loaded = (b.bucket ?? 0) > 0;
   const pail = !dead && !b.panic && b.alarmFire === true && b.size === undefined && (loaded || b.goal === 'drink' || b.goal === 'dig');
@@ -430,7 +471,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   }
   // what this person is up to
   // danger shows before anything else, so there is time to help
-  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', pave: '🧱', prospect: '🔦', mourn: '🕯️', mine: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', pave: '🧱', raise: '🏗️', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

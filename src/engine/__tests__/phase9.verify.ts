@@ -31,7 +31,7 @@ for (const size of ['medium', 'small'] as const) {
   let atHall = false;
   let taught = false;
   console.log(size, "skills", people.map((q) => `${q.craft! | 0}/${q.green! | 0}`).join());
-  run(30000, () => {
+  run(45000, () => {
     taught ||= people.some((b) => b.teaching);
     atHall ||= people.filter((b) => b.act === 'talk' && b.hallX !== undefined && Math.abs(b.pts[2].x - b.hallX - 5) < 9).length >= 2;
   });

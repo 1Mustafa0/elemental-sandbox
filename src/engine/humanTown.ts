@@ -38,6 +38,8 @@ export interface Store {
   /** Timber from felled trees, lying cut and waiting to be used. */
   logs?: number;
   /** Felled trees that will grow back: cells still to grow as [index, seed], lowest first. */
+  /** Where the cut timber lies. */
+  logAt?: number;
   stumps?: Array<{ x: number; wait: number; cells: Array<[number, number]> }>;
   /** Public buildings that have gone up or are going up. */
   works?: import('./humanWorks').Work[];
