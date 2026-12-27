@@ -1,4 +1,4 @@
-import { has } from './techTree';
+import { known } from './techTree';
 /**
  * Wheat, the windmill and the order a town sees to its needs:
  * water, then food, then a roof for everyone, then bread of its own.
@@ -207,7 +207,7 @@ export function doFarm(grid: Grid, b: BodyState, rng: XorShift32, water: () => b
         }
       }
     }
-    if (cut > 2) s.grain = Math.min(GRAIN_LIMIT, s.grain + (b.job === 'farmer' ? 2 : 1) + ((b.knows ?? 0) & 16 ? 1 : 0) + (has(s, 'farming') ? 1 : 0));
+    if (cut > 2) s.grain = Math.min(GRAIN_LIMIT, s.grain + (b.job === 'farmer' ? 2 : 1) + ((b.knows ?? 0) & 16 ? 1 : 0) + known(s, 'baskets', 'farming', 'plough', 'ironplough'));
     return done();
   }
   if (b.goal === 'mill') {
@@ -227,7 +227,7 @@ export function doFarm(grid: Grid, b: BodyState, rng: XorShift32, water: () => b
   if (b.goal === 'grind') {
     if (!millDone(s) || s.grain <= 0 || s.food >= breadWanted(s)) return done();
     s.grain--;
-    s.food = Math.min(breadWanted(s), s.food + 2);
+    s.food = Math.min(breadWanted(s), s.food + 2 + known(s, 'oven'));
     return;
   }
   // bread eaten at the mill door

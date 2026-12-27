@@ -1,3 +1,4 @@
+import { has } from './techTree';
 /**
  * Staying alive: going without can now kill (unless switched off), the village keeps a hearth
  * through the cold, and one of them tends whoever is badly off.
@@ -51,7 +52,7 @@ export function tend(grid: Grid, patient: BodyState): boolean {
     store.food--;
     patient.hunger = Math.max(0, (patient.hunger ?? 0) - 45);
   }
-  patient.health = Math.min(100, patient.health + 0.08);
+  patient.health = Math.min(100, patient.health + (has(store, 'herbs') ? 0.14 : 0.08));
   return patient.health < 85;
 }
 

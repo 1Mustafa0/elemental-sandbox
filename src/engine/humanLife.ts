@@ -15,7 +15,7 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCe
 import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './humanInvent';
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
-import { RAWS, foodRoom, has, isSeam, nextTech, short, type Raw } from './techTree';
+import { RAWS, foodRoom, has, isSeam, known, nextTech, short, type Raw } from './techTree';
 export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm';
 
 /**
@@ -154,6 +154,8 @@ export const isTimber = (grid: Grid, i: number): boolean =>
  */
 const isStone = (grid: Grid, i: number): boolean => {
   if (grid.type[i] !== MAT.STONE || grid.seed[i] >= PART_MIN) return false;
+  // a mine seam is left for the miners, not carted off for house walls
+  if (isQuarry(grid, i)) return false;
   const x = i % grid.width;
   for (const s of [-1, 1]) {
     let open = false;
@@ -168,6 +170,23 @@ const isStone = (grid: Grid, i: number): boolean => {
 };
 const HEAP_REACH = 48;
 const isDrink = (grid: Grid, i: number): boolean => grid.type[i] === MAT.WATER && grid.data[i] < 10;
+
+/** A stone seam in a mine: rock with coal or ore bedded in the same row, not just any wall. */
+const isQuarry = (grid: Grid, i: number): boolean => {
+  if (grid.type[i] !== MAT.STONE || grid.seed[i] >= PART_MIN) return false;
+  const x = i % grid.width;
+  for (let r = 1; r <= 20; r++) {
+    for (const nx of [x - r, x + r]) {
+      if (nx < 0 || nx >= grid.width) continue;
+      const id = grid.type[i - x + nx];
+      if (id === MAT.COAL || id === MAT.COPPER_ORE) return true;
+    }
+  }
+  return false;
+};
+
+/** What a learner can carry off as stone. */
+const isRock = (grid: Grid, i: number): boolean => isStone(grid, i) || isQuarry(grid, i);
 
 /** First cell of column x, within reach of someone whose pelvis is at y, that satisfies `want`. */
 function inColumn(grid: Grid, x: number, y: number, want: (g: Grid, i: number) => boolean): number {
@@ -597,7 +616,7 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     } else if (b.size === undefined && people.filter((e) => e.id !== ent.id && (e.body?.goal === 'mine' || e.body?.goal === 'haul')).length < 2) {
       const at: Partial<Record<Raw, number>> = {};
       const find = (raw: Raw): number =>
-        (at[raw] ??= seek(grid, x, y, skip, raw === 'wood' ? isTimber : raw === 'stone' ? isStone : isSeam(raw),
+        (at[raw] ??= seek(grid, x, y, skip, raw === 'wood' ? isTimber : raw === 'stone' ? isRock : isSeam(raw),
           // everyone knows where the mine is, however far
           grid.width));
       const next = nextTech(store, store.marks?.season ?? '', (raw) => find(raw) >= 0);
@@ -805,7 +824,7 @@ export function liveLife(
   }
   if (goal === 'mine') {
     const raw = (b.seeking ?? 'wood') as Raw;
-    const want = raw === 'wood' ? isTimber : raw === 'stone' ? isStone : isSeam(raw);
+    const want = raw === 'wood' ? isTimber : raw === 'stone' ? isRock : isSeam(raw);
     let i = -1;
     for (let r = 0; r <= 5 && i < 0; r++) {
       i = inColumn(grid, b.to + r, y, want);
@@ -816,7 +835,8 @@ export function liveLife(
       const cy = (i / grid.width) | 0;
       grid.eraseCell(cx, cy);
       grid.wakeCell(cx, cy);
-      b.haul = { kind: raw, n: 2 + (b.metal ?? 0) };
+      const seam = raw !== 'wood' && raw !== 'stone';
+      b.haul = { kind: raw, n: 2 + (b.metal ?? 0) + known(storeOf(grid), 'wheel') + (seam ? known(storeOf(grid), 'props') : 0) };
       practise(b, 'craft', 0.3);
     }
     b.goal = undefined;
@@ -1040,7 +1060,7 @@ export function liveLife(
   } else {
     const kind = stony ? 'stone' : 'wood';
     b.quarry = stony;
-    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0) + (b.metal ?? 0);
+    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0) + (b.metal ?? 0) + known(storeOf(grid), 'stonework', 'steel');
     // a housed person fetches for others, so takes a proper load
     if ((b.wood ?? 0) + (b.stone ?? 0) >= ((b.built ?? 0) >= HOUSE_COST ? 6 : HOUSE_COST - (b.built ?? 0))) b.goal = undefined;
   }

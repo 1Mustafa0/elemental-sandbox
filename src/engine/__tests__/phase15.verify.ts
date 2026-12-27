@@ -10,10 +10,10 @@ import { TREE, learn, nextTech } from '../techTree';
   // the tree itself: order is respected, and what cannot be had is passed over
   const s = { mats: { wood: 99, stone: 99, clay: 99, coal: 99, copper: 99, iron: 99 }, tech: [] as string[], need: 'none' } as never as ReturnType<typeof storeOf>;
   const order: string[] = [];
-  for (let k = 0; k < 10; k++) order.push(...learn(s).map((t) => t.id));
+  for (let k = 0; k < TREE.length; k++) order.push(...learn(s).map((t) => t.id));
   assert.equal(order.length, TREE.length);
   for (const t of TREE) for (const n of t.needs) assert.ok(order.indexOf(n) < order.indexOf(t.id), `${n} before ${t.id}`);
-  const poor = { mats: {}, tech: ['fire'], need: 'none' } as never as ReturnType<typeof storeOf>;
+  const poor = { mats: {}, tech: ['fire', 'stonework', 'baskets'], need: 'none' } as never as ReturnType<typeof storeOf>;
   assert.equal(nextTech(poor, 'Spring', (r) => r !== 'clay')?.id, 'charcoal', 'no clay: take the other branch');
 }
 

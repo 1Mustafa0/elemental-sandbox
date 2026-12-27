@@ -170,7 +170,7 @@ function nearestShore(grid: Grid, px: number, py: number, a: Axes): number {
 /** Kept fires, then charcoal, make the winter easier to bear. */
 const warmth = (grid: Grid): number => {
   const store = storeOf(grid);
-  return (has(store, 'fire') ? 0.8 : 1) * (has(store, 'charcoal') ? 0.75 : 1);
+  return (has(store, 'fire') ? 0.8 : 1) * (has(store, 'charcoal') ? 0.75 : 1) * (has(store, 'bricks') ? 0.85 : 1);
 };
 
 /** Whether there is reason to run rather than walk. Only danger moves someone who is worn out. */

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
 import { isNight, storeOf, type TownNeed } from '../engine/humanTown';
 import { personName } from '../engine/humanCivic';
-import { RAWS, TREE, has, nextTech, type Raw } from '../engine/techTree';
+import { AGES, RAWS, SEAM, TREE, has, nextTech, type Raw, type TechId } from '../engine/techTree';
 import { MaterialIcon } from './MaterialIcon';
 import { MAT, type MatId } from '../types/sandbox';
 import { seasonOf, WeatherMode } from '../engine/weather';
@@ -17,9 +17,25 @@ const MODES: Array<{ id: WeatherMode; icon: string; label: string }> = [
 /** The same art the toolbox uses, so a cost is recognised at a glance. */
 const RAW_MAT: Record<Raw, MatId> = { wood: MAT.WOOD, stone: MAT.STONE, clay: MAT.CLAY, coal: MAT.COAL, copper: MAT.COPPER_ORE, iron: MAT.IRON_ORE };
 
-type TechView = { learned: string; next: string; costs: Array<{ raw: Raw; have: number; need: number }> };
+type Cost = { raw: Raw; have: number; need: number };
+type TechView = { done: TechId[]; next?: TechId; costs: Cost[] };
 
 const NEEDS: Record<TownNeed, string> = { water: '💧 Water', food: '🍎 Food', shelter: '🏠 Homes', mill: '🌬️ Windmill', none: '✅ All met' };
+
+function Costs({ costs }: { costs: Array<{ raw: Raw; need: number; have?: number }> }) {
+  return (
+    <>
+      {costs.map((c) => (
+        <span key={c.raw} className="flex items-center gap-0.5" title={c.raw} aria-label={`${c.raw} ${c.have === undefined ? '' : `${c.have} of `}${c.need}`}>
+          <span aria-hidden="true" className="w-4 h-4 shrink-0 rounded-sm overflow-hidden bg-slate-200 flex items-center justify-center">
+            <MaterialIcon id={RAW_MAT[c.raw]} />
+          </span>
+          {c.have === undefined ? c.need : `${c.have}/${c.need}`}
+        </span>
+      ))}
+    </>
+  );
+}
 
 /** A button at the right edge that shows the sky and lets the player choose it. */
 export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) {
@@ -28,7 +44,8 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
 
   const [logOpen, setLogOpen] = useState(false);
   const [log, setLog] = useState<Array<{ day: number; text: string }>>([]);
-  const [tech, setTech] = useState<TechView>({ learned: '', next: '', costs: [] });
+  const [tech, setTech] = useState<TechView>({ done: [], costs: [] });
+  const [treeOpen, setTreeOpen] = useState(false);
   const [gentle, setGentle] = useState(false);
   const [town, setTown] = useState<{ need: TownNeed; grain: number; food: number; people: number; chief?: number } | null>(null);
 
@@ -41,11 +58,13 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       setLog((p) => (p === entries ? p : entries));
       const store = storeOf(s.grid);
       setGentle(!!store.marks?.gentle);
-      const next = nextTech(store, seasonOf(s.tickCount), () => true);
-      const learned = TREE.filter((t) => has(store, t.id)).map((t) => t.name);
+      // only what this land can supply is worth aiming for
+      const land = new Set<number>(s.grid.type);
+      const here = (r: Raw) => (r === 'wood' ? land.has(MAT.TREE) || land.has(MAT.WOOD) : r === 'stone' ? land.has(MAT.STONE) : land.has(SEAM[r] ?? RAW_MAT[r]));
+      const next = nextTech(store, seasonOf(s.tickCount), here);
       setTech({
-        learned: learned.length ? learned.join(' ✓ · ') + ' ✓' : '',
-        next: next?.name ?? 'all learned',
+        done: TREE.filter((t) => has(store, t.id)).map((t) => t.id),
+        next: next?.id,
         costs: next ? RAWS.filter((r) => next.cost[r]).map((r) => ({ raw: r, have: Math.min(store.mats?.[r] ?? 0, next.cost[r]!), need: next.cost[r]! })) : [],
       });
       // the village controls exist only while somebody lives on the map
@@ -111,19 +130,50 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
             👥 {town.people} · 🌾 {town.grain} · 🍞 {town.food}
             {town.chief !== undefined && <> · 👑 {personName(town.chief)}</>}
           </div>
-          <div className="border-t border-white/10 pt-1.5">
-            <div>🔬 {tech.learned}</div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span>Next: {tech.next}</span>
-              {tech.costs.map((c) => (
-                <span key={c.raw} className="flex items-center gap-0.5" title={c.raw} aria-label={`${c.raw} ${c.have} of ${c.need}`}>
-                  <span aria-hidden="true" className="w-5 h-5 shrink-0 rounded-sm overflow-hidden bg-slate-200 flex items-center justify-center">
-                    <MaterialIcon id={RAW_MAT[c.raw]} />
-                  </span>
-                  {c.have}/{c.need}
-                </span>
-              ))}
-            </div>
+          <div className="border-t border-white/10 pt-1.5 space-y-1">
+            <button
+              onClick={() => setTreeOpen((o) => !o)}
+              aria-expanded={treeOpen}
+              className="w-full rounded border border-white/10 px-2 py-1.5 flex justify-between text-left cursor-pointer"
+            >
+              <span>🔬 Tech tree {tech.done.length}/{TREE.length}</span>
+              <span aria-hidden="true">{treeOpen ? '▲' : '▼'}</span>
+            </button>
+            {!treeOpen && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span>Next: {TREE.find((t) => t.id === tech.next)?.name ?? (tech.done.length === TREE.length ? 'all learned' : 'nothing to be had here')}</span>
+                <Costs costs={tech.costs} />
+              </div>
+            )}
+            {treeOpen && (
+              <div className="max-h-52 overflow-y-auto space-y-2">
+                {AGES.map((age) => (
+                  <div key={age} className="space-y-1">
+                    <div className="font-bold text-amber-300">{age}</div>
+                    <ul className="ml-1 border-l border-white/20 pl-2 space-y-1">
+                      {TREE.filter((t) => t.age === age).map((t) => {
+                        const done = tech.done.includes(t.id);
+                        const next = tech.next === t.id;
+                        const locked = t.needs.filter((n) => !tech.done.includes(n));
+                        return (
+                          <li key={t.id} className={done || next ? '' : 'text-slate-400'}>
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                              <span>{done ? '✅' : next ? '⏳' : locked.length ? '🔒' : '▫️'}</span>
+                              <b>{t.name}</b>
+                              {!done && <Costs costs={next ? tech.costs : RAWS.filter((r) => t.cost[r]).map((r) => ({ raw: r, need: t.cost[r]! }))} />}
+                            </div>
+                            <div className="text-[10px] opacity-75">
+                              {t.gives}
+                              {!done && locked.length > 0 && <> · after {locked.map((n) => TREE.find((x) => x.id === n)!.name).join(' + ')}</>}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           <button
             onClick={() => {
