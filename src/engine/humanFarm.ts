@@ -1,4 +1,4 @@
-import { known } from './techTree';
+import { has, known } from './techTree';
 /**
  * Wheat, the windmill and the order a town sees to its needs:
  * water, then food, then a roof for everyone, then bread of its own.
@@ -138,6 +138,8 @@ export function farmWork(
 ): boolean {
   if (b.size !== undefined) return false;
   const s = storeOf(grid);
+  // before the Neolithic there is only what grows wild
+  if (!has(s, 'farming')) return false;
   // land is only marked out once every roof is up, so houses come first
   const housed = people.every((e) => e.body!.size !== undefined || (e.body!.built ?? 0) >= HOUSE_COST);
   if (!s.field || !s.mill) {

@@ -7,6 +7,7 @@ import type { Grid } from './grid';
 import { brokenRow, HOUSE_COST, houseRow } from './humanLife';
 import { MILL_ROWS, MILL_WIDE, millDone, millRow } from './humanFarm';
 import { storeOf, type Store } from './humanTown';
+import { has } from './techTree';
 
 type Ctx = CanvasRenderingContext2D;
 const SHUTTERS = ['#3f7d6b', '#35699c', '#9a4a5a', '#7a6a2e'];
@@ -172,7 +173,7 @@ export function drawMill(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
 /** Furrows, a fence at each end, bales for the grain in hand and sacks of flour. */
 export function drawFarm(c: Ctx, store: Store, sx: number, sy: number): void {
   const f = store.field;
-  if (!f) return;
+  if (!f || !has(store, 'farming')) return;
   c.save();
   c.scale(sx, sy);
   box(c, '#5a3a1e', f.x, f.floor, f.wide, 0.9);

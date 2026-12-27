@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
 import { isNight, storeOf, type TownNeed } from '../engine/humanTown';
 import { personName } from '../engine/humanCivic';
-import { AGES, RAWS, SEAM, TREE, has, nextTech, type Raw, type TechId } from '../engine/techTree';
+import { AGE_INFO, AGES, RAWS, SEAM, TREE, has, nextTech, type Raw, type TechId } from '../engine/techTree';
 import { MaterialIcon } from './MaterialIcon';
 import { MAT, type MatId } from '../types/sandbox';
 import { seasonOf, WeatherMode } from '../engine/weather';
@@ -136,7 +136,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
               aria-expanded={treeOpen}
               className="w-full rounded border border-white/10 px-2 py-1.5 flex justify-between text-left cursor-pointer"
             >
-              <span>🔬 Tech tree {tech.done.length}/{TREE.length}</span>
+              <span>🔬 {[...AGES].reverse().find((a) => !AGE_INFO[a].opens || tech.done.includes(AGE_INFO[a].opens!))} · {tech.done.length}/{TREE.length}</span>
               <span aria-hidden="true">{treeOpen ? '▲' : '▼'}</span>
             </button>
             {!treeOpen && (
@@ -149,7 +149,8 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
               <div className="max-h-52 overflow-y-auto space-y-2">
                 {AGES.map((age) => (
                   <div key={age} className="space-y-1">
-                    <div className="font-bold text-amber-300">{age}</div>
+                    <div className="font-bold text-amber-300">{age} · <span lang="ar" dir="rtl">{AGE_INFO[age].ar}</span></div>
+                    <p lang="ar" dir="rtl" className="text-[10px] opacity-80">{AGE_INFO[age].why} ({AGE_INFO[age].when})</p>
                     <ul className="ml-1 border-l border-white/20 pl-2 space-y-1">
                       {TREE.filter((t) => t.age === age).map((t) => {
                         const done = tech.done.includes(t.id);

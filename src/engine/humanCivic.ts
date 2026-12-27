@@ -1,6 +1,6 @@
 import { survivalStep } from './humanSurvival';
 import { bereave, funeralStep } from './humanBurial';
-import { learn, metalAge } from './techTree';
+import { AGE_INFO, ageOf, has, learn, metalAge } from './techTree';
 /**
  * The life of the village as a community: ages and families, a chief who shares out the work,
  * what each person hopes for, and a log of what has happened.
@@ -142,7 +142,9 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
   if (people.length === 0) return;
   funeralStep(entities, grid, tick);
 
+  const before = ageOf(store);
   for (const t of learn(store)) note(store, tick, `🔬 The village learned ${t.name}: ${t.gives}`);
+  if (ageOf(store) !== before) note(store, tick, `🏺 A new age: ${ageOf(store)} (${AGE_INFO[ageOf(store)].ar})`);
   for (const e of people) e.body!.metal = metalAge(store);
 
   for (const e of people) {
@@ -182,7 +184,7 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
   marry(people, all, store, tick);
 
   const marks = store.marks ?? {};
-  if (!marks.field && store.field) note(store, tick, '🌱 A wheat field was marked out');
+  if (!marks.field && store.field && has(store, 'farming')) note(store, tick, '🌱 A wheat field was marked out');
   if (!marks.mill && millDone(store)) note(store, tick, '🌬️ The windmill is finished');
   const fire = people.some((e) => e.body!.alarmFire);
   if (fire !== !!marks.fire) note(store, tick, fire ? '🔥 Fire! Everyone to the water' : '💧 The fire is out');

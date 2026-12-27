@@ -15,10 +15,20 @@ export const RAWS: Raw[] = ['wood', 'stone', 'clay', 'coal', 'copper', 'iron'];
 export type TechId =
   | 'fire' | 'stonework' | 'baskets' | 'pottery' | 'charcoal'
   | 'farming' | 'herbs' | 'oven' | 'wheel' | 'props' | 'plough' | 'kiln' | 'bricks'
-  | 'copper' | 'iron' | 'ironplough' | 'steel';
+  | 'copper' | 'iron' | 'ironplough' | 'steel' | 'bronze' | 'writing';
 
-export type Age = 'Stone age' | 'Farming age' | 'Metal age';
-export const AGES: Age[] = ['Stone age', 'Farming age', 'Metal age'];
+export type Age = 'Paleolithic' | 'Mesolithic' | 'Neolithic' | 'Copper age' | 'Bronze age' | 'Iron age';
+export const AGES: Age[] = ['Paleolithic', 'Mesolithic', 'Neolithic', 'Copper age', 'Bronze age', 'Iron age'];
+
+/** The real ages: what each is called in Arabic, why, roughly when, and the step that opens it. */
+export const AGE_INFO: Record<Age, { ar: string; why: string; when: string; opens?: TechId }> = {
+  Paleolithic: { ar: 'العصر الحجري القديم', why: 'من اليونانية: «قديم» و«حجر». أدواته حجر مكسّر، وأول اكتشافاته الأدوات الحجرية ثم التحكم في النار.', when: 'من حوالي 3.3 مليون سنة' },
+  Mesolithic: { ar: 'العصر الحجري الوسيط', why: '«الحجر الأوسط»: مرحلة انتقال، صيد وجمع بأدوات أدق.', when: 'من حوالي 10,000 ق.م', opens: 'baskets' },
+  Neolithic: { ar: 'العصر الحجري الحديث', why: '«الحجر الجديد»: بدأت الزراعة والاستقرار، وبعدها الفخار.', when: 'من حوالي 10,000 ق.م في الشرق الأدنى', opens: 'farming' },
+  'Copper age': { ar: 'العصر النحاسي', why: 'اسمه من أول معدن اتصهر، النحاس، مع استمرار أدوات الحجر.', when: 'من حوالي 5000 ق.م', opens: 'copper' },
+  'Bronze age': { ar: 'العصر البرونزي', why: 'سُمّي على البرونز، سبيكة نحاس أصلب (أولها بالزرنيخ ثم بالقصدير). وظهرت فيه الكتابة.', when: 'من حوالي 3300 ق.م', opens: 'bronze' },
+  'Iron age': { ar: 'العصر الحديدي', why: 'سُمّي على الحديد لما بقى هو معدن الأدوات والسلاح.', when: 'من حوالي 1200 ق.م', opens: 'iron' },
+};
 
 export interface Tech {
   id: TechId;
@@ -31,23 +41,25 @@ export interface Tech {
 
 /** Listed in the order a village takes them up when nothing presses. */
 export const TREE: Tech[] = [
-  { id: 'fire', age: 'Stone age', name: 'Fire keeping', needs: [], cost: { wood: 4 }, gives: 'the cold bites slower' },
-  { id: 'stonework', age: 'Stone age', name: 'Stone tools', needs: [], cost: { wood: 2, stone: 4 }, gives: 'more cut in each trip' },
-  { id: 'baskets', age: 'Stone age', name: 'Baskets', needs: [], cost: { wood: 6 }, gives: 'less grain dropped at harvest' },
-  { id: 'pottery', age: 'Stone age', name: 'Pottery', needs: ['fire'], cost: { clay: 4, wood: 2 }, gives: 'jars keep more bread' },
-  { id: 'charcoal', age: 'Stone age', name: 'Charcoal', needs: ['fire'], cost: { wood: 10 }, gives: 'wood baked into hotter fuel' },
-  { id: 'farming', age: 'Farming age', name: 'Irrigation', needs: ['pottery'], cost: { clay: 2, wood: 4 }, gives: 'more grain from each stalk' },
-  { id: 'kiln', age: 'Farming age', name: 'Kiln', needs: ['pottery'], cost: { clay: 8, wood: 4 }, gives: 'heat enough for metal' },
-  { id: 'wheel', age: 'Farming age', name: 'Wheel', needs: ['stonework'], cost: { wood: 10 }, gives: 'carts carry more' },
-  { id: 'herbs', age: 'Farming age', name: 'Herbal medicine', needs: ['pottery'], cost: { clay: 2, wood: 4 }, gives: 'the sick mend faster' },
-  { id: 'oven', age: 'Farming age', name: 'Bread oven', needs: ['pottery'], cost: { clay: 4, stone: 4 }, gives: 'more bread from each sack' },
-  { id: 'plough', age: 'Farming age', name: 'Plough', needs: ['stonework', 'farming'], cost: { wood: 8, stone: 2 }, gives: 'deeper furrows, more grain' },
-  { id: 'props', age: 'Farming age', name: 'Mine props', needs: ['stonework'], cost: { wood: 8, stone: 4 }, gives: 'safer digging, more ore' },
-  { id: 'bricks', age: 'Farming age', name: 'Brickwork', needs: ['kiln'], cost: { clay: 6 }, gives: 'brick hearths hold the warmth' },
-  { id: 'copper', age: 'Metal age', name: 'Copper smelting', needs: ['kiln', 'charcoal'], cost: { copper: 6, coal: 4 }, gives: 'copper tools: bigger loads' },
-  { id: 'iron', age: 'Metal age', name: 'Iron smelting', needs: ['copper'], cost: { iron: 8, coal: 6 }, gives: 'iron tools: faster work' },
-  { id: 'ironplough', age: 'Metal age', name: 'Iron plough', needs: ['iron', 'farming'], cost: { iron: 4, wood: 4 }, gives: 'the richest harvests' },
-  { id: 'steel', age: 'Metal age', name: 'Steel', needs: ['iron'], cost: { iron: 6, coal: 8 }, gives: 'the strongest tools' },
+  { id: 'stonework', age: 'Paleolithic', name: 'Stone tools', needs: [], cost: { wood: 4 }, gives: 'more cut in each trip' },
+  { id: 'fire', age: 'Paleolithic', name: 'Fire keeping', needs: ['stonework'], cost: { wood: 4 }, gives: 'the cold bites slower' },
+  { id: 'baskets', age: 'Mesolithic', name: 'Baskets', needs: ['fire'], cost: { wood: 4 }, gives: 'less grain dropped at harvest' },
+  { id: 'herbs', age: 'Mesolithic', name: 'Herbal medicine', needs: ['fire'], cost: { wood: 4 }, gives: 'the sick mend faster' },
+  { id: 'farming', age: 'Neolithic', name: 'Farming', needs: ['baskets'], cost: { wood: 4 }, gives: 'fields, a mill and bread' },
+  { id: 'pottery', age: 'Neolithic', name: 'Pottery', needs: ['farming'], cost: { clay: 4, wood: 2 }, gives: 'jars keep more bread' },
+  { id: 'oven', age: 'Neolithic', name: 'Bread oven', needs: ['pottery'], cost: { clay: 4, stone: 4 }, gives: 'more bread from each sack' },
+  { id: 'charcoal', age: 'Copper age', name: 'Charcoal', needs: ['pottery'], cost: { wood: 10 }, gives: 'wood baked into hotter fuel' },
+  { id: 'kiln', age: 'Copper age', name: 'Kiln', needs: ['pottery'], cost: { clay: 8, wood: 4 }, gives: 'heat enough for metal' },
+  { id: 'copper', age: 'Copper age', name: 'Copper smelting', needs: ['kiln', 'charcoal'], cost: { copper: 6, coal: 4 }, gives: 'copper tools: bigger loads' },
+  { id: 'wheel', age: 'Copper age', name: 'Wheel', needs: ['pottery'], cost: { wood: 10 }, gives: 'carts carry more' },
+  { id: 'plough', age: 'Copper age', name: 'Plough', needs: ['pottery'], cost: { wood: 8, stone: 2 }, gives: 'deeper furrows, more grain' },
+  { id: 'props', age: 'Copper age', name: 'Mine props', needs: ['pottery'], cost: { wood: 8, stone: 4 }, gives: 'safer digging, more ore' },
+  { id: 'bronze', age: 'Bronze age', name: 'Bronze casting', needs: ['copper'], cost: { copper: 4, coal: 4 }, gives: 'harder tools: bigger loads' },
+  { id: 'bricks', age: 'Bronze age', name: 'Fired bricks', needs: ['kiln', 'bronze'], cost: { clay: 6 }, gives: 'brick hearths hold the warmth' },
+  { id: 'writing', age: 'Bronze age', name: 'Writing', needs: ['bronze'], cost: { clay: 4 }, gives: 'ideas come twice as fast' },
+  { id: 'iron', age: 'Iron age', name: 'Iron smelting', needs: ['bronze'], cost: { iron: 8, coal: 6 }, gives: 'iron tools: faster work' },
+  { id: 'ironplough', age: 'Iron age', name: 'Iron plough', needs: ['iron', 'farming'], cost: { iron: 4, wood: 4 }, gives: 'the richest harvests' },
+  { id: 'steel', age: 'Iron age', name: 'Steel', needs: ['iron'], cost: { iron: 6, coal: 8 }, gives: 'the strongest tools' },
 ];
 
 export const has = (store: Store, id: TechId): boolean => !!store.tech?.includes(id);
@@ -63,7 +75,7 @@ export const short = (store: Store, t: Tech, raw: Raw): number => Math.max(0, (t
 export function nextTech(store: Store, season: string, available: (raw: Raw) => boolean): Tech | undefined {
   const can = open(store).filter((t) => RAWS.every((r) => !short(store, t, r) || available(r)));
   const first: TechId[] = [];
-  if (store.need === 'food' || store.need === 'mill') first.push('farming', 'pottery');
+  if (store.need === 'food' || store.need === 'mill') first.push('stonework', 'fire', 'baskets', 'farming', 'pottery');
   if (season === 'Autumn' || season === 'Winter') first.push('fire', 'charcoal');
   return can.find((t) => first.includes(t.id)) ?? can[0];
 }
@@ -79,6 +91,10 @@ export function learn(store: Store): Tech[] {
   }
   return done;
 }
+
+/** The age the village has reached. */
+export const ageOf = (store: Store): Age =>
+  [...AGES].reverse().find((a) => !AGE_INFO[a].opens || has(store, AGE_INFO[a].opens!))!;
 
 /** 0 before metal, 1 copper, 2 iron. */
 export const metalAge = (store: Store): 0 | 1 | 2 => (has(store, 'iron') ? 2 : has(store, 'copper') ? 1 : 0);

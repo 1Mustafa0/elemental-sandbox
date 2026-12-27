@@ -1178,7 +1178,7 @@ export function liveLife(
   } else {
     const kind = stony ? 'stone' : 'wood';
     b.quarry = stony;
-    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0) + (b.metal ?? 0) + known(storeOf(grid), 'stonework', 'steel');
+    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0) + (b.metal ?? 0) + known(storeOf(grid), 'stonework', 'bronze', 'steel');
     // every length of the felled trunk is worth a load, as it was when cut piece by piece
     if (felled > 1) {
       const store = storeOf(grid);

@@ -1,3 +1,4 @@
+import { has } from './techTree';
 import { storeOf } from './humanTown';
 import { Entity, MAT, MatId } from '../types/sandbox';
 import type { Grid } from './grid';
@@ -76,7 +77,7 @@ export function invent(people: Entity[], grid: Grid): void {
     : !(known & CART) && known & TOOLS && built >= 80 ? CART
     : 0;
   if (!problem) return;
-  thinker.ponder = (thinker.ponder ?? 0) + (thinker.trait === 'curious' ? 60 : 30);
+  thinker.ponder = (thinker.ponder ?? 0) + (thinker.trait === 'curious' ? 60 : 30) * (has(storeOf(grid), 'writing') ? 2 : 1);
   if (thinker.ponder < PONDER) return;
   thinker.ponder = 0;
   thinker.knows = (thinker.knows ?? 0) | problem;

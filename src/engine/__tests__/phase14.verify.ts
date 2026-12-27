@@ -44,6 +44,8 @@ for (const size of ['medium', 'small'] as const) {
 {
   // a deep trench between the pool and the houses
   const sim = village('medium');
+  // farmers from the start, so the fields are laid out before the trench is dug
+  storeOf(sim.grid).tech = ['stonework', 'fire', 'baskets', 'farming'];
   for (let t = 0; t < 9000; t++) sim.step();
   const floor = bodies(sim).find((b) => b.homeY !== undefined)!.homeY!;
   // (clear of the well the villagers put up beside the pool)

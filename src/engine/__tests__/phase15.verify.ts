@@ -14,7 +14,7 @@ import { TREE, learn, nextTech } from '../techTree';
   assert.equal(order.length, TREE.length);
   for (const t of TREE) for (const n of t.needs) assert.ok(order.indexOf(n) < order.indexOf(t.id), `${n} before ${t.id}`);
   const poor = { mats: {}, tech: ['fire', 'stonework', 'baskets'], need: 'none' } as never as ReturnType<typeof storeOf>;
-  assert.equal(nextTech(poor, 'Spring', (r) => r !== 'clay')?.id, 'charcoal', 'no clay: take the other branch');
+  assert.equal(nextTech(poor, 'Spring', (r) => r !== 'clay')?.id, 'herbs', 'no clay: take the other branch');
 }
 
 const sim = new SandboxSimulation('medium', 22, 0xabc123);
