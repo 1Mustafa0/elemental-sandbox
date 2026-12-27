@@ -256,6 +256,13 @@ export interface BodyState {
   /** ticks of sorrow left, and whether this death has been felt already */
   grief?: number;
   mourned?: boolean;
+  /** A death this person has taken it on themselves to see to. */
+  funeral?: { dead: number; x: number; floor: number; carrying: boolean; dug: number };
+  /** Tick at which a visit to a grave ends. */
+  until?: number;
+  /** On a body: who is carrying it, and whether it has been laid in the ground. */
+  carriedBy?: number;
+  buried?: boolean;
   /** ticks left showing that a meal was just handed over */
   gave?: number;
   /** the well in hand is the one for the houses */

@@ -37,6 +37,9 @@ export interface Store {
   mill?: { x: number; floor: number; rows: number };
   need: TownNeed;
   chief?: number;
+  /** The village clock, as of its last half second. */
+  now?: number;
+  graves?: Array<{ x: number; floor: number; name: string; id: number }>;
   log?: Array<{ day: number; text: string }>;
   /** Finished houses left empty by a couple who moved in together. */
   vacant?: Array<{ x: number; floor: number }>;

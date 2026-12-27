@@ -1,3 +1,4 @@
+import { attendFuneral } from './humanBurial';
 import { LOG_BURNS, goWithout, patientOf, tend } from './humanSurvival';
 import { doFarm, farmWork, isFarmGoal, millDone, reserved } from './humanFarm';
 import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
@@ -16,7 +17,7 @@ import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './human
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
 import { RAWS, foodRoom, has, isSeam, known, nextTech, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -250,6 +251,7 @@ export function floorOf(grid: Grid, x: number, y: number): number {
 export function buildingPlot(grid: Grid, x: number, y: number, wide = WIDE, tall = HOUSE_COST, yard = EAVE + 4, clears = false): number {
   const floor = floorOf(grid, x, y);
   if (floor < tall + 2 || reserved(grid, x, x + wide)) return -1;
+  if (storeOf(grid).graves?.some((g) => g.x > x - yard - 3 && g.x < x + wide + yard + 3)) return -1;
   // never on a bridge: there is nothing under the planks
   for (let cx = Math.max(0, x - yard); cx <= Math.min(grid.width - 1, x + wide + yard); cx++) {
     if (grid.seed[floor * grid.width + cx] === PART.PLANK) return -1;
@@ -721,7 +723,8 @@ export function liveLife(
 
   const beat = ent.timer + ent.id * 13;
   const urgent = b.alarm !== undefined && b.goal !== 'douse' && b.goal !== 'dig' && b.goal !== 'flee' && b.goal !== 'shelter';
-  if (beat % (b.size !== undefined || urgent ? 10 : 30) === 0 && !(b.goal === 'sleep' && (b.tired ?? 0) > 5 && b.alarm === undefined)) decide(grid, ent, b, x, y, people);
+  const duty = (b.goal === 'bury' || b.goal === 'mourn') && b.alarm === undefined && (b.thirst ?? 0) < 85 && (b.hunger ?? 0) < 90;
+  if (!duty && beat % (b.size !== undefined || urgent ? 10 : 30) === 0 && !(b.goal === 'sleep' && (b.tired ?? 0) > 5 && b.alarm === undefined)) decide(grid, ent, b, x, y, people);
   const goal = b.goal as Goal | undefined;
   if (!goal || b.to === undefined) return 'free';
 
@@ -750,6 +753,12 @@ export function liveLife(
     ((b.cold ?? 0) > 0 && people.some((e) => isDoor(e.body, b.to)));
   if (goal === 'follow' || goal === 'flee') {
     b.goal = goal === 'flee' && b.alarm !== undefined ? goal : undefined;
+    return 'stay';
+  }
+  if (goal === 'bury') return attendFuneral(grid, ent, b, people);
+  if (goal === 'mourn') {
+    // standing quietly by the stone
+    ent.dir = dx >= 0 ? 1 : -1;
     return 'stay';
   }
   if (goal === 'douse') {

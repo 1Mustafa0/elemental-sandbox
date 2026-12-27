@@ -244,3 +244,20 @@ export function drawHearth(c: Ctx, store: Store, tick: number, sx: number, sy: n
   }
   c.restore();
 }
+
+/** A headstone over a mound of fresh earth, with a flower left on it. */
+export function drawGraves(ctx: CanvasRenderingContext2D, store: { graves?: Array<{ x: number; floor: number }> }, sx: number, sy: number): void {
+  for (const g of store.graves ?? []) {
+    const cell = (dx: number, up: number, w: number, h: number, colour: string) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect((g.x + dx) * sx, (g.floor - up - h + 1) * sy, w * sx, h * sy);
+    };
+    cell(-2, 1, 5, 1, '#6b4a30');
+    cell(-1, 2, 3, 3, '#9a9da6');
+    cell(-0.5, 5, 2, 1, '#9a9da6');
+    cell(0.2, 2.5, 0.6, 2.4, '#4b4e57');
+    cell(-0.4, 3.7, 1.8, 0.5, '#4b4e57');
+    cell(2.2, 2, 0.4, 1, '#3f8f4a');
+    cell(1.9, 3, 1, 1, '#f472b6');
+  }
+}

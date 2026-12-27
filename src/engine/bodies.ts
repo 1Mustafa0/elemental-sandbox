@@ -443,6 +443,29 @@ function portalTeleport(grid: Grid, rng: XorShift32, b: BodyState, ent: Entity):
  * Advances one body entity by one tick.
  * Returns false when the entity must be removed from the world.
  */
+/** Lying across the bearer's shoulders: where each point sits relative to them (along, above). */
+const CARRY: Array<[number, number]> = [
+  [4.9, 0.4], [3.3, 0.1], [0, 0], [2, -0.6], [0.6, -0.8], [2.2, 0.3], [1, 0],
+  [-2.5, 0.3], [-4.9, 0], [-2.5, -0.1], [-4.8, -0.1], [-0.3, 0], [0.3, 0],
+];
+
+/** Holds a body on its bearer. Returns false once the bearer has let go or fallen. */
+function carried(ent: Entity, b: BodyState, entities: Entity[] | undefined): boolean {
+  const by = entities?.find((e) => e.id === b.carriedBy)?.body;
+  if (!by?.alive || by.funeral?.dead !== ent.id) {
+    b.carriedBy = undefined;
+    return false;
+  }
+  const hip = by.pts[2];
+  b.pts.forEach((p, n) => {
+    const [r, u] = CARRY[n] ?? [0, 0];
+    p.x = p.px = hip.x + r;
+    p.y = p.py = hip.y - 6.5 - u;
+    p.gt = 0;
+  });
+  return true;
+}
+
 export function stepBodyEntity(
   ent: Entity,
   grid: Grid,
@@ -452,6 +475,8 @@ export function stepBodyEntity(
 ): boolean {
   const b = ent.body as BodyState;
   const pts = b.pts;
+  if (b.buried) return false;
+  if (b.carriedBy !== undefined && carried(ent, b, hooks.entities)) return true;
   const n = pts.length;
 
   const rad = (gravityAngle * Math.PI) / 180;

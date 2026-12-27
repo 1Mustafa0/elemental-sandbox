@@ -1,4 +1,5 @@
 import { survivalStep } from './humanSurvival';
+import { bereave, funeralStep } from './humanBurial';
 import { learn, metalAge } from './techTree';
 /**
  * The life of the village as a community: ages and families, a chief who shares out the work,
@@ -136,9 +137,10 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
     b.deathNoted = true;
     const why = (b.thirst ?? 0) >= 100 ? ' of thirst' : (b.hunger ?? 0) >= 100 ? ' of hunger' : (b.cold ?? 0) > 95 ? ' of the cold' : '';
     note(store, tick, `🕯️ ${personName(e.id)} died${why}`);
-    for (const o of people) if (o.body!.spouse === e.id) o.body!.spouse = undefined;
+    bereave(people, e, store, tick);
   }
   if (people.length === 0) return;
+  funeralStep(entities, grid, tick);
 
   for (const t of learn(store)) note(store, tick, `🔬 The village learned ${t.name}: ${t.gives}`);
   for (const e of people) e.body!.metal = metalAge(store);
