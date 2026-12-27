@@ -119,6 +119,9 @@ export default function App() {
   toolTempRef.current = toolTemp;
   const [isTapMode, setIsTapMode] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('normal');
+  const [speed, setSpeed] = useState<1 | 2 | 4>(1);
+  const speedRef = useRef<number>(1);
+  speedRef.current = speed;
   const [tiltNote, setTiltNote] = useState('');
   const [activeModal, setActiveModal] = useState<'none' | 'save' | 'settings'>('none');
   const [inspectInfo, setInspectInfo] = useState<CellInspectInfo | null>(null);
@@ -489,7 +492,9 @@ export default function App() {
 
       // Fixed 60 Hz timestep with accumulator; max 4 steps per frame
       if (gameStateRef.current !== 'PAUSED') {
-        accumulatorMs += deltaMs;
+        const rate = speedRef.current;
+        const maxSteps = MAX_STEPS_PER_FRAME * rate;
+        accumulatorMs += deltaMs * rate;
         let steps = 0;
         sim.toolTempC = toolTempRef.current;
         sim.laserDir = laserDirRef.current;
@@ -511,7 +516,7 @@ export default function App() {
           }
         }
         const began = performance.now();
-        while (accumulatorMs >= FIXED_DT_MS && steps < MAX_STEPS_PER_FRAME) {
+        while (accumulatorMs >= FIXED_DT_MS && steps < maxSteps) {
           sim.step();
           accumulatorMs -= FIXED_DT_MS;
           steps++;
@@ -521,7 +526,7 @@ export default function App() {
             break;
           }
         }
-        if (steps === MAX_STEPS_PER_FRAME && accumulatorMs >= FIXED_DT_MS) {
+        if (steps === maxSteps && accumulatorMs >= FIXED_DT_MS) {
           accumulatorMs = 0;
         }
       } else {
@@ -1302,6 +1307,8 @@ export default function App() {
           onOpenSaveLoad={openSaveModal}
           onCycleViewMode={cycleViewMode}
           onTogglePause={togglePause}
+          speed={speed}
+          onCycleSpeed={() => setSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))}
           onOpenSettings={openSettingsModal}
         />
       )}

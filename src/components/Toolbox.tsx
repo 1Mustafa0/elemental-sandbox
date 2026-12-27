@@ -13,6 +13,8 @@ interface ToolboxProps {
   onOpenSaveLoad: () => void;
   onCycleViewMode: () => void;
   onTogglePause: () => void;
+  speed: number;
+  onCycleSpeed: () => void;
   onOpenSettings: () => void;
 }
 
@@ -44,6 +46,8 @@ const ToolboxImpl: React.FC<ToolboxProps> = ({
   onOpenSaveLoad,
   onCycleViewMode,
   onTogglePause,
+  speed,
+  onCycleSpeed,
   onOpenSettings,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -124,6 +128,18 @@ const ToolboxImpl: React.FC<ToolboxProps> = ({
           }`}
         >
           <MaterialIcon id="pause" isPaused={isPaused} />
+        </button>
+
+        <button
+          onClick={onCycleSpeed}
+          title="Simulation speed"
+          aria-label={`Simulation speed ${speed} times`}
+          className={`w-11 h-11 border border-[#181a24] flex flex-col items-center justify-center cursor-pointer transition-colors text-white leading-none ${
+            speed > 1 ? 'bg-amber-600/90 hover:bg-amber-500/90' : 'bg-[#7c7e87] hover:bg-[#91939d]'
+          }`}
+        >
+          <span aria-hidden="true" className="text-sm">⏩</span>
+          <span className="text-[11px] font-bold">×{speed}</span>
         </button>
 
         <button
