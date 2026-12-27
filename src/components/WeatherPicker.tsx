@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
 import { isNight, storeOf, type TownNeed } from '../engine/humanTown';
 import { personName } from '../engine/humanCivic';
-import { RAWS, RAW_ICON, TREE, has, nextTech } from '../engine/techTree';
+import { RAWS, TREE, has, nextTech, type Raw } from '../engine/techTree';
+import { MaterialIcon } from './MaterialIcon';
+import { MAT, type MatId } from '../types/sandbox';
 import { seasonOf, WeatherMode } from '../engine/weather';
 
 const MODES: Array<{ id: WeatherMode; icon: string; label: string }> = [
@@ -11,6 +13,11 @@ const MODES: Array<{ id: WeatherMode; icon: string; label: string }> = [
   { id: 'rain', icon: '🌧️', label: 'Rain' },
   { id: 'winter', icon: '❄️', label: 'Winter' },
 ];
+
+/** The same art the toolbox uses, so a cost is recognised at a glance. */
+const RAW_MAT: Record<Raw, MatId> = { wood: MAT.WOOD, stone: MAT.STONE, clay: MAT.CLAY, coal: MAT.COAL, copper: MAT.COPPER_ORE, iron: MAT.IRON_ORE };
+
+type TechView = { learned: string; next: string; costs: Array<{ raw: Raw; have: number; need: number }> };
 
 const NEEDS: Record<TownNeed, string> = { water: '💧 Water', food: '🍎 Food', shelter: '🏠 Homes', mill: '🌬️ Windmill', none: '✅ All met' };
 
@@ -21,7 +28,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
 
   const [logOpen, setLogOpen] = useState(false);
   const [log, setLog] = useState<Array<{ day: number; text: string }>>([]);
-  const [tech, setTech] = useState('');
+  const [tech, setTech] = useState<TechView>({ learned: '', next: '', costs: [] });
   const [gentle, setGentle] = useState(false);
   const [town, setTown] = useState<{ need: TownNeed; grain: number; food: number; people: number; chief?: number } | null>(null);
 
@@ -36,10 +43,11 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       setGentle(!!store.marks?.gentle);
       const next = nextTech(store, seasonOf(s.tickCount), () => true);
       const learned = TREE.filter((t) => has(store, t.id)).map((t) => t.name);
-      const progress = next
-        ? `${next.name} ${RAWS.filter((r) => next.cost[r]).map((r) => `${RAW_ICON[r]} ${Math.min(store.mats?.[r] ?? 0, next.cost[r]!)}/${next.cost[r]}`).join(' ')}`
-        : 'all learned';
-      setTech(`${learned.length ? learned.join(' ✓ · ') + ' ✓\n' : ''}Next: ${progress}`);
+      setTech({
+        learned: learned.length ? learned.join(' ✓ · ') + ' ✓' : '',
+        next: next?.name ?? 'all learned',
+        costs: next ? RAWS.filter((r) => next.cost[r]).map((r) => ({ raw: r, have: Math.min(store.mats?.[r] ?? 0, next.cost[r]!), need: next.cost[r]! })) : [],
+      });
       // the village controls exist only while somebody lives on the map
       const people = s.entities.filter((e) => e.body?.kind === 'human' && e.body.alive).length;
       if (!people) setLogOpen(false);
@@ -103,7 +111,20 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
             👥 {town.people} · 🌾 {town.grain} · 🍞 {town.food}
             {town.chief !== undefined && <> · 👑 {personName(town.chief)}</>}
           </div>
-          <div className="whitespace-pre-line border-t border-white/10 pt-1.5">🔬 {tech}</div>
+          <div className="border-t border-white/10 pt-1.5">
+            <div>🔬 {tech.learned}</div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>Next: {tech.next}</span>
+              {tech.costs.map((c) => (
+                <span key={c.raw} className="flex items-center gap-0.5" title={c.raw} aria-label={`${c.raw} ${c.have} of ${c.need}`}>
+                  <span aria-hidden="true" className="w-5 h-5 shrink-0 rounded-sm overflow-hidden bg-slate-200 flex items-center justify-center">
+                    <MaterialIcon id={RAW_MAT[c.raw]} />
+                  </span>
+                  {c.have}/{c.need}
+                </span>
+              ))}
+            </div>
+          </div>
           <button
             onClick={() => {
               const s = sim();

@@ -11,7 +11,6 @@ import type { Store } from './humanTown';
 
 export type Raw = 'wood' | 'stone' | 'clay' | 'coal' | 'copper' | 'iron';
 export const RAWS: Raw[] = ['wood', 'stone', 'clay', 'coal', 'copper', 'iron'];
-export const RAW_ICON: Record<Raw, string> = { wood: '🪵', stone: '🪨', clay: '🟤', coal: '⚫', copper: '🟠', iron: '⚙️' };
 
 export type TechId = 'fire' | 'pottery' | 'charcoal' | 'farming' | 'kiln' | 'copper' | 'iron';
 
