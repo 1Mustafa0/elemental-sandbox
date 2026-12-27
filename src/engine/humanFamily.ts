@@ -1,3 +1,4 @@
+import { SLOW_BURN_LIFE } from './materialsTable';
 import { civicStep } from './humanCivic';
 import { townNeed } from './humanFarm';
 import { skyAt, weatherMode } from './weather';
@@ -56,6 +57,12 @@ function welling(grid: Grid, rng: XorShift32, slow: boolean): void {
   }
 }
 
+/** Flame, or timber and crops alight inside where no tongue of flame shows yet. */
+const ablaze = (grid: Grid, i: number): boolean => {
+  const id = grid.type[i];
+  return id === MAT.FIRE || id === MAT.BLUE_FIRE || (grid.data[i] > 0 && SLOW_BURN_LIFE[id] !== undefined);
+};
+
 /** Every fire, lava or acid cell around one house. */
 function threatsAt(grid: Grid, home: number, floor: number, out: Threat[]): void {
   const x0 = Math.max(0, home - WATCH);
@@ -66,12 +73,38 @@ function threatsAt(grid: Grid, home: number, floor: number, out: Threat[]): void
   for (let y = y1; y >= y0 && out.length < MAX_THREATS; y--) {
     for (let x = x0; x <= x1 && out.length < MAX_THREATS; x++) {
       const id = grid.type[y * grid.width + x];
-      if (id === MAT.FIRE || id === MAT.BLUE_FIRE) out.push({ x, y, fire: true });
+      if (ablaze(grid, y * grid.width + x)) out.push({ x, y, fire: true });
       else if (id === MAT.LAVA || id === MAT.ACID) out.push({ x, y, fire: false });
     }
   }
 }
 const MAX_THREATS = 300;
+/** Smoke and glow are seen well beyond one's own doorstep. */
+const SIGHT_OF_FIRE = 90;
+
+/** Open flame anywhere across the village's ground: woods, fields, mill and stores, not only homes. */
+function wildfires(grid: Grid, people: Entity[], out: Threat[]): void {
+  let x0 = grid.width;
+  let x1 = 0;
+  let floor = 0;
+  for (const e of people) {
+    const b = e.body!;
+    const x = Math.round(b.pts[2].x);
+    x0 = Math.min(x0, x, b.home ?? x);
+    x1 = Math.max(x1, x, b.home ?? x);
+    floor = Math.max(floor, b.homeY ?? Math.round(b.pts[2].y) + 3);
+  }
+  x0 = Math.max(0, x0 - SIGHT_OF_FIRE);
+  x1 = Math.min(grid.width - 1, x1 + SIGHT_OF_FIRE);
+  let found = 0;
+  for (let y = Math.min(grid.height - 1, floor); y >= Math.max(0, floor - 45) && found < MAX_THREATS; y--) {
+    for (let x = x0; x <= x1 && found < MAX_THREATS; x++) {
+      if (!ablaze(grid, y * grid.width + x)) continue;
+      out.push({ x, y, fire: true });
+      found++;
+    }
+  }
+}
 
 export function villageStep(
   entities: Entity[],
@@ -94,6 +127,7 @@ export function villageStep(
     const b = e.body!;
     if (b.home !== undefined && b.homeY !== undefined && (b.built ?? 0) > 0) threatsAt(grid, b.home, b.homeY, threats);
   }
+  wildfires(grid, people, threats);
   for (const e of people) {
     const b = e.body!;
     // each one deals with the edge of the trouble nearest to them
