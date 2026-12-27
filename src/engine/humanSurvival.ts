@@ -52,7 +52,7 @@ export function tend(grid: Grid, patient: BodyState): boolean {
     store.food--;
     patient.hunger = Math.max(0, (patient.hunger ?? 0) - 45);
   }
-  patient.health = Math.min(100, patient.health + (has(store, 'herbs') ? 0.14 : 0.08));
+  patient.health = Math.min(100, patient.health + (has(store, 'herbs') ? 0.14 : 0.08) + (store.works?.some((w) => w.kind === 'healer' && w.done >= 1) ? 0.04 : 0));
   return patient.health < 85;
 }
 

@@ -7,7 +7,7 @@ import type { Grid } from './grid';
 import { brokenRow, HOUSE_COST, houseRow } from './humanLife';
 import { MILL_ROWS, MILL_WIDE, millDone, millRow } from './humanFarm';
 import { storeOf, type Store } from './humanTown';
-import { has } from './techTree';
+import { ageOf, has, type Age } from './techTree';
 
 type Ctx = CanvasRenderingContext2D;
 const SHUTTERS = ['#3f7d6b', '#35699c', '#9a4a5a', '#7a6a2e'];
@@ -57,9 +57,30 @@ function arch(c: Ctx, x: number, floor: number, w: number, tall: number): void {
   box(c, '#b7b1bd', x - 0.5, floor - 0.6, w + 1, 0.6);
 }
 
-function house(c: Ctx, x: number, floor: number, tick: number): void {
+/** Roof and wall of each age: straw over hide, mud plaster, brick and tile, stone and slate. */
+const LOOKS: Record<Age, { roof: string; wall: string; seam: string }> = {
+  Paleolithic: { roof: '#8a6a45', wall: 'rgba(120,82,50,0.35)', seam: 'rgba(50,30,16,0.55)' },
+  Mesolithic: { roof: '#c0a054', wall: 'rgba(150,110,60,0.25)', seam: 'rgba(100,76,26,0.55)' },
+  Neolithic: { roof: '#cfb15e', wall: 'rgba(214,170,120,0.6)', seam: 'rgba(110,84,30,0.55)' },
+  'Copper age': { roof: '#b5603f', wall: 'rgba(226,196,150,0.6)', seam: 'rgba(70,24,16,0.55)' },
+  'Bronze age': { roof: '#a8433a', wall: 'rgba(196,112,78,0.6)', seam: 'rgba(60,20,16,0.55)' },
+  'Iron age': { roof: '#4f5d78', wall: 'rgba(178,180,192,0.65)', seam: 'rgba(20,26,44,0.55)' },
+};
+
+function house(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
+  const look = LOOKS[age];
   const wall = floor - (HOUSE_COST - 6);
   const trim = SHUTTERS[Math.floor(x / 7) % SHUTTERS.length];
+
+  // the wall's finish and the roof's covering
+  box(c, look.wall, x + 1, wall, 15, floor - wall);
+  c.fillStyle = look.roof;
+  c.beginPath();
+  c.moveTo(x - 2, wall + 1);
+  c.lineTo(x + 7.4, wall - 5);
+  c.lineTo(x + 9.6, wall - 5);
+  c.lineTo(x + 19, wall + 1);
+  c.fill();
 
   // chimney behind the right slope, with its smoke
   box(c, '#8a4a3c', x + 12.4, wall - 6, 2.2, 4);
@@ -75,8 +96,8 @@ function house(c: Ctx, x: number, floor: number, tick: number): void {
     const from = x - 2 + Math.round(r * 1.9);
     const to = x + 19 - Math.round(r * 1.9);
     const y = wall - r;
-    line(c, 'rgba(60,20,16,0.55)', 0.15, from, y - 0.05, to, y - 0.05);
-    for (let sx = from + 1 + (r % 2); sx < to; sx += 2) line(c, 'rgba(60,20,16,0.4)', 0.14, sx, y - 0.9, sx, y - 0.1);
+    line(c, look.seam, 0.15, from, y - 0.05, to, y - 0.05);
+    for (let sx = from + 1 + (r % 2); sx < to; sx += 2) line(c, look.seam, 0.14, sx, y - 0.9, sx, y - 0.1);
   }
   line(c, '#f1d9ad', 0.55, x - 2.2, wall + 0.1, x + 7.2, wall - 6, x + 9.8, wall - 6, x + 19.2, wall + 0.1);
   line(c, '#4a2c1c', 0.6, x - 2, wall + 0.35, x + 19, wall + 0.35);
@@ -109,16 +130,17 @@ function house(c: Ctx, x: number, floor: number, tick: number): void {
 /** Every finished, undamaged house. */
 export function drawHouses(c: Ctx, grid: Grid, people: Entity[], tick: number, sx: number, sy: number): void {
   const seen = new Set<number>();
+  const age = ageOf(storeOf(grid));
   c.save();
   c.scale(sx, sy);
   for (const e of people) {
     const b = e.body;
     if (!b || b.home === undefined || b.homeY === undefined || (b.built ?? 0) < HOUSE_COST || seen.has(b.home)) continue;
     seen.add(b.home);
-    if (brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow) < 0) house(c, b.home, b.homeY, tick);
+    if (brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow) < 0) house(c, b.home, b.homeY, tick, age);
   }
   for (const v of storeOf(grid).vacant ?? []) {
-    if (!seen.has(v.x) && brokenRow(grid, v.x, v.floor, HOUSE_COST, houseRow) < 0) house(c, v.x, v.floor, tick);
+    if (!seen.has(v.x) && brokenRow(grid, v.x, v.floor, HOUSE_COST, houseRow) < 0) house(c, v.x, v.floor, tick, age);
   }
   c.restore();
 }
@@ -269,11 +291,11 @@ export function drawGraves(ctx: CanvasRenderingContext2D, store: { graves?: Arra
  */
 export function drawRoad(c: Ctx, grid: Grid, store: Store, sx: number, sy: number): void {
   const r = store.road;
-  if (!r) return;
+  if (!r?.laid) return;
   const f = store.field;
   c.save();
   c.scale(sx, sy);
-  for (let x = r.x0; x <= r.x1 && x < grid.width; x++) {
+  for (let x = r.x0; x < r.x0 + r.laid && x <= r.x1 && x < grid.width; x++) {
     if (f && x >= f.x - 2 && x < f.x + f.wide + 2) continue;
     const id = grid.type[r.floor * grid.width + x];
     if (id !== MAT.SOIL && id !== MAT.WET_SOIL && id !== MAT.STONE) continue;
@@ -281,6 +303,33 @@ export function drawRoad(c: Ctx, grid: Grid, store: Store, sx: number, sy: numbe
     box(c, '#4b4e57', x, r.floor, 1, 1);
     box(c, x % 2 ? '#a7abb4' : '#8f939d', x + 0.08, r.floor, 0.84, 0.45);
     box(c, x % 2 ? '#7f838d' : '#999da7', x + (x % 2 ? 0.55 : 0.1), r.floor + 0.55, 0.55, 0.38);
+  }
+  c.restore();
+}
+
+/** The mine once it is worked: a timbered entrance, a track for the ore tub, and lamps. */
+export function drawMine(c: Ctx, store: Store, tick: number, sx: number, sy: number): void {
+  const m = store.mine;
+  if (!m || !has(store, 'mining')) return;
+  c.save();
+  c.scale(sx, sy);
+  const { x0, x1, floor } = m;
+  for (let x = x0; x < x1; x += 2) box(c, '#6b4a2e', x, floor - 0.2, 0.9, 0.5);
+  line(c, '#b9bec9', 0.25, x0, floor - 0.35, x1, floor - 0.35);
+  // the portal
+  for (const x of [x0 - 1.6, x0 + 3]) box(c, '#7a5533', x, floor - 17, 1.4, 17);
+  box(c, '#8b6a45', x0 - 3, floor - 18.6, 9, 1.8);
+  // a tub of ore rolling to and fro
+  const span = Math.max(1, x1 - x0 - 14);
+  const t = (tick % 1200) / 600;
+  const at = x0 + 4 + span * (t < 1 ? t : 2 - t);
+  box(c, '#4b4f5a', at, floor - 3.2, 4.4, 2.2);
+  box(c, '#8d8891', at + 0.5, floor - 3.9, 3.4, 0.8);
+  dot(c, '#22252c', at + 1, floor - 0.8, 0.6);
+  dot(c, '#22252c', at + 3.4, floor - 0.8, 0.6);
+  for (let x = x0 + 10; x < x1; x += 16) {
+    dot(c, 'rgba(255,200,90,0.22)', x, floor - 12, 3.4);
+    dot(c, tick % 50 < 25 ? '#ffd166' : '#ffe29a', x, floor - 12, 0.8);
   }
   c.restore();
 }

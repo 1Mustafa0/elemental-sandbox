@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
 import { isNight, storeOf, type TownNeed } from '../engine/humanTown';
 import { personName } from '../engine/humanCivic';
+import { WORKS } from '../engine/humanWorks';
 import { AGE_INFO, AGES, RAWS, SEAM, TREE, has, nextTech, type Raw, type TechId } from '../engine/techTree';
 import { MaterialIcon } from './MaterialIcon';
 import { MAT, type MatId } from '../types/sandbox';
@@ -44,6 +45,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
 
   const [logOpen, setLogOpen] = useState(false);
   const [log, setLog] = useState<Array<{ day: number; text: string }>>([]);
+  const [works, setWorks] = useState('');
   const [tech, setTech] = useState<TechView>({ done: [], costs: [] });
   const [treeOpen, setTreeOpen] = useState(false);
   const [gentle, setGentle] = useState(false);
@@ -62,6 +64,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       const land = new Set<number>(s.grid.type);
       const here = (r: Raw) => (r === 'wood' ? land.has(MAT.TREE) || land.has(MAT.WOOD) : r === 'stone' ? land.has(MAT.STONE) : land.has(SEAM[r] ?? RAW_MAT[r]));
       const next = nextTech(store, seasonOf(s.tickCount), here);
+      setWorks((store.works ?? []).map((w) => `${WORKS[w.kind].ar}${w.done < 1 ? ` ${Math.floor(w.done * 100)}%` : ''}`).join(' · '));
       setTech({
         done: TREE.filter((t) => has(store, t.id)).map((t) => t.id),
         next: next?.id,
@@ -131,6 +134,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
             {town.chief !== undefined && <> · 👑 {personName(town.chief)}</>}
           </div>
           <div className="border-t border-white/10 pt-1.5 space-y-1">
+            {works && <div dir="rtl" lang="ar">🏗️ {works}</div>}
             <button
               onClick={() => setTreeOpen((o) => !o)}
               aria-expanded={treeOpen}

@@ -15,7 +15,7 @@ export const RAWS: Raw[] = ['wood', 'stone', 'clay', 'coal', 'copper', 'iron'];
 export type TechId =
   | 'fire' | 'stonework' | 'baskets' | 'pottery' | 'charcoal'
   | 'farming' | 'herbs' | 'oven' | 'wheel' | 'props' | 'plough' | 'kiln' | 'bricks'
-  | 'copper' | 'iron' | 'ironplough' | 'steel' | 'bronze' | 'writing';
+  | 'copper' | 'iron' | 'ironplough' | 'steel' | 'bronze' | 'writing' | 'mining' | 'paving';
 
 export type Age = 'Paleolithic' | 'Mesolithic' | 'Neolithic' | 'Copper age' | 'Bronze age' | 'Iron age';
 export const AGES: Age[] = ['Paleolithic', 'Mesolithic', 'Neolithic', 'Copper age', 'Bronze age', 'Iron age'];
@@ -48,10 +48,12 @@ export const TREE: Tech[] = [
   { id: 'farming', age: 'Neolithic', name: 'Farming', needs: ['baskets'], cost: { wood: 4 }, gives: 'fields, a mill and bread' },
   { id: 'pottery', age: 'Neolithic', name: 'Pottery', needs: ['farming'], cost: { clay: 4, wood: 2 }, gives: 'jars keep more bread' },
   { id: 'oven', age: 'Neolithic', name: 'Bread oven', needs: ['pottery'], cost: { clay: 4, stone: 4 }, gives: 'more bread from each sack' },
+  { id: 'mining', age: 'Neolithic', name: 'Mining and prospecting', needs: ['farming'], cost: { wood: 6 }, gives: 'ore is searched for and dug' },
   { id: 'charcoal', age: 'Copper age', name: 'Charcoal', needs: ['pottery'], cost: { wood: 10 }, gives: 'wood baked into hotter fuel' },
   { id: 'kiln', age: 'Copper age', name: 'Kiln', needs: ['pottery'], cost: { clay: 8, wood: 4 }, gives: 'heat enough for metal' },
-  { id: 'copper', age: 'Copper age', name: 'Copper smelting', needs: ['kiln', 'charcoal'], cost: { copper: 6, coal: 4 }, gives: 'copper tools: bigger loads' },
+  { id: 'copper', age: 'Copper age', name: 'Copper smelting', needs: ['kiln', 'charcoal', 'mining'], cost: { copper: 6, coal: 4 }, gives: 'copper tools: bigger loads' },
   { id: 'wheel', age: 'Copper age', name: 'Wheel', needs: ['pottery'], cost: { wood: 10 }, gives: 'carts carry more' },
+  { id: 'paving', age: 'Copper age', name: 'Paved roads', needs: ['wheel'], cost: { stone: 6 }, gives: 'builders cobble the street' },
   { id: 'plough', age: 'Copper age', name: 'Plough', needs: ['pottery'], cost: { wood: 8, stone: 2 }, gives: 'deeper furrows, more grain' },
   { id: 'props', age: 'Copper age', name: 'Mine props', needs: ['pottery'], cost: { wood: 8, stone: 4 }, gives: 'safer digging, more ore' },
   { id: 'bronze', age: 'Bronze age', name: 'Bronze casting', needs: ['copper'], cost: { copper: 4, coal: 4 }, gives: 'harder tools: bigger loads' },
@@ -98,7 +100,7 @@ export const ageOf = (store: Store): Age =>
 
 /** 0 before metal, 1 copper, 2 iron. */
 export const metalAge = (store: Store): 0 | 1 | 2 => (has(store, 'iron') ? 2 : has(store, 'copper') ? 1 : 0);
-export const foodRoom = (store: Store, base: number): number => base + (has(store, 'pottery') ? 15 : 0);
+export const foodRoom = (store: Store, base: number): number => base + (has(store, 'pottery') ? 15 : 0) + (store.works?.some((w) => w.kind === 'granary' && w.done >= 1) ? 10 : 0);
 
 /** Seams that are dug out of the ground; wood and stone are found by the ordinary rules. */
 export const SEAM: Partial<Record<Raw, number>> = { clay: MAT.CLAY, coal: MAT.COAL, copper: MAT.COPPER_ORE, iron: MAT.IRON_ORE };

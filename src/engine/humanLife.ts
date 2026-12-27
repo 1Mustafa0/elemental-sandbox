@@ -17,8 +17,8 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCe
 import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './humanInvent';
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
-import { RAWS, foodRoom, has, isSeam, known, nextTech, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn';
+import { RAWS, SEAM, foodRoom, has, isSeam, known, nextTech, short, type Raw } from './techTree';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'prospect';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -187,6 +187,24 @@ function fellTree(grid: Grid, rng: XorShift32, start: number): number {
   }
   settleTrees(grid, rng);
   return found.size;
+}
+
+const ORES: Raw[] = ['coal', 'copper', 'iron'];
+
+/** A search rewarded: a small vein shows on the gallery floor. */
+function uncover(grid: Grid, rng: XorShift32, b: BodyState, ore: Raw): void {
+  const mine = storeOf(grid).mine;
+  const id = SEAM[ore];
+  if (!mine || id === undefined) return;
+  for (let x = mine.x0 + 8; x + 6 < Math.min(mine.x1, grid.width); x++) {
+    let free = true;
+    for (let dx = 0; dx < 6; dx++) free &&= grid.type[(mine.floor - 1) * grid.width + x + dx] === MAT.EMPTY && grid.type[(mine.floor - 2) * grid.width + x + dx] === MAT.EMPTY;
+    if (!free) continue;
+    for (let dx = 0; dx < 6; dx++) grid.setCell(x + dx, mine.floor - 1, id as MatId, rng);
+    for (let dx = 1; dx < 5; dx++) grid.setCell(x + dx, mine.floor - 2, id as MatId, rng);
+    b.idea = 600;
+    return;
+  }
 }
 
 /** How much cut timber someone shoulders at once. */
@@ -677,6 +695,21 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       } else if (fetch()) return;
     }
   }
+  // cobbling the street, once the village knows how
+  const road = store.road;
+  if (road && b.job === 'builder' && has(store, 'paving') && (road.laid ?? 0) <= road.x1 - road.x0 && thirst <= 45 && hunger <= 45 && !b.night) {
+    if (pick('pave', road.x0 + (road.laid ?? 0))) return;
+  }
+  // prospecting: the step wanted next needs an ore that is nowhere to be seen
+  const mine = store.mine;
+  if (mine && b.miner && b.job === 'gatherer' && !b.haul && thirst <= 45 && hunger <= 45 && !b.night) {
+    const wanted = nextTech(store, store.marks?.season ?? '', () => true);
+    const ore = wanted && ORES.find((r) => short(store, wanted, r) > 0 && seek(grid, x, y, skip, isSeam(r), grid.width) < 0);
+    if (ore) {
+      b.seeking = ore;
+      if (pick('prospect', mine.x0 + 6)) return;
+    }
+  }
   // learning: fetch what the next step of the tree is short of, a couple of people at a time
   const camp = store.x >= 0 ? store.x : door;
   if (built && camp >= 0 && thirst <= 45 && hunger <= 45 && !b.night && (b.tired ?? 0) <= 60) {
@@ -794,6 +827,11 @@ export function liveLife(
   // building and reaching assume ordinary gravity
   if (a.uy > -0.9) return 'free';
   if (b.avoidT && --b.avoidT === 0) b.avoid = undefined;
+  // being looked after: stand still until the healer is done
+  if (b.treated) {
+    b.treated--;
+    if (b.alarm === undefined) return 'stay';
+  }
 
   const beat = ent.timer + ent.id * 13;
   const urgent = b.alarm !== undefined && b.goal !== 'douse' && b.goal !== 'dig' && b.goal !== 'flee' && b.goal !== 'shelter';
@@ -810,6 +848,11 @@ export function liveLife(
   if (Math.abs(dx) > reach || wetBed) {
     if (wetBed && Math.abs(dx) <= reach) return 'walk';
     ent.dir = dx > 0 ? 1 : -1;
+    // the patient waits for the healer, so long as the way to them is open
+    if (goal === 'heal') {
+      const patient = patientOf(people, ent)?.body;
+      if (patient && canWalk(grid, x, Math.round(patient.pts[2].x), y)) patient.treated = 30;
+    }
     // held up: see what is in the way and make a way through it
     if ((b.stuck ?? 0) > 40 && goal !== 'flee' && b.size === undefined) {
       const floor = floorOf(grid, x, y);
@@ -903,12 +946,36 @@ export function liveLife(
     });
     return 'stay';
   }
+  if (goal === 'pave') {
+    const road = storeOf(grid).road;
+    if (!road || (road.laid ?? 0) > road.x1 - road.x0) {
+      b.goal = undefined;
+      return 'stay';
+    }
+    b.act = 'work';
+    if (beat % workBeat(b, 'craft', 24) === 0) {
+      road.laid = (road.laid ?? 0) + 1;
+      b.to = road.x0 + road.laid;
+      practise(b, 'craft', 0.05);
+    }
+    return 'stay';
+  }
+  if (goal === 'prospect') {
+    b.act = 'work';
+    if (beat % workBeat(b, 'craft', 34) === 0 && (b.prospect = (b.prospect ?? 0) + 1) >= 30) {
+      b.prospect = 0;
+      uncover(grid, rng, b, (b.seeking ?? 'coal') as Raw);
+      b.goal = undefined;
+    }
+    return 'stay';
+  }
   if (goal === 'heal') {
     const patient = patientOf(people, ent)?.body;
     if (!patient || Math.abs(patient.pts[2].x - x) > 9 || !tend(grid, patient)) {
       b.goal = undefined;
       return 'stay';
     }
+    patient.treated = 30;
     b.act = 'work';
     return 'stay';
   }

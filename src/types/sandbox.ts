@@ -352,6 +352,12 @@ export interface BodyState {
   metal?: number;
   /** Tends the sick. */
   healer?: boolean;
+  /** A gatherer who has taken up the mine. */
+  miner?: boolean;
+  /** Ticks left standing still for the healer. */
+  treated?: number;
+  /** Bouts of searching done at the rock face. */
+  prospect?: number;
   /** Already noted as being in danger. */
   imperilled?: boolean;
   /** The raw material they set out to dig. */

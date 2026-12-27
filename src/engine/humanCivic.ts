@@ -1,5 +1,6 @@
 import { survivalStep } from './humanSurvival';
 import { bereave, funeralStep } from './humanBurial';
+import { WORKS, worksStep } from './humanWorks';
 import { AGE_INFO, ageOf, has, learn, metalAge } from './techTree';
 /**
  * The life of the village as a community: ages and families, a chief who shares out the work,
@@ -145,7 +146,14 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
   const before = ageOf(store);
   for (const t of learn(store)) note(store, tick, `🔬 The village learned ${t.name}: ${t.gives}`);
   if (ageOf(store) !== before) note(store, tick, `🏺 A new age: ${ageOf(store)} (${AGE_INFO[ageOf(store)].ar})`);
-  for (const e of people) e.body!.metal = metalAge(store);
+  for (const e of people) {
+    e.body!.metal = metalAge(store);
+    e.body!.miner = has(store, 'mining');
+  }
+  const up = (store.works ?? []).filter((w) => w.done >= 1).length;
+  worksStep(store, grid, people);
+  const built = (store.works ?? []).filter((w) => w.done >= 1);
+  if (built.length > up) note(store, tick, `🏗️ The ${WORKS[built[built.length - 1].kind].name.toLowerCase()} is finished`);
 
   for (const e of people) {
     const b = e.body!;

@@ -2,7 +2,7 @@ import { perilOf } from './humanSurvival';
 import { stageOf } from './humanCivic';
 import { drawTool, type ToolShape } from './toolRender';
 import type { Tool } from './humanTools';
-import { Entity } from '../types/sandbox';
+import { Entity , type BodyState } from '../types/sandbox';
 import {
   H_HEAD,
   H_L_ELBOW,
@@ -19,6 +19,17 @@ import {
   H_R_KNEE,
 } from './bodies';
 
+/** What each trade wears. */
+const OUTFITS = {
+  healer: { shirt: '#f4f6f8', pants: '#8fa3b8', hat: '#ffffff' },
+  builder: { shirt: '#e8852b', pants: '#4b5563', hat: '#f2c230' },
+  farmer: { shirt: '#9a6b3f', pants: '#3f6212', hat: '#d8b56a' },
+  firefighter: { shirt: '#b3261e', pants: '#2b2b33', hat: '#d8402f' },
+  gatherer: { shirt: '#4d7c3a', pants: '#6b4a2e', hat: '#4d9a57' },
+  miner: { shirt: '#2f4a7a', pants: '#27324d', hat: '#e5e7eb' },
+} as const;
+const roleOf = (b: BodyState): keyof typeof OUTFITS | undefined =>
+  b.size !== undefined ? undefined : b.healer ? 'healer' : b.miner && b.job === 'gatherer' ? 'miner' : b.job;
 const SHIRTS = ['#ef5b5b', '#4aa3ff', '#58c47a', '#f2b63d', '#a07cf0'];
 const PANTS = ['#2e3a59', '#3b3b4f', '#4a3a2a', '#26433a', '#3a2c4d'];
 const SKIN = ['#ffd9b3', '#f1c08f', '#c68a5b', '#8d5a3a', '#ffe0c8'];
@@ -132,8 +143,9 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     return;
   }
 
-  const shirt = SHIRTS[ent.id % SHIRTS.length];
-  const pants = PANTS[ent.id % PANTS.length];
+  const role = roleOf(b);
+  const shirt: string = role ? OUTFITS[role].shirt : SHIRTS[ent.id % SHIRTS.length];
+  const pants: string = role ? OUTFITS[role].pants : PANTS[ent.id % PANTS.length];
   const skin = SKIN[(ent.id * 3) % SKIN.length];
   const dead = !b.alive;
   const dir = ent.dir >= 0 ? 1 : -1;
@@ -170,7 +182,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   // far arm + far leg
   sleeved(arms[0]);
   dot(ctx, arms[0][2].x, arms[0][2].y, s * 0.55, skin, ink * 0.8);
-  limb(ctx, legs[0], lw * 0.95, woman ? skin : pants, ink);
+  limb(ctx, legs[0], lw * 0.95, woman && !role ? skin : pants, ink);
   dot(ctx, legs[0][2].x, legs[0][2].y, s * 0.85, '#4a2e1d', ink * 0.8);
 
   // torso (hips -> neck) with a darker belt line
@@ -188,10 +200,10 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   if (!woman) dot(ctx, (P[H_L_HIP].x + P[H_R_HIP].x) / 2, (P[H_L_HIP].y + P[H_R_HIP].y) / 2, s * 0.32, '#e9c14a', ink * 0.5);
 
   // near leg + arm
-  limb(ctx, legs[1], lw * 0.95, woman ? skin : pants, ink);
+  limb(ctx, legs[1], lw * 0.95, woman && !role ? skin : pants, ink);
   dot(ctx, legs[1][2].x, legs[1][2].y, s * 0.85, '#4a2e1d', ink * 0.8);
-  if (woman) {
-    // a dress down to the knees
+  if ((woman && !role) || role === 'healer') {
+    // a dress or a physician's coat down to the knees
     const k1 = legs[0][1];
     const k2 = legs[1][1];
     const ax = mid.x - neckPt.x;
@@ -213,6 +225,26 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+  }
+  // the marks of the trade, on the chest or back
+  if (role && !dead) {
+    const cx = mid.x + (neckPt.x - mid.x) * 0.6;
+    const cy = mid.y + (neckPt.y - mid.y) * 0.6;
+    if (role === 'healer') {
+      ctx.fillStyle = '#d32f2f';
+      ctx.fillRect(cx - s * 0.25, cy - s * 0.75, s * 0.5, s * 1.5);
+      ctx.fillRect(cx - s * 0.75, cy - s * 0.25, s * 1.5, s * 0.5);
+    } else if (role === 'builder' || role === 'firefighter') {
+      ctx.fillStyle = role === 'builder' ? '#f7f3a1' : '#ffd23f';
+      ctx.fillRect(cx - s * 1.15, cy, s * 2.3, s * 0.4);
+    } else if (role === 'farmer') {
+      // the straps of a work apron
+      ctx.fillStyle = '#e7d3a1';
+      ctx.fillRect(cx - s * 0.7, cy - s * 0.6, s * 0.3, s * 2);
+      ctx.fillRect(cx + s * 0.4, cy - s * 0.6, s * 0.3, s * 2);
+    } else if (role === 'gatherer') {
+      dot(ctx, cx - dir * s * 1.5, cy, s * 0.95, '#a5793f', ink * 0.7);
+    } else dot(ctx, cx, cy + s * 0.4, s * 0.35, '#d9a93a', ink * 0.5);
   }
   sleeved(arms[1]);
   dot(ctx, arms[1][2].x, arms[1][2].y, s * 0.55, skin, ink * 0.8);
@@ -306,19 +338,25 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-  } else if (!dead && b.job && b.size === undefined) {
-    const colour = { builder: '#f2c230', farmer: '#d8b56a', firefighter: '#d8402f', gatherer: '#4d9a57' }[b.job];
+  } else if (!dead && role) {
+    const colour = OUTFITS[role].hat;
     ctx.fillStyle = colour;
     ctx.strokeStyle = INK;
     ctx.lineWidth = Math.max(0.5, s * 0.15);
     ctx.beginPath();
-    ctx.ellipse(hd.x, hd.y - s * 1.05, s * (b.job === 'farmer' ? 1.9 : 1.35), s * 0.45, 0, 0, Math.PI * 2);
+    ctx.ellipse(hd.x, hd.y - s * 1.05, s * (role === 'farmer' ? 1.9 : 1.35), s * 0.45, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(hd.x, hd.y - s * 1.1, s * 0.85, Math.PI, 0);
     ctx.fill();
     ctx.stroke();
+    if (role === 'miner') dot(ctx, hd.x + dir * s * 0.7, hd.y - s * 1.45, s * 0.45, '#fff2a8', ink * 0.5);
+    else if (role === 'healer') {
+      ctx.fillStyle = '#d32f2f';
+      ctx.fillRect(hd.x - s * 0.15, hd.y - s * 1.85, s * 0.3, s * 0.8);
+      ctx.fillRect(hd.x - s * 0.4, hd.y - s * 1.6, s * 0.8, s * 0.3);
+    }
   }
   // a pail for fighting fire: empty on the way to fill it, then water or earth inside
   const loaded = (b.bucket ?? 0) > 0;
@@ -392,7 +430,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   }
   // what this person is up to
   // danger shows before anything else, so there is time to help
-  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', mourn: '🕯️', mine: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', pave: '🧱', prospect: '🔦', mourn: '🕯️', mine: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

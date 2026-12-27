@@ -1,0 +1,114 @@
+/**
+ * Public buildings. Each comes with a step of the village's tree, goes up over a while where
+ * there is open ground, and stands behind the people: it is drawn, not made of cells.
+ */
+import { Entity, MAT } from '../types/sandbox';
+import type { Grid } from './grid';
+/** The mill's width, repeated here to keep the modules from importing in a circle. */
+const MILL_WIDE = 11;
+import type { Store } from './humanTown';
+import { has, type TechId } from './techTree';
+
+export type WorkKind = 'tent' | 'rack' | 'healer' | 'granary' | 'potter' | 'bakery' | 'market' | 'smithy' | 'school' | 'tower';
+
+export interface Work {
+  kind: WorkKind;
+  x: number;
+  floor: number;
+  /** 0 just marked out, 1 finished. */
+  done: number;
+  /** No frontage left: it stands a row further back, behind fields and trees. */
+  back?: boolean;
+}
+
+export const WORKS: Record<WorkKind, { tech: TechId; name: string; ar: string; wide: number; tall: number }> = {
+  tent: { tech: 'fire', name: 'Hide tent', ar: 'خيمة', wide: 12, tall: 11 },
+  rack: { tech: 'baskets', name: 'Drying rack', ar: 'منشر التجفيف', wide: 10, tall: 10 },
+  healer: { tech: 'herbs', name: "Healer's hut", ar: 'دار العلاج', wide: 13, tall: 14 },
+  granary: { tech: 'farming', name: 'Granary', ar: 'صومعة الغلال', wide: 10, tall: 17 },
+  potter: { tech: 'pottery', name: 'Pottery', ar: 'ورشة الفخار', wide: 14, tall: 13 },
+  bakery: { tech: 'oven', name: 'Bakery', ar: 'المخبز', wide: 13, tall: 14 },
+  market: { tech: 'wheel', name: 'Market', ar: 'السوق', wide: 16, tall: 12 },
+  smithy: { tech: 'copper', name: 'Smithy', ar: 'الحدادة', wide: 15, tall: 14 },
+  school: { tech: 'writing', name: 'Scribe house', ar: 'دار الكتابة', wide: 15, tall: 16 },
+  tower: { tech: 'iron', name: 'Watchtower', ar: 'برج المراقبة', wide: 8, tall: 26 },
+};
+
+/** Village steps to raise one. */
+const BUILD_STEPS = 200;
+
+export const standing = (store: Store, kind: WorkKind): boolean => !!store.works?.some((w) => w.kind === kind && w.done >= 1);
+
+/** Ground already spoken for, as [from, to). */
+function taken(store: Store, people: Entity[]): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const e of people) {
+    const b = e.body!;
+    if (b.home !== undefined) out.push([b.home - 2, b.home + 19]);
+    if (b.hallX !== undefined) out.push([b.hallX - 2, b.hallX + 14]);
+    if (b.wellX !== undefined) out.push([b.wellX - 1, b.wellX + 7]);
+  }
+  for (const v of store.vacant ?? []) out.push([v.x - 2, v.x + 19]);
+  if (store.field) out.push([store.field.x - 2, store.field.x + store.field.wide + 2]);
+  if (store.mill) out.push([store.mill.x - 3, store.mill.x + MILL_WIDE + 3]);
+  if (store.hearth) out.push([store.hearth.x - 4, store.hearth.x + 4]);
+  for (const g of store.graves ?? []) out.push([g.x - 2, g.x + 3]);
+  return out;
+}
+
+/** Open, level, solid ground of this width, nearest the middle of the village. */
+function plot(grid: Grid, busy: Array<[number, number]>, centre: number, floor: number, wide: number, tall: number, back = false): number {
+  const clear = (x: number): boolean => {
+    if (x < 1 || x + wide >= grid.width - 1 || busy.some(([a, b]) => x < b && x + wide > a)) return false;
+    for (let cx = x; cx < x + wide; cx++) {
+      const ground = grid.type[floor * grid.width + cx];
+      if (ground !== MAT.SOIL && ground !== MAT.WET_SOIL && ground !== MAT.STONE) return false;
+      // further back, whatever stands in front simply hides part of it
+      for (let y = floor - tall; y < floor && !back; y++) {
+        const id = grid.type[y * grid.width + cx];
+        if (id !== MAT.EMPTY && id !== MAT.GRASS) return false;
+      }
+    }
+    return true;
+  };
+  for (let r = 0; r < grid.width; r++) {
+    for (const x of [centre - r, centre + r]) if (clear(x)) return x;
+  }
+  return -1;
+}
+
+export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
+  const homed = people.filter((e) => e.body!.home !== undefined && e.body!.homeY !== undefined);
+  if (homed.length === 0) return;
+  const floor = homed[0].body!.homeY!;
+  if (floor < 30 || floor >= grid.height) return;
+  const busy = taken(store, people);
+  // a home raised on the same ground has the better claim
+  const homes = busy.length ? people.filter((e) => e.body!.home !== undefined).map((e) => e.body!.home!) : [];
+  const works = (store.works ??= []).filter((w) => !homes.some((h) => w.x < h + 17 && w.x + WORKS[w.kind].wide > h));
+  store.works = works;
+  const rising = works.find((w) => w.done < 1);
+  if (rising) {
+    if (people.some((e) => e.body!.size === undefined && e.body!.act !== 'sleep')) rising.done = Math.min(1, rising.done + 1 / BUILD_STEPS);
+    return;
+  }
+  const centre = Math.round(homed.reduce((n, e) => n + e.body!.home!, 0) / homed.length);
+  for (const w of works) busy.push([w.x - 1, w.x + WORKS[w.kind].wide + 1]);
+  for (const kind of Object.keys(WORKS) as WorkKind[]) {
+    const spec = WORKS[kind];
+    if (!has(store, spec.tech) || works.some((w) => w.kind === kind)) continue;
+    const x = plot(grid, busy, centre, floor, spec.wide, spec.tall);
+    if (x >= 0) {
+      works.push({ kind, x, floor, done: 0 });
+      return;
+    }
+    // behind the street: clear only of houses, the mill, the hall and its neighbours
+    const solid = taken({ ...store, field: undefined, graves: [], hearth: undefined }, people);
+    for (const w of works) solid.push([w.x - 1, w.x + WORKS[w.kind].wide + 1]);
+    const behind = plot(grid, solid, centre, floor, spec.wide, spec.tall, true);
+    if (behind >= 0) {
+      works.push({ kind, x: behind, floor, done: 0, back: true });
+      return;
+    }
+  }
+}

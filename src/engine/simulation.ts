@@ -1,5 +1,6 @@
 import type { Scene } from '../types/sandbox';
-import { drawFarm, drawRoad, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
+import { drawWorks } from './worksDraw';
+import { drawFarm, drawRoad, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
 import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawCreature } from './creatureRender';
 import { drawBody, setAnimTime } from './bodyRender';
@@ -1508,8 +1509,10 @@ export class SandboxSimulation {
     setAnimTime(this.tickCount);
     // trimmings go on first, so that night falls over them too
     if (people) {
+      drawWorks(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawHouses(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
       drawGraves(ctx, storeOf(this.grid), scaleX, scaleY);
+      drawMine(ctx, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawRoad(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawFarm(ctx, storeOf(this.grid), scaleX, scaleY);
       drawMill(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
