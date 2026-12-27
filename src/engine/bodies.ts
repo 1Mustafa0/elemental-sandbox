@@ -593,7 +593,7 @@ export function stepBodyEntity(
     else if (hooks.entities) pace = lookAfterOthers(ent, b, grid, hooks.entities, pace);
     // deep water was handled above, so in water that can be stood in they get to their feet
     const upright = awake && (uy < -0.9 || !isSwimming(b, grid));
-    if (upright && poseHuman(ent, b, grid, { ux, uy, rx, ry }, pace)) {
+    if (upright && poseHuman(ent, b, grid, { ux, uy, rx, ry }, pace, rng)) {
       const under = cellId(grid, pts[H_PELVIS].x - ux * 6, pts[H_PELVIS].y - uy * 6);
       const belt = under === MAT.CONVEYOR_R ? 0.2 : under === MAT.CONVEYOR_L ? -0.2 : 0;
       if (belt) {

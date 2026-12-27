@@ -1,3 +1,4 @@
+import { XorShift32 } from './rng';
 import { BodyState, Entity, MAT } from '../types/sandbox';
 import { Grid } from './grid';
 import { MAT_STATE, STATE_POWDER, STATE_SOLID } from './materialsTable';
@@ -53,11 +54,36 @@ function groundAt(grid: Grid, x: number, y: number, a: Axes, from: number, reach
   return null;
 }
 
+/** Heaped stuff a person can dig their way through with hands and shovel. Seams of coal are left alone. */
+const LOOSE: ReadonlySet<number> = new Set([MAT.ASH, MAT.SAND, MAT.GRAVEL, MAT.SOIL, MAT.WET_SOIL, MAT.SNOW, MAT.SALT, MAT.SAWDUST]);
+
+/**
+ * Scoops one cell of a heap that stands in the way (or has buried the digger), from the top so
+ * the rest slides down within reach. Returns false when there is nothing loose to move.
+ */
+function shovel(grid: Grid, rng: XorShift32, px: number, py: number, here: number, a: Axes, dir: number, act: boolean, top = 10, bottom = 1): boolean {
+  const base = px * a.ux + py * a.uy;
+  for (let u = top; u >= bottom; u--) {
+    for (let r = -1; r <= 3; r++) {
+      const d = here + u - base;
+      const x = Math.round(px + a.rx * dir * r + a.ux * d);
+      const y = Math.round(py + a.ry * dir * r + a.uy * d);
+      if (!grid.inBounds(x, y) || !LOOSE.has(grid.type[y * grid.width + x])) continue;
+      if (act) {
+        grid.setCell(x, y, MAT.EMPTY, rng);
+        grid.wakeCell(x, y);
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Places the body for one tick of standing or walking. Returns false when the person has no
  * footing, so physics should take over.
  */
-export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: number): boolean {
+export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: number, rng: XorShift32): boolean {
   const pts = b.pts;
   const pelvis = pts[2];
   // bent or lying hips say nothing about where the ground is, so the stance is kept apart
@@ -76,6 +102,17 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
   // walk on unless something too tall is in the way
   let dir = ent.dir >= 0 ? 1 : -1;
   let speed = HUMAN_WALK_SPEED * pace;
+  let digging = false;
+  // chest deep in a heap: dig out before anything else
+  if (solid(grid, px + a.ux * (here + 8 - height), py + a.uy * (here + 8 - height))) {
+    digging = shovel(grid, rng, px, py, here, a, dir, ent.timer % 2 === 0);
+    if (digging) speed = 0;
+  }
+  // stranded on top of a heap, above street level: dig it down from under their feet
+  if (!digging && (b.stuck ?? 0) > 40 && b.homeY !== undefined && Math.round(py) + STAND + 3 < b.homeY) {
+    digging = shovel(grid, rng, px, py, here, a, dir, ent.timer % 2 === 0, 0, -3);
+    if (digging) speed = 0;
+  }
   if (speed > 0) {
     const ax = px + a.rx * dir * 2;
     const ay = py + a.ry * dir * 2;
@@ -83,7 +120,9 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
     const headroom = !solid(grid, ax + a.ux * 2, ay + a.uy * 2);
     const wading = b.submerged > 0;
     if (ahead !== null && (ahead - here > (wading ? MAX_CLIMB_OUT : MAX_STEP_UP) || !headroom)) {
-      ent.dir = dir = -dir;
+      // a heap is dug through; a wall is turned away from
+      digging = shovel(grid, rng, px, py, here, a, dir, ent.timer % 2 === 0);
+      if (!digging) ent.dir = dir = -dir;
       speed = 0;
     }
   }
@@ -117,6 +156,7 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
     p.gt = 0;
   };
 
+  if (digging) b.act = 'work';
   if ((b.act === 'sleep' || b.act === 'roll') && !moving) {
     // stretched out on the ground
     const g = here + 1.2;
