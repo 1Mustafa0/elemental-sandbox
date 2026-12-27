@@ -502,8 +502,10 @@ export default function App() {
           sim.gravityAngle = settingsRef.current.gravityAngle;
           sim.grid.wakeAllChunks();
         }
-        // Hold-to-pour: a held pointer keeps emitting material even when the finger is still
-        if (gameStateRef.current === 'PLAYING') {
+        // Hold-to-pour: a held pointer keeps emitting material even when the finger is still.
+        // It runs once per simulation step, so the pour speeds up with everything else.
+        const pour = () => {
+          if (gameStateRef.current !== 'PLAYING') return;
           const tid = selectedIdRef.current;
           const st = MAT_STATE[tid];
           const pourable =
@@ -514,9 +516,10 @@ export default function App() {
               if (!ptr.draggedEnt) sim.paintBrush(ptr.gx, ptr.gy, settingsRef.current.brushSize, tid, false);
             });
           }
-        }
+        };
         const began = performance.now();
         while (accumulatorMs >= FIXED_DT_MS && steps < maxSteps) {
+          pour();
           sim.step();
           accumulatorMs -= FIXED_DT_MS;
           steps++;

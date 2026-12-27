@@ -2,7 +2,7 @@ import type { Scene } from '../types/sandbox';
 import { drawFarm, drawHouses, drawMill, drawHearth } from './decor';
 import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawCreature } from './creatureRender';
-import { drawBody } from './bodyRender';
+import { drawBody, setAnimTime } from './bodyRender';
 import { darkness, emptyStore, storeOf, type Store } from './humanTown';
 import { HOUSE_COST } from './humanLife';
 import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
@@ -1471,7 +1471,8 @@ export class SandboxSimulation {
         break;
       }
     }
-    const now = performance.now() / 1000;
+    // simulation time, so rain and snow keep pace with the speed button
+    const now = this.tickCount / 60;
     ctx.save();
     ctx.fillStyle = sky === 'rain' ? 'rgba(90,110,160,0.12)' : 'rgba(210,225,255,0.10)';
     ctx.fillRect(0, 0, w * sx, h * sy);
@@ -1502,6 +1503,7 @@ export class SandboxSimulation {
     // a village has its nights
     const people = this.entities.some((e) => e.body?.kind === 'human' && e.body.alive);
     const dark = people ? darkness(this.tickCount) : 0;
+    setAnimTime(this.tickCount);
     // trimmings go on first, so that night falls over them too
     if (people) {
       drawHouses(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);

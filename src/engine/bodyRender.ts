@@ -56,6 +56,12 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fil
 }
 
 /** Draws a Verlet body in screen space. */
+/** Animation clock in simulation milliseconds, so limbs speed up and freeze with the world. */
+let animMs = 0;
+export function setAnimTime(tick: number): void {
+  animMs = (tick * 1000) / 60;
+}
+
 export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number, sy: number): void {
   const b = ent.body;
   if (!b) return;
@@ -249,7 +255,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     ctx.stroke();
   } else {
     // an eye with a white and a pupil, shut now and then or in sleep
-    const shut = b.act === 'sleep' || (performance.now() + ent.id * 977) % 3400 < 130;
+    const shut = b.act === 'sleep' || (animMs + ent.id * 977) % 3400 < 130;
     const down = { x: -Math.cos(ang), y: -Math.sin(ang) };
     if (shut) {
       ctx.lineWidth = Math.max(0.6, s * 0.18);
@@ -340,7 +346,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
       ctx.fillRect(hand.x - s * 1.3, top - s * 0.5, s * 2.6, s * 0.9);
       // what is being thrown arcs toward the flames
       if (b.goal === 'douse' && b.act === 'work') {
-        const phase = (performance.now() / 260) % 1;
+        const phase = (animMs / 260) % 1;
         for (let k = 0; k < 7; k++) {
           const q = (phase + k / 7) % 1;
           dot(ctx, hand.x + dir * s * 9 * q, top - s * 5 * q * (1 - q), s * 0.45, ctx.fillStyle as string, 0);
@@ -366,14 +372,14 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     if (level > 0) {
       const hand = P[H_R_HAND];
       // swung while they work, carried over the shoulder on the way there
-      const tilt = b.act === 'work' ? 0.75 + Math.sin(performance.now() / 110) * 0.6 : -0.6;
+      const tilt = b.act === 'work' ? 0.75 + Math.sin(animMs / 110) * 0.6 : -0.6;
       // once the village works metal, heads are copper and then iron
       drawTool(ctx, shape, (b.metal ? b.metal + 2 : level) as 1 | 2 | 3 | 4, hand.x, hand.y, s, dir, tilt);
     }
   }
   // flames licking a burning person
   if (b.onFire && !dead) {
-    const t = performance.now() / 90;
+    const t = animMs / 90;
     [hd, mid, P[H_NECK], P[H_L_HAND], P[H_R_HAND]].forEach((q, k) => {
       const flick = 1 + Math.sin(t + k * 2.1) * 0.35;
       ctx.fillStyle = k % 2 ? 'rgba(255,190,40,0.85)' : 'rgba(255,105,25,0.85)';
