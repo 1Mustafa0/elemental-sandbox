@@ -1487,11 +1487,13 @@ export class SandboxSimulation {
     ctx.fillStyle = sky === 'rain' ? 'rgba(150,195,255,0.75)' : 'rgba(255,255,255,0.9)';
     const count = Math.round(w * (sky === 'rain' ? 0.9 : 0.6));
     for (let k = 0; k < count; k++) {
-      const seed = (k * 7919 + 13) % 997;
+      // two unrelated hashes per drop, so nothing lines up into slanted rows
+      const seed = (Math.imul(k + 1, 0x9e3779b1) >>> 7) % 997;
+      const place = (Math.imul(k + 7, 0x85ebca6b) >>> 5) % 65521;
       const speed = sky === 'rain' ? 120 + (seed % 40) : 12 + (seed % 9);
       const y = (now * speed + seed * 3.7) % h;
       const sway = sky === 'snow' ? Math.sin(now + seed) * 2 : 0;
-      const x = (((k * 37.31 + (seed % 11) + sway) % w) + w) % w;
+      const x = (((place + sway) % w) + w) % w;
       if (y >= tops[Math.floor(x)]) continue;
       if (sky === 'rain') ctx.fillRect(x * sx, y * sy, Math.max(1, sx * 0.22), sy * 2.6);
       else ctx.fillRect(x * sx, y * sy, sx * 0.7, sy * 0.7);

@@ -97,7 +97,6 @@ export function wellRow(grid: Grid, x: number, floor: number, n: number, mat: nu
   if (n === 0 && grid.inBounds(x + 2, floor)) {
     // paved, so nothing takes root in the basin
     for (let dx = 0; dx <= 5; dx++) if (grid.inBounds(x + dx, floor)) grid.setCell(x + dx, floor, MAT.STONE, rng);
-    grid.data[floor * grid.width + x + 2] = WELL_SPRING;
   }
   if (n < 3) {
     // nothing growing inside the basin
@@ -108,6 +107,8 @@ export function wellRow(grid: Grid, x: number, floor: number, n: number, mat: nu
     }
     put(0, n, PART.BEAM);
     put(5, n, PART.BEAM);
+    // the spring is opened only once the basin is walled, or it floods the street
+    if (n === 2 && grid.inBounds(x + 2, floor)) grid.data[floor * grid.width + x + 2] = WELL_SPRING;
   } else if (n < WELL_ROWS - 1) {
     put(0, n, PART.BEAM);
     put(5, n, PART.BEAM);
