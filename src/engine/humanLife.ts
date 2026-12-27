@@ -1,3 +1,4 @@
+import { SOLVE_BEAT, canCut, cutWay, obstacle } from './humanSolve';
 import { attendFuneral } from './humanBurial';
 import { LOG_BURNS, goWithout, patientOf, tend } from './humanSurvival';
 import { doFarm, farmWork, isFarmGoal, millDone, reserved } from './humanFarm';
@@ -258,7 +259,9 @@ function inColumn(grid: Grid, x: number, y: number, want: (g: Grid, i: number) =
   return -1;
 }
 
-export function seek(grid: Grid, x: number, y: number, skip: number | undefined, want: (g: Grid, i: number) => boolean, reach = SIGHT): number {
+export function seek(grid: Grid, x: number, y: number, skip: number | undefined, want: (g: Grid, i: number) => boolean, reach = SIGHT,
+  // look past walls that could be cut through
+  through = false): number {
   const shut = [false, false];
   for (let r = 0; r <= reach; r++) {
     for (let s = -1; s <= 1; s += 2) {
@@ -267,7 +270,7 @@ export function seek(grid: Grid, x: number, y: number, skip: number | undefined,
       const cx = x + r * s;
       if (!(skip !== undefined && Math.abs(cx - skip) < 6) && inColumn(grid, cx, y, want) >= 0) return cx;
       // nothing beyond a wall can be got at
-      if (r > 1 && isWall(grid, cx, y)) shut[side] = true;
+      if (r > 1 && isWall(grid, cx, y) && !(through && canCut(grid, cx, y - 1))) shut[side] = true;
     }
   }
   return -1;
@@ -590,6 +593,9 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   }
 
   if (thirst > 75 && pick('drink', seek(grid, x, y, skip, reachable(isDrink)))) return;
+  // nothing within reach: what about the other side of that wall?
+  if (thirst > 75 && pick('drink', seek(grid, x, y, skip, reachable(isDrink), SIGHT, true))) return;
+  if (hunger > 85 && seek(grid, x, y, skip, reachable(isFood)) < 0 && pick('eat', seek(grid, x, y, skip, reachable(isFood), SIGHT, true))) return;
   if (hunger > 85 && pick('eat', seek(grid, x, y, skip, reachable(isFood)))) return;
   // the healer goes to whoever is worst off
   if (b.healer && thirst < 75 && hunger < 75) {
@@ -804,6 +810,22 @@ export function liveLife(
   if (Math.abs(dx) > reach || wetBed) {
     if (wetBed && Math.abs(dx) <= reach) return 'walk';
     ent.dir = dx > 0 ? 1 : -1;
+    // held up: see what is in the way and make a way through it
+    if ((b.stuck ?? 0) > 40 && goal !== 'flee' && b.size === undefined) {
+      const floor = floorOf(grid, x, y);
+      const street = b.homeY ?? storeOf(grid).road?.floor ?? -1;
+      const block = floor < 0 ? [] : obstacle(grid, x, floor, street, ent.dir);
+      if (block.length > 0) {
+        b.act = 'work';
+        if (beat % SOLVE_BEAT === 0) {
+          cutWay(grid, rng, b, block);
+          practise(b, 'craft', 0.05);
+          b.idea = Math.max(b.idea ?? 0, 120);
+          b.best = undefined;
+        }
+        return 'stay';
+      }
+    }
     // not getting any closer: something is in the way
     if (b.best === undefined || Math.abs(dx) < b.best - 2) {
       b.best = Math.abs(dx);
