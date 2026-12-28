@@ -55,6 +55,8 @@ export interface Store {
   log?: Array<{ day: number; text: string }>;
   /** Finished houses left empty by a couple who moved in together. */
   vacant?: Array<{ x: number; floor: number }>;
+  /** What the chief's counsel has asked for, beyond the village's own rules. */
+  orders?: import('./humanChief').Order[];
   /** Where buildings fell: the wreckage still lying there, cell by cell. */
   ruins?: Array<{ x0: number; x1: number; floor: number; cells: number[] }>;
   ideas?: number;

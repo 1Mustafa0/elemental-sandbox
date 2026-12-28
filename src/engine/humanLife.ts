@@ -1,4 +1,5 @@
 import { mendJob, mendStroke } from './humanCollapse';
+import { orderStroke } from './humanChief';
 import { SOLVE_BEAT, canCut, cutWay, obstacle } from './humanSolve';
 import { attendFuneral } from './humanBurial';
 import { LOG_BURNS, goWithout, patientOf, tend } from './humanSurvival';
@@ -19,7 +20,7 @@ import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './human
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
 import { built as builtWork, RAWS, SEAM, foodRoom, has, isSeam, known, nextTech, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'prospect' | 'raise' | 'deliver' | 'mend';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'prospect' | 'raise' | 'deliver' | 'mend' | 'order';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -576,6 +577,11 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   // the order that keeps someone alive: warmth first, then water, food and only then rest
   if (b.chilled && door >= 0 && pick('shelter', door)) return;
   const store = storeOf(grid);
+  // what the chief has asked for: three hands at most, and none who cannot walk there
+  if (store.orders?.length && thirst < 90 && hunger < 90 && people.filter((e) => e.id !== ent.id && e.body?.goal === 'order').length < 3) {
+    const order = store.orders.find((o) => (o.act === 'goto' && o.person !== undefined ? o.person === ent.id : o.person !== ent.id) && canWalk(grid, x, o.x, y));
+    if (order && pick('order', order.x)) return;
+  }
   // a hole that has swallowed a house cuts the village in two: a few of them drop what they are
   // doing, carry off the wreckage and fill it, before anyone goes thirsty on the wrong side
   if (!b.night && thirst < 90 && hunger < 90 && people.filter((e) => e.id !== ent.id && e.body?.goal === 'mend').length < 3) {
@@ -963,6 +969,20 @@ export function liveLife(
   if (goal === 'raise') {
     if (!storeOf(grid).works?.some((w) => w.done < 1)) b.goal = undefined;
     else b.act = 'work';
+    return 'stay';
+  }
+  if (goal === 'order') {
+    const store = storeOf(grid);
+    const order = store.orders?.find((o) => Math.abs(o.x - (b.to ?? -99)) <= 1);
+    if (!order) {
+      b.goal = undefined;
+      return 'stay';
+    }
+    if (order.act !== 'goto') b.act = 'work';
+    if (orderStroke(grid, rng, order, people)) {
+      store.orders = store.orders!.filter((o) => o !== order);
+      b.goal = undefined;
+    }
     return 'stay';
   }
   if (goal === 'mend') {

@@ -1,3 +1,4 @@
+import { useChief } from './components/useChief';
 import { storeOf } from './engine/humanTown';
 import { WORLD_DIMS } from './engine/tuning';
 import { spanOf } from './data/camera';
@@ -147,6 +148,8 @@ export default function App() {
   selectedIdRef.current = selectedId;
   isTapModeRef.current = isTapMode;
   settingsRef.current = settings;
+  const playing = useCallback(() => gameStateRef.current === 'PLAYING', []);
+  const chiefWords = useChief(simRef, playing);
 
   // Track multi-touch pointers & dragged entity
   const pointersRef = useRef<Map<number, { gx: number; gy: number; draggedEnt: Entity | null }>>(
@@ -1070,6 +1073,12 @@ export default function App() {
           className="absolute inset-0 block w-full h-full touch-none cursor-crosshair"
         />
         </div>
+
+        {chiefWords && (
+          <div dir="rtl" className="pointer-events-none absolute bottom-3 inset-x-3 z-20 mx-auto max-w-sm rounded-lg border border-amber-300/40 bg-[#14112b]/90 px-3 py-2 text-sm text-amber-100">
+            👑 {chiefWords}
+          </div>
+        )}
 
         {/* Low-Occlusion Top HUD Overlay */}
         {gameState !== 'TITLE_MENU' && (
