@@ -16,7 +16,7 @@ const count = (id: number) => sim.grid.type.reduce((n, v) => n + (v === id ? 1 :
 const seams = [MAT.CLAY, MAT.COAL, MAT.COPPER_ORE, MAT.IRON_ORE, MAT.WHEAT];
 const before = seams.map(count);
 let farthest = 0;
-for (let t = 0; t < 150000; t++) {
+for (let t = 0; t < 250000; t++) {
   sim.step();
   if (t % 100 === 0) for (const e of sim.entities) if (e.body?.alive) farthest = Math.max(farthest, e.body.pts[2].x);
   if (t % 25000 === 24999) {

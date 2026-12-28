@@ -37,10 +37,9 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
   rect(0, ground + soil, w - 1, h - 1, MAT.STONE);
   rect(0, ground, w - 1, ground + soil - 1, MAT.WET_SOIL);
 
-  // the river, with clay on its bank
+  // the river, with a bed of clay under its bank
   water(5, 40, 3);
-  rect(44, ground - 1, 51, ground - 1, MAT.CLAY);
-  rect(45, ground - 2, 50, ground - 2, MAT.CLAY);
+  rect(44, ground + 1, 53, ground + 3, MAT.CLAY);
 
   // meadow: wild food and flowers
   for (let k = 0; k < 6; k++) rect(56 + k * 3, ground - 2 - (k % 3), 56 + k * 3, ground - 1, MAT.GRASS);
@@ -88,9 +87,22 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
     rect(x0 + 1, ground - 2, x0 + 7, ground - 2, id);
   };
   seam(342, MAT.STONE);
-  seam(358, MAT.COAL);
-  seam(374, MAT.COPPER_ORE);
-  seam(390, MAT.IRON_ORE);
+  // the wealth of the place lies inside the rock, in veins: it has to be searched for
+  const vein = (cx: number, cy: number, rx: number, ry: number, id: MatId) => {
+    for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) {
+      // a ragged, slanting pocket
+      const sx = x + Math.round(y * 1.6);
+      if ((x * x) / (rx * rx) + (y * y) / (ry * ry) <= 1 && (x * 7 + y * 13 + 400) % 9 !== 0) rect(cx + sx, cy + y, cx + sx, cy + y, id);
+    }
+  };
+  // in the mountain over the gallery
+  vein(362, roof - 12, 8, 3, MAT.COAL);
+  vein(388, roof - 22, 6, 3, MAT.COPPER_ORE);
+  // and deeper, in the rock under the ground
+  vein(346, ground + 12, 8, 3, MAT.COAL);
+  vein(372, ground + 17, 7, 3, MAT.COPPER_ORE);
+  vein(398, ground + 24, 7, 3, MAT.IRON_ORE);
+  vein(210, ground + 22, 6, 2, MAT.COPPER_ORE);
 
   for (const x of [90, 120, 150]) spawnEntity('walker', x, ground - 7);
 

@@ -1,3 +1,4 @@
+import { SEAM } from './techTree';
 import { undermined } from './humanCollapse';
 /**
  * Fine trimmings painted over what the villagers build: frames, shutters, shingles, chimneys,
@@ -331,6 +332,26 @@ export function drawMine(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
   for (let x = x0 + 10; x < x1; x += 16) {
     dot(c, 'rgba(255,200,90,0.22)', x, floor - 12, 3.4);
     dot(c, tick % 50 < 25 ? '#ffd166' : '#ffe29a', x, floor - 12, 0.8);
+  }
+  c.restore();
+}
+
+/** The shafts sunk to veins that have been found: a lined hole from the street to the ore. */
+export function drawShafts(c: Ctx, grid: Grid, store: Store, sx: number, sy: number): void {
+  const floor = store.road?.floor ?? store.field?.floor;
+  if (floor === undefined) return;
+  c.save();
+  c.scale(sx, sy);
+  for (const [raw, x] of Object.entries(store.found ?? {})) {
+    const id = SEAM[raw as keyof typeof SEAM];
+    if (x === undefined || id === undefined) continue;
+    let end = -1;
+    for (let y = 0; y < grid.height && end < 0; y++) if (grid.type[y * grid.width + x] === id) end = y;
+    if (end < 0) continue;
+    const top = Math.min(floor, end);
+    const long = Math.abs(end - floor);
+    box(c, 'rgba(20,14,10,0.55)', x - 1, top, 2.4, long);
+    for (let y = top; y < top + long; y += 3) box(c, '#8b6a45', x - 1.4, y, 3.2, 0.6);
   }
   c.restore();
 }
