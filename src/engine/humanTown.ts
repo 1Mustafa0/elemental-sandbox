@@ -1,3 +1,4 @@
+import { DAY_TICKS, NIGHT_TICKS } from './dayTicks';
 import { isPassablePlant } from './humanLife';
 import { BodyState, Entity, MAT } from '../types/sandbox';
 import { PART } from './plantShape';
@@ -8,8 +9,7 @@ import type { XorShift32 } from './rng';
 
 // ---- day and night ----
 
-export const DAY_TICKS = 10800;
-export const NIGHT_TICKS = 3600;
+export { DAY_TICKS, NIGHT_TICKS };
 const DUSK = 600;
 
 /** 0 in daylight, rising to 1 in the dead of night. */

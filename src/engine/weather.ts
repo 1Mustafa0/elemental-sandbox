@@ -1,7 +1,7 @@
 import { MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 import type { XorShift32 } from './rng';
-import { DAY_TICKS, NIGHT_TICKS } from './humanTown';
+import { DAY_TICKS, NIGHT_TICKS } from './dayTicks';
 
 /** What the player has asked for. Auto follows the seasons of a lived-in world. */
 export type WeatherMode = 'auto' | 'clear' | 'rain' | 'winter';

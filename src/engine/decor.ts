@@ -1,3 +1,4 @@
+import { undermined } from './humanCollapse';
 /**
  * Fine trimmings painted over what the villagers build: frames, shutters, shingles, chimneys,
  * the mill's sails and the farmyard. Drawn only, so the cells underneath stay as built.
@@ -308,9 +309,9 @@ export function drawRoad(c: Ctx, grid: Grid, store: Store, sx: number, sy: numbe
 }
 
 /** The mine once it is worked: a timbered entrance, a track for the ore tub, and lamps. */
-export function drawMine(c: Ctx, store: Store, tick: number, sx: number, sy: number): void {
+export function drawMine(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
   const m = store.mine;
-  if (!m || !has(store, 'mining')) return;
+  if (!m || !has(store, 'mining') || undermined(grid, m.x0 - 3, m.floor, 9)) return;
   c.save();
   c.scale(sx, sy);
   const { x0, x1, floor } = m;

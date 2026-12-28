@@ -1512,7 +1512,7 @@ export class SandboxSimulation {
       drawWorks(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawHouses(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
       drawGraves(ctx, storeOf(this.grid), scaleX, scaleY);
-      drawMine(ctx, storeOf(this.grid), this.tickCount, scaleX, scaleY);
+      drawMine(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawLogPile(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawRoad(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawFarm(ctx, storeOf(this.grid), scaleX, scaleY);

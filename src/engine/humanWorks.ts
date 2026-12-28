@@ -6,6 +6,7 @@ import { Entity, MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 /** The mill's width, repeated here to keep the modules from importing in a circle. */
 const MILL_WIDE = 11;
+import { undermined } from './humanCollapse';
 import type { Store } from './humanTown';
 import { has, type TechId } from './techTree';
 
@@ -85,7 +86,7 @@ export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
   const busy = taken(store, people);
   // a home raised on the same ground has the better claim
   const homes = busy.length ? people.filter((e) => e.body!.home !== undefined).map((e) => e.body!.home!) : [];
-  const works = (store.works ??= []).filter((w) => !homes.some((h) => w.x < h + 17 && w.x + WORKS[w.kind].wide > h));
+  const works = (store.works ??= []).filter((w) => !undermined(grid, w.x, w.floor, WORKS[w.kind].wide) && !homes.some((h) => w.x < h + 17 && w.x + WORKS[w.kind].wide > h));
   store.works = works;
   const rising = works.find((w) => w.done < 1);
   if (rising) {

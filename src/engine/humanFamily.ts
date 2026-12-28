@@ -10,6 +10,8 @@ import { HOUSE_COST, isPassablePlant } from './humanLife';
 import { assignJobs, isNight, regrow, storeOf } from './humanTown';
 import { HALL_ROWS, hallBuilt } from './humanPurpose';
 import { invent, WELL_SPRING, WELL_DEPTH } from './humanInvent';
+import { note } from './humanCivic';
+import { collapse } from './humanCollapse';
 
 /**
  * What concerns the village as a whole: raising the alarm when something threatens the houses,
@@ -148,6 +150,7 @@ export function villageStep(
   store.need = townNeed(grid, people);
   civicStep(entities, grid, tick);
   regrow(grid, rng);
+  for (const text of collapse(entities, grid, rng)) note(store, tick, `🏚️ ${text}`);
   store.x = -1;
   for (const e of people) {
     const b = e.body!;
