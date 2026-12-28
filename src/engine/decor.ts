@@ -291,6 +291,37 @@ export function drawGraves(ctx: CanvasRenderingContext2D, store: { graves?: Arra
 }
 
 /**
+ * The paving itself, over one unbroken run of the street: a kerb of long dressed slabs, and under
+ * it two courses of big setts laid to break joint. The overlay has only a few pixels to a cell, so
+ * everything is measured in thirds of a cell: anything finer smears into speckle.
+ */
+function paveRun(c: Ctx, from: number, to: number, floor: number, deep: boolean): void {
+  const u = 1 / 3;
+  box(c, '#35343b', from, floor, to - from, deep ? 3 : 5 * u);
+  // one length of stone, cut off wherever the run begins or ends
+  const stone = (colour: string, x: number, y: number, w: number, h: number) => {
+    const x0 = Math.max(from, x);
+    const x1 = Math.min(to, x + w);
+    if (x1 - x0 >= u) box(c, colour, x0, y, x1 - x0, h);
+  };
+  for (let n = 0; n < (deep ? 2 : 1); n++) {
+    const y = floor + 1 + n;
+    const h = deep ? 2 * u : u * 2;
+    // stones keep their place in the street, however far the paving has got
+    for (let i = Math.floor(from / 3) - 1; i * 3 + n * 1.5 < to; i++) {
+      const x = i * 3 + n * 1.5;
+      stone((i + n) % 2 ? '#8a8b93' : '#74757e', x, y, 8 * u, h);
+      stone((i + n) % 2 ? '#aeb0b8' : '#97999f', x, y, 8 * u, u);
+    }
+  }
+  // the kerb stands a little proud of the earth and catches the light
+  for (let i = Math.floor(from / 5); i * 5 < to; i++) {
+    stone(i % 2 ? '#bdb9ae' : '#aeaba3', i * 5, floor - u, 14 * u, 3 * u);
+    stone('#ece8dc', i * 5, floor - u, 14 * u, u);
+  }
+}
+
+/**
  * Cobbles laid along the street. The farmland is left as earth, and so is anywhere that is no
  * longer solid ground (dug, flooded or bridged).
  */
@@ -298,16 +329,31 @@ export function drawRoad(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
   const r = store.road;
   if (!r?.laid) return;
   const f = store.field;
+  const end = Math.min(r.x0 + r.laid, r.x1 + 1, grid.width);
+  const solid = (x: number, y: number) => {
+    const id = grid.type[y * grid.width + x];
+    return id === MAT.SOIL || id === MAT.WET_SOIL || id === MAT.STONE;
+  };
+  const paved = (x: number) => !(f && x >= f.x - 2 && x < f.x + f.wide + 2) && solid(x, r.floor);
   c.save();
   c.scale(sx, sy);
-  for (let x = r.x0; x < r.x0 + r.laid && x <= r.x1 && x < grid.width; x++) {
-    if (f && x >= f.x - 2 && x < f.x + f.wide + 2) continue;
-    const id = grid.type[r.floor * grid.width + x];
-    if (id !== MAT.SOIL && id !== MAT.WET_SOIL && id !== MAT.STONE) continue;
-    // a bed of mortar, two courses of setts laid to break joint
-    box(c, '#4b4e57', x, r.floor, 1, 1);
-    box(c, x % 2 ? '#a7abb4' : '#8f939d', x + 0.08, r.floor, 0.84, 0.45);
-    box(c, x % 2 ? '#7f838d' : '#999da7', x + (x % 2 ? 0.55 : 0.1), r.floor + 0.55, 0.55, 0.38);
+  let from = -1;
+  let deep = false;
+  for (let x = r.x0; x <= end; x++) {
+    const on = x < end && paved(x);
+    // the lower course is only there where there is ground to bed it in
+    const under = on && r.floor + 2 < grid.height && solid(x, r.floor + 1) && solid(x, r.floor + 2);
+    if (from >= 0 && (!on || under !== deep)) {
+      paveRun(c, from, x, r.floor, deep);
+      from = -1;
+    }
+    if (on && from < 0) {
+      from = x;
+      deep = under;
+    }
+  }
+  for (let x = r.x0; x < end; x++) {
+    if (!paved(x)) continue;
     // lamp posts go up along the paved stretch, lit after dark
     if ((x - r.x0) % 34 === 12 && grid.type[(r.floor - 9) * grid.width + x] === MAT.EMPTY) {
       const night = isNight(tick);
