@@ -539,7 +539,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
       : job === 'reap' || job === 'harvest' ? ['hoe', 'sickle']
       : job === 'mine' || job === 'tunnel' ? ['pick', 'pick']
       : job === 'wood' ? (b.quarry ? ['pick', 'pick'] : ['axe', 'axe'])
-      : job === 'build' || job === 'repair' || job === 'invent' || job === 'project' || job === 'mill' || job === 'bridge' ? ['axe', 'hammer']
+      : job === 'build' || job === 'repair' || job === 'renovate' || job === 'raise' || job === 'invent' || job === 'project' || job === 'mill' || job === 'bridge' ? ['axe', 'hammer']
       : job === 'craft' && b.making ? [b.making, b.making]
       : [undefined, 'axe'];
     // a seam can be worked with a borrowed wooden pick
@@ -567,7 +567,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   }
   // what this person is up to
   // danger shows before anything else, so there is time to help
-  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', pave: '🧱', raise: '🏗️', mend: '🕳️', drop: '⛏️', cart: '🛒', order: '👑', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', tunnel: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', renovate: '🏗️', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', pave: '🧱', raise: '🏗️', mend: '🕳️', drop: '⛏️', cart: '🛒', order: '👑', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', tunnel: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

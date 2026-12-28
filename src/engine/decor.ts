@@ -12,7 +12,9 @@ import type { Grid } from './grid';
 import { brokenRow, HOUSE_COST, houseRow } from './humanLife';
 import { MILL_ROWS, MILL_WIDE, millDone, millRow } from './humanFarm';
 import { storeOf, type Store } from './humanTown';
-import { ageOf, has, type Age } from './techTree';
+import { AGES, ageOf, has, type Age } from './techTree';
+import { RENOVATION } from './humanLife';
+import { onWork } from './humanWorks';
 
 type Ctx = CanvasRenderingContext2D;
 const SHUTTERS = ['#3f7d6b', '#35699c', '#9a4a5a', '#7a6a2e'];
@@ -79,12 +81,40 @@ function house(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
 
   // the wall's finish and the roof's covering
   box(c, look.wall, x + 1, wall, 15, floor - wall);
+  // three ways of finishing the front, so that no two neighbours are quite alike
+  const style = Math.floor(x / 5) % 3;
+  const settled = AGES.indexOf(age) >= 2;
+  if (settled && style === 1) {
+    // a timber frame showing in the plaster
+    for (const px of [x + 1, x + 8.33, x + 15.33]) box(c, '#6b4429', px, wall, 0.67, floor - wall);
+    box(c, '#6b4429', x + 1, wall + 3, 15, 0.67);
+    line(c, '#6b4429', 0.67, x + 8.6, wall + 0.6, x + 11, wall + 3);
+    line(c, '#6b4429', 0.67, x + 15.6, wall + 0.6, x + 13.2, wall + 3);
+  } else if (settled) {
+    // dressed stones turning the corners
+    for (let r = 0; r < 9; r++) {
+      const w = r % 2 ? 1.33 : 2;
+      box(c, '#cfc8b8', x + 1, floor - 3 - r * 1.33, w, 1);
+      box(c, '#b9b2a3', x + 16 - w, floor - 3 - r * 1.33, w, 1);
+    }
+  }
+  // depth: shade under the eaves and down the side away from the sun
+  box(c, 'rgba(25,12,8,0.34)', x + 1, wall + 0.67, 15, 1.33);
+  box(c, 'rgba(25,12,8,0.18)', x + 14.67, wall, 1.33, floor - wall);
   c.fillStyle = look.roof;
   c.beginPath();
   c.moveTo(x - 2, wall + 1);
   c.lineTo(x + 7.4, wall - 5);
   c.lineTo(x + 9.6, wall - 5);
   c.lineTo(x + 19, wall + 1);
+  c.fill();
+
+  c.fillStyle = 'rgba(20,8,6,0.22)';
+  c.beginPath();
+  c.moveTo(x + 8.5, wall - 5);
+  c.lineTo(x + 9.6, wall - 5);
+  c.lineTo(x + 19, wall + 1);
+  c.lineTo(x + 8.5, wall + 1);
   c.fill();
 
   // chimney behind the right slope, with its smoke
@@ -111,9 +141,23 @@ function house(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
   line(c, '#6b4a2e', 0.2, x + 7.5, wall - 2.6, x + 9.5, wall - 2.6);
   line(c, '#6b4a2e', 0.2, x + 8.5, wall - 3.6, x + 8.5, wall - 1.6);
 
+  // a porch hood on its brackets for some, a dormer in the roof for others
+  if (style === 2 && settled) {
+    box(c, look.roof, x + 8.4, wall - 4.4, 3.8, 2.6);
+    box(c, '#4a2c1c', x + 9, wall - 3.6, 2.6, 2);
+    box(c, '#f6d680', x + 9.33, wall - 3.33, 2, 1.67);
+    line(c, '#f1d9ad', 0.67, x + 8, wall - 4.2, x + 10.3, wall - 6, x + 12.6, wall - 4.2);
+  }
   footing(c, x, x + 3, floor, 2);
   footing(c, x + 8, x + 17, floor, 2);
   arch(c, x + 3, floor, 5, 11);
+  if (style !== 1) {
+    box(c, look.roof, x + 2.33, floor - 12.33, 6.33, 1);
+    box(c, 'rgba(25,12,8,0.3)', x + 3, floor - 11.33, 5, 0.67);
+    line(c, '#6b4429', 0.5, x + 2.6, floor - 11.4, x + 3.4, floor - 10);
+    line(c, '#6b4429', 0.5, x + 8.4, floor - 11.4, x + 7.6, floor - 10);
+  }
+  box(c, '#8f8a86', x + 2, floor - 0.67, 7, 0.67);
 
   // window: frame, cross, shutters and a box of flowers
   c.strokeStyle = '#f4ead2';
@@ -130,22 +174,50 @@ function house(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
     dot(c, '#3f9b48', x + 10.1 + k, floor - 4.8, 0.45);
     dot(c, k % 2 ? '#ffd866' : '#f0607a', x + 10.1 + k, floor - 5.2, 0.35);
   }
+  // by the wall: a water butt, a bench or a stack of firewood
+  if (style === 0) {
+    box(c, '#8a5a30', x + 15.33, floor - 4, 2.67, 4);
+    for (const h of [3.33, 1.33]) box(c, '#3d4048', x + 15.33, floor - h, 2.67, 0.33);
+    box(c, '#4f9fd8', x + 15.67, floor - 4.33, 2, 0.33);
+  } else if (style === 1) {
+    box(c, '#7a5533', x + 10, floor - 2.33, 5, 0.67);
+    for (const k of [10.33, 14]) box(c, '#5a3d24', x + k, floor - 1.67, 0.67, 1.67);
+  } else {
+    for (const [dx, up] of [[15.6, 1], [16.9, 1], [16.25, 2.1]]) {
+      dot(c, '#6b4a2e', x + dx, floor - up + 0.3, 0.75);
+      dot(c, '#d9b27a', x + dx, floor - up + 0.3, 0.42);
+    }
+  }
+}
+
+/** Poles and planks round a house being done up, and how far along it is. */
+function scaffold(c: Ctx, x: number, floor: number, done: number): void {
+  for (const px of [x - 2.6, x + 8.5, x + 19.2]) box(c, '#c8a46a', px, floor - 17, 0.67, 17);
+  for (const h of [6, 12]) box(c, '#a98550', x - 3, floor - h, 23.4, 0.67);
+  box(c, '#2b2226', x + 3, floor - 21, 11, 1.34);
+  box(c, '#7dd35f', x + 3.33, floor - 20.67, 10.34 * done, 0.67);
 }
 
 /** Every finished, undamaged house. */
 export function drawHouses(c: Ctx, grid: Grid, people: Entity[], tick: number, sx: number, sy: number): void {
   const seen = new Set<number>();
-  const age = ageOf(storeOf(grid));
+  const store = storeOf(grid);
+  const lookOf = (x: number): Age => AGES[store.look?.[x] ?? AGES.indexOf(ageOf(store))];
+  const one = (x: number, floor: number) => {
+    house(c, x, floor, tick, lookOf(x));
+    const done = store.reno?.[x];
+    if (done) scaffold(c, x, floor, done / RENOVATION);
+  };
   c.save();
   c.scale(sx, sy);
   for (const e of people) {
     const b = e.body;
     if (!b || b.home === undefined || b.homeY === undefined || (b.built ?? 0) < HOUSE_COST || seen.has(b.home)) continue;
     seen.add(b.home);
-    if (brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow) < 0) house(c, b.home, b.homeY, tick, age);
+    if (brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow) < 0) one(b.home, b.homeY);
   }
   for (const v of storeOf(grid).vacant ?? []) {
-    if (!seen.has(v.x) && brokenRow(grid, v.x, v.floor, HOUSE_COST, houseRow) < 0) house(c, v.x, v.floor, tick, age);
+    if (!seen.has(v.x) && brokenRow(grid, v.x, v.floor, HOUSE_COST, houseRow) < 0) one(v.x, v.floor);
   }
   c.restore();
 }
@@ -334,6 +406,7 @@ export function drawRoad(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
     const id = grid.type[y * grid.width + x];
     return id === MAT.SOIL || id === MAT.WET_SOIL || id === MAT.STONE;
   };
+  const homes = (store.vacant ?? []).map((v) => v.x).concat(Object.keys(store.look ?? {}).map(Number));
   const paved = (x: number) => !(f && x >= f.x - 2 && x < f.x + f.wide + 2) && solid(x, r.floor);
   c.save();
   c.scale(sx, sy);
@@ -355,7 +428,7 @@ export function drawRoad(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
   for (let x = r.x0; x < end; x++) {
     if (!paved(x)) continue;
     // lamp posts go up along the paved stretch, lit after dark
-    if ((x - r.x0) % 34 === 12 && grid.type[(r.floor - 9) * grid.width + x] === MAT.EMPTY) {
+    if ((x - r.x0) % 34 === 12 && !onWork(store, x - 1, x + 2) && !homes.some((h) => x > h - 3 && x < h + 20) && grid.type[(r.floor - 9) * grid.width + x] === MAT.EMPTY) {
       const night = isNight(tick);
       if (night) {
         c.fillStyle = 'rgba(255,196,100,0.16)';

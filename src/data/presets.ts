@@ -25,6 +25,8 @@ type Build = PresetDefinition['build'];
 const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
   const ground = Math.floor(h * 0.74);
   const soil = 6;
+  // the town quarter between the homes and the farm: room enough that nothing is built over anything
+  const east = Math.max(0, w - 420);
   const rect = (x0: number, y0: number, x1: number, y1: number, id: MatId) => {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (x >= 0 && x < w && y >= 0 && y < h) setCell(x, y, id);
   };
@@ -45,7 +47,7 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
   for (let k = 0; k < 3; k++) rect(58 + k * 6, ground - 6, 58 + k * 6, ground - 1, MAT.FLOWER);
 
   // the forest
-  for (const x of [236, 251, 266, 281]) {
+  for (const x of [236, 251, 266, 281].map((v) => v + east)) {
     const tall = plantHeight(MAT.TREE, x);
     const put = (cx: number, cy: number, part: number) => {
       setCell(cx, cy, MAT.TREE);
@@ -59,17 +61,18 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
   }
 
   // a stream with a footbridge over it
-  water(300, 316, 2);
-  for (let x = 299; x <= 317; x++) {
+  water(300 + east, 316 + east, 2);
+  for (let x = 299 + east; x <= 317 + east; x++) {
     setCell(x, ground, MAT.WOOD);
     setCellData?.(x, ground, PART.PLANK);
   }
 
   // the mountain: rock rising to a peak, with a level gallery running into it
   const roof = ground - 17;
-  const mouth = 336;
+  const mouth = 336 + east;
+  const peak = 388 + east;
   for (let x = mouth - 2; x < w; x++) {
-    const rise = x < 388 ? 24 + ((x - mouth) * 48) / 52 : 72 - ((x - 388) * 26) / (w - 388);
+    const rise = x < peak ? 24 + ((x - mouth) * 48) / 52 : 72 - ((x - peak) * 26) / (w - peak);
     const top = ground - Math.round(rise + 3 * Math.sin(x * 0.45) + 2 * Math.sin(x * 0.17));
     rect(x, top, x, roof - 1, MAT.STONE);
   }
@@ -85,7 +88,7 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
     rect(x0, ground - 1, x0 + 8, ground - 1, id);
     rect(x0 + 1, ground - 2, x0 + 7, ground - 2, id);
   };
-  seam(342, MAT.STONE);
+  seam(342 + east, MAT.STONE);
   // the wealth of the place lies inside the rock, in veins: it has to be searched for
   const vein = (cx: number, cy: number, rx: number, ry: number, id: MatId) => {
     for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) {
@@ -95,10 +98,10 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
     }
   };
   // under the gallery floor, one below the other, along the line the miners will cut down
-  vein(353, ground + 1, 7, 2, MAT.CLAY);
-  vein(367, ground + 8, 8, 3, MAT.COAL);
-  vein(382, ground + 16, 8, 3, MAT.COPPER_ORE);
-  vein(397, ground + 23, 8, 3, MAT.IRON_ORE);
+  vein(353 + east, ground + 1, 7, 2, MAT.CLAY);
+  vein(367 + east, ground + 8, 8, 3, MAT.COAL);
+  vein(382 + east, ground + 16, 8, 3, MAT.COPPER_ORE);
+  vein(397 + east, ground + 23, 8, 3, MAT.IRON_ORE);
 
   for (const x of [90, 120, 150]) spawnEntity('walker', x, ground - 7);
 
@@ -108,13 +111,13 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
       { x: 120, y: ground - 52, text: 'The village', size: 4, color: '#86efac' },
       sign(22, 'River'),
       sign(120, 'Homes'),
-      sign(194, 'Farm'),
-      sign(260, 'Forest'),
-      sign(372, 'Mine'),
+      sign(194 + east, 'Farm'),
+      sign(260 + east, 'Forest'),
+      sign(372 + east, 'Mine'),
     ],
     focus: { x: 0, y: ground - 46, w: 240, h: 62 },
     scene: { cave: [mouth, roof, w, ground - 1] },
-    plan: { mill: { x: 176, floor: ground, rows: 0 }, field: { x: 190, floor: ground, wide: 22 }, road: { x0: 53, x1: mouth - 9, floor: ground }, mine: { x0: mouth, x1: w - 8, floor: ground } },
+    plan: { mill: { x: 176 + east, floor: ground, rows: 0 }, field: { x: 190 + east, floor: ground, wide: 22 }, road: { x0: 53, x1: mouth - 9, floor: ground }, mine: { x0: mouth, x1: w - 8, floor: ground } },
   };
 };
 
@@ -193,7 +196,7 @@ export const PRESETS: PresetDefinition[] = [
     id: 'village',
     name: 'The Village',
     subtitle: 'People who drink, cut trees, build homes, farm and sleep on their own',
-    size: { w: 420, h: 160 },
+    size: { w: 520, h: 160 },
     build: (w, h, setCell, spawnEntity, setCellData) => {
       const ground = Math.floor(h * 0.74);
       const soil = 6;

@@ -29,7 +29,7 @@ const store = storeOf(sim.grid);
 assert.ok(seams.slice(0, 4).some((id, i) => count(id) < before[i]), 'seams are dug');
 assert.ok(store.tech?.includes('iron'), 'the village reaches iron');
 assert.ok((store.mill?.rows ?? 0) >= 21, 'the windmill is built where planned');
-for (const e of sim.entities) if (e.body?.home !== undefined) assert.ok(e.body.home + 18 < 299 || e.body.home > 317, 'no house on the bridge');
+for (const e of sim.entities) if (e.body?.home !== undefined) assert.ok(e.body.home + 18 < 399 || e.body.home > 417, 'no house on the bridge');
 const slot = sim.serialize('a', '1');
 sim.clear();
 sim.deserialize(slot);

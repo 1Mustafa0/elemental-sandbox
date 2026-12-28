@@ -358,6 +358,8 @@ export interface BodyState {
   sheaf?: number;
   /** What the mending in hand is: wreckage carried off, or earth for a hole. */
   mending?: 'clear' | 'fill';
+  /** Someone else's house that a builder is seeing to: its left post and floor row. */
+  fix?: [number, number];
   /** The haul was cut in the mine, and goes to the pile at its mouth. */
   mined?: boolean;
   /** A porter's mixed load from the mine to the store. */

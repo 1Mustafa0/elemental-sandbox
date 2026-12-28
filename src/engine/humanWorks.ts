@@ -19,8 +19,8 @@ export interface Work {
   floor: number;
   /** 0 just marked out, 1 finished. */
   done: number;
-  /** No frontage left: it stands a row further back, behind fields and trees. */
-  back?: boolean;
+  /** Damage by fire and the like: 0 sound, 1 gutted. Builders put it right. */
+  hurt?: number;
 }
 
 export const WORKS: Record<WorkKind, { tech: TechId; name: string; ar: string; wide: number; tall: number; does: string }> = {
@@ -39,7 +39,26 @@ export const WORKS: Record<WorkKind, { tech: TechId; name: string; ar: string; w
 /** Village steps to raise one. */
 const BUILD_STEPS = 200;
 
-export const standing = (store: Store, kind: WorkKind): boolean => !!store.works?.some((w) => w.kind === kind && w.done >= 1);
+export const standing = (store: Store, kind: WorkKind): boolean => !!store.works?.some((w) => w.kind === kind && w.done >= 1 && (w.hurt ?? 0) < 0.5);
+
+/** A site that wants hands: still going up, or damaged. */
+export const wantsWork = (w: Work): boolean => w.done < 1 || (w.hurt ?? 0) > 0;
+
+/** Whether a public building already stands, or is marked out, anywhere in [from, to). */
+export const onWork = (store: Store, from: number, to: number): boolean =>
+  !!store.works?.some((w) => from < w.x + WORKS[w.kind].wide + 1 && to > w.x - 1);
+
+/** Flames and worse inside the space a building takes up. */
+function harmed(grid: Grid, w: Work): boolean {
+  const { wide, tall } = WORKS[w.kind];
+  for (let y = Math.max(0, w.floor - tall); y < w.floor; y++) {
+    for (let x = Math.max(0, w.x); x < Math.min(grid.width, w.x + wide); x++) {
+      const id = grid.type[y * grid.width + x];
+      if (id === MAT.FIRE || id === MAT.BLUE_FIRE || id === MAT.LAVA || id === MAT.ACID) return true;
+    }
+  }
+  return false;
+}
 
 /** Ground already spoken for, as [from, to). */
 function taken(store: Store, people: Entity[]): Array<[number, number]> {
@@ -59,14 +78,13 @@ function taken(store: Store, people: Entity[]): Array<[number, number]> {
 }
 
 /** Open, level, solid ground of this width, nearest the middle of the village. */
-function plot(grid: Grid, busy: Array<[number, number]>, centre: number, floor: number, wide: number, tall: number, back = false): number {
+function plot(grid: Grid, busy: Array<[number, number]>, centre: number, floor: number, wide: number, tall: number): number {
   const clear = (x: number): boolean => {
     if (x < 1 || x + wide >= grid.width - 1 || busy.some(([a, b]) => x < b && x + wide > a)) return false;
     for (let cx = x; cx < x + wide; cx++) {
       const ground = grid.type[floor * grid.width + cx];
       if (ground !== MAT.SOIL && ground !== MAT.WET_SOIL && ground !== MAT.STONE) return false;
-      // further back, whatever stands in front simply hides part of it
-      for (let y = floor - tall; y < floor && !back; y++) {
+      for (let y = floor - tall; y < floor; y++) {
         const id = grid.type[y * grid.width + cx];
         if (id !== MAT.EMPTY && id !== MAT.GRASS) return false;
       }
@@ -92,11 +110,13 @@ export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
   if (cut) busy.push([cut.x - 2, cut.x + cut.long + 2]);
   const works = (store.works ??= []).filter((w) => !(cut && w.x + WORKS[w.kind].wide > cut.x - 2 && w.x < cut.x + cut.long) && !undermined(grid, w.x, w.floor, WORKS[w.kind].wide) && !homes.some((h) => w.x < h + 17 && w.x + WORKS[w.kind].wide > h));
   store.works = works;
-  const rising = works.find((w) => w.done < 1);
-  if (rising) {
-    // it goes up only while somebody is on the site working at it
+  for (const w of works) if (w.done >= 1 && harmed(grid, w)) w.hurt = Math.min(1, (w.hurt ?? 0) + 0.12);
+  // it goes up, or is mended, only while somebody is on the site working at it
+  const site = works.find((w) => w.done < 1) ?? works.find((w) => (w.hurt ?? 0) > 0);
+  if (site) {
     const hands = people.filter((e) => e.body!.goal === 'raise' && e.body!.act === 'work').length;
-    rising.done = Math.min(1, rising.done + hands / BUILD_STEPS);
+    if (site.done < 1) site.done = Math.min(1, site.done + hands / BUILD_STEPS);
+    else site.hurt = Math.max(0, site.hurt! - (hands * 2) / BUILD_STEPS) || undefined;
     return;
   }
   const centre = Math.round(homed.reduce((n, e) => n + e.body!.home!, 0) / homed.length);
@@ -104,18 +124,10 @@ export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
   for (const kind of Object.keys(WORKS) as WorkKind[]) {
     const spec = WORKS[kind];
     if (!has(store, spec.tech) || works.some((w) => w.kind === kind)) continue;
+    // each on ground of its own: where there is none left, it waits
     const x = plot(grid, busy, centre, floor, spec.wide, spec.tall);
     if (x >= 0) {
       works.push({ kind, x, floor, done: 0 });
-      return;
-    }
-    // behind the street: clear only of houses, the mill, the hall and its neighbours
-    const solid = taken({ ...store, field: undefined, graves: [], hearth: undefined }, people);
-    if (cut) solid.push([cut.x - 2, cut.x + cut.long + 2]);
-    for (const w of works) solid.push([w.x - 1, w.x + WORKS[w.kind].wide + 1]);
-    const behind = plot(grid, solid, centre, floor, spec.wide, spec.tall, true);
-    if (behind >= 0) {
-      works.push({ kind, x: behind, floor, done: 0, back: true });
       return;
     }
   }

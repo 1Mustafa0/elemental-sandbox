@@ -4,6 +4,7 @@ import { SandboxSimulation } from '../simulation';
 import { PRESETS } from '../../data/presets';
 import { PART } from '../plantShape';
 import { MAT } from '../../types/sandbox';
+import { WELL_SPRING } from '../humanInvent';
 import { DAY_TICKS, NIGHT_TICKS, storeOf } from '../humanTown';
 
 const village = (size: 'medium' | 'small') => {
@@ -66,6 +67,8 @@ for (const size of ['medium', 'small'] as const) {
   assert.equal(count(), 0, 'no bridge without a need');
   // now the only water lies over the trench
   const parch = () => {
+    // the wells on this side fail too: their springs stop
+    for (let i = 0; i < sim.grid.type.length; i++) if (sim.grid.type[i] === MAT.STONE && sim.grid.data[i] === WELL_SPRING && i % sim.width > x1) sim.grid.data[i] = 0;
     for (let i = 0; i < sim.grid.type.length; i++) if (sim.grid.type[i] === MAT.WATER && i % sim.width > x1) sim.grid.eraseCell(i % sim.width, (i / sim.width) | 0);
   };
   let planks = 0;

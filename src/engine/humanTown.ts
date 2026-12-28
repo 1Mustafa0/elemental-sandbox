@@ -55,6 +55,9 @@ export interface Store {
   log?: Array<{ day: number; text: string }>;
   /** Finished houses left empty by a couple who moved in together. */
   vacant?: Array<{ x: number; floor: number }>;
+  /** The age each house is finished in, by its left post, and how far a renovation has got. */
+  look?: Record<number, number>;
+  reno?: Record<number, number>;
   /** What the chief's counsel has asked for, beyond the village's own rules. */
   orders?: import('./humanChief').Order[];
   /** The book of resources: recent movements, and everything ever brought in and used up. */

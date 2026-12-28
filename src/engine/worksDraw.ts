@@ -53,6 +53,17 @@ const walls = (c: Ctx, color: string, x: number, floor: number, w: number, h: nu
       for (let k = x + ((r / 1.5) % 2 < 1 ? 1.2 : 2.4); k < x + w; k += 2.4) box(c, mortar, k, floor - r - 1.4, 0.14, 1.4);
     }
   }
+  // lit from the left, shaded under the roof and down the far side
+  box(c, 'rgba(255,240,210,0.2)', x, floor - h, 0.67, h);
+  box(c, 'rgba(25,12,8,0.22)', x + w - 1.33, floor - h, 1.33, h);
+  box(c, 'rgba(25,12,8,0.3)', x, floor - h, w, 1.33);
+};
+/** The far slope of a gable lies in shade, and the eaves and ridge are edged with timber. */
+const gable = (c: Ctx, x0: number, x1: number, eaves: number, ridge: number) => {
+  const mid = (x0 + x1) / 2;
+  poly(c, 'rgba(20,8,6,0.24)', mid, ridge, x1, eaves, mid, eaves);
+  line(c, '#4a2c1c', 0.67, x0, eaves, x1, eaves);
+  line(c, '#f1d9ad', 0.45, x0, eaves - 0.2, mid, ridge, x1, eaves - 0.2);
 };
 const door = (c: Ctx, x: number, floor: number) => {
   box(c, '#4a2c1c', x, floor - 6, 3, 6);
@@ -79,6 +90,7 @@ const DRAW: Record<WorkKind, (c: Ctx, x: number, f: number, tick: number) => voi
     walls(c, '#d9c7a0', x + 1, f, 11, 8);
     poly(c, '#b89a4e', x, f - 7.6, x + 6.5, f - 14, x + 13, f - 7.6);
     for (let k = 1.5; k < 12; k += 1.5) line(c, '#8f7434', 0.15, x + 6.5, f - 13.4, x + k, f - 7.8);
+    gable(c, x, x + 13, f - 7.6, f - 14);
     door(c, x + 2.5, f);
     dot(c, '#f7f2e4', x + 9, f - 5, 1.7);
     box(c, '#3f9b48', x + 8.6, f - 6.3, 0.8, 2.6);
@@ -200,11 +212,13 @@ const TRIM: Partial<Record<WorkKind, (c: Ctx, x: number, f: number, night: boole
   },
   granary: (c, x, f) => {
     tiles(c, x, x + 10, f - 13, f - 17);
+    gable(c, x, x + 10, f - 13, f - 17);
     for (const k of [-0.2, 1]) line(c, '#8b6a45', 0.22, x + k, f, x + k + 2.6, f - 6.5);
     for (let k = 1; k < 6; k++) line(c, '#8b6a45', 0.2, x - 0.2 + k * 0.45, f - k * 1.05, x + 1 + k * 0.45, f - k * 1.05);
   },
   bakery: (c, x, f, night) => {
     tiles(c, x - 0.6, x + 8.6, f - 8.8, f - 13);
+    gable(c, x - 0.6, x + 8.6, f - 8.8, f - 13);
     pane(c, x + 5.2, f - 4.2, night);
   },
   market: (c, x, f, night) => {
@@ -221,10 +235,13 @@ const TRIM: Partial<Record<WorkKind, (c: Ctx, x: number, f: number, night: boole
   },
   school: (c, x, f, night) => {
     tiles(c, x, x + 15, f - 11, f - 16);
+    gable(c, x, x + 15, f - 11, f - 16);
     pane(c, x + 2.6, f - 7.6, night);
     pane(c, x + 10.6, f - 7.6, night);
   },
   tower: (c, x, f, night) => {
+    gable(c, x - 0.6, x + 8.6, f - 23, f - 26);
+    poly(c, 'rgba(20,12,8,0.22)', x + 4.6, f, x + 4.4, f - 19, x + 6.2, f - 19, x + 7, f);
     pane(c, x + 3.1, f - 10, night);
     if (night) dot(c, 'rgba(255,190,90,0.25)', x + 4, f - 21.5, 3.4);
     dot(c, night ? '#ffd27a' : '#8a6f4a', x + 4, f - 21.5, 0.8);
@@ -262,7 +279,6 @@ function one(c: Ctx, grid: Grid, w: Work, tick: number): void {
     c.rect(w.x - 1, w.floor - spec.tall * w.done - 0.2, spec.wide + 2, spec.tall * w.done + 0.2);
     c.clip();
   }
-  if (w.back) c.globalAlpha = 0.85;
   box(c, 'rgba(20,12,8,0.28)', w.x - 0.8, w.floor - 0.5, spec.wide + 1.6, 0.5);
   DRAW[w.kind](c, w.x, w.floor, tick);
   if (FOOTED.has(w.kind)) {
@@ -271,8 +287,18 @@ function one(c: Ctx, grid: Grid, w: Work, tick: number): void {
     for (let k = 0; k < wide; k += 1.5) box(c, (k / 1.5) % 2 ? '#8f8a86' : '#a6a09a', from + k, w.floor - 0.8, 1.35, 0.8);
   }
   TRIM[w.kind]?.(c, w.x, w.floor, isNight(tick));
+  const hurt = w.hurt ?? 0;
+  if (hurt > 0) {
+    for (let k = 0; k < Math.ceil(hurt * 9); k++) {
+      const hx = w.x + 1 + ((k * 5.3) % (spec.wide - 2));
+      const hy = w.floor - 2 - ((k * 3.7) % (spec.tall - 4));
+      // a scorch with a ragged break in the middle of it
+      box(c, 'rgba(30,18,12,0.34)', hx - 1, hy - 0.67, 2.33, 1.67);
+      line(c, '#1c100c', 0.4, hx - 0.67, hy - 0.67, hx + 0.33, hy + 0.2, hx, hy + 1);
+    }
+  }
   c.restore();
-  if (w.done < 1) {
+  if (w.done < 1 || (w.hurt ?? 0) > 0) {
     const top = w.floor - spec.tall;
     for (const x of [w.x - 0.4, w.x + spec.wide + 0.4]) line(c, '#c8a46a', 0.35, x, w.floor, x, top);
     for (let y = w.floor - 4; y >= top; y -= 4) line(c, '#c8a46a', 0.3, w.x - 0.8, y, w.x + spec.wide + 0.8, y);
