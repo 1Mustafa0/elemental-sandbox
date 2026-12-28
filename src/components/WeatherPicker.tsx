@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
 import { isNight, storeOf, type TownNeed } from '../engine/humanTown';
 import { personName } from '../engine/humanCivic';
+import { HOUSE_COST } from '../engine/humanLife';
 import { WORKS } from '../engine/humanWorks';
 import { AGE_INFO, AGES, RAWS, SEAM, TREE, has, nextTech, type Entry, type Raw, type TechId } from '../engine/techTree';
 import { MaterialIcon } from './MaterialIcon';
@@ -49,6 +50,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
 
   const [logOpen, setLogOpen] = useState(false);
   const [log, setLog] = useState<Array<{ day: number; text: string }>>([]);
+  const [built, setBuilt] = useState<string[][]>([]);
   const [works, setWorks] = useState<Array<{ name: string; does: string; done: number }>>([]);
   const [stock, setStock] = useState<number[]>([]);
   const [tech, setTech] = useState<TechView>({ done: [], costs: [] });
@@ -71,6 +73,15 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       const land = new Set<number>(s.grid.type);
       const here = (r: Raw) => (r === 'wood' ? land.has(MAT.TREE) || land.has(MAT.WOOD) : r === 'stone' ? land.has(MAT.STONE) : land.has(SEAM[r] ?? RAW_MAT[r]));
       const next = nextTech(store, seasonOf(s.tickCount), here);
+      const homes = new Set<number>();
+      for (const e of s.entities) if (e.body?.home !== undefined && (e.body.built ?? 0) >= HOUSE_COST) homes.add(e.body.home);
+      for (const v of store.vacant ?? []) homes.add(v.x);
+      const laid = store.road?.laid ? Math.min(100, Math.round((store.road.laid / (store.road.x1 - store.road.x0 + 1)) * 100)) : 0;
+      const made: string[][] = [];
+      if (homes.size) made.push([`🏠 ${homes.size} بيوت`, 'نوم في الدفا وصحة بترجع']);
+      if (laid) made.push([`🛣️ رصف ${laid}%`, 'المشي عليه أسرع، وعليه عواميد نور']);
+      if (store.x >= 0) made.push(['⛺ السرادق', 'مكان المخزن وتجمّع القرية']);
+      setBuilt((p) => (p.join() === made.join() ? p : made));
       setWorks((store.works ?? []).map((w) => ({ name: WORKS[w.kind].ar, does: WORKS[w.kind].does, done: w.done })));
       // only what has been carried in is counted
       const m = store.mats ?? {};
@@ -159,6 +170,15 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
                 ))}
               </div>
             </div>
+            {built.length > 0 && (
+              <ul dir="rtl" lang="ar" className="space-y-0.5 text-[10px]">
+                {built.map((w) => (
+                  <li key={w[0]}>
+                    <b>{w[0]}</b> · {w[1]}
+                  </li>
+                ))}
+              </ul>
+            )}
             {works.length > 0 && (
               <ul dir="rtl" className="max-h-24 overflow-y-auto space-y-0.5 text-[10px]">
                 {works.map((w) => (

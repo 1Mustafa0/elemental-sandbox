@@ -1,3 +1,6 @@
+import { isNight } from './humanTown';
+import { hallBuilt, HALL_ROWS, HALL_WIDE } from './humanPurpose';
+import { PART } from './plantShape';
 import { depthAt, incline } from './humanDig';
 import { undermined } from './humanCollapse';
 /**
@@ -291,7 +294,7 @@ export function drawGraves(ctx: CanvasRenderingContext2D, store: { graves?: Arra
  * Cobbles laid along the street. The farmland is left as earth, and so is anywhere that is no
  * longer solid ground (dug, flooded or bridged).
  */
-export function drawRoad(c: Ctx, grid: Grid, store: Store, sx: number, sy: number): void {
+export function drawRoad(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
   const r = store.road;
   if (!r?.laid) return;
   const f = store.field;
@@ -305,6 +308,20 @@ export function drawRoad(c: Ctx, grid: Grid, store: Store, sx: number, sy: numbe
     box(c, '#4b4e57', x, r.floor, 1, 1);
     box(c, x % 2 ? '#a7abb4' : '#8f939d', x + 0.08, r.floor, 0.84, 0.45);
     box(c, x % 2 ? '#7f838d' : '#999da7', x + (x % 2 ? 0.55 : 0.1), r.floor + 0.55, 0.55, 0.38);
+    // lamp posts go up along the paved stretch, lit after dark
+    if ((x - r.x0) % 34 === 12 && grid.type[(r.floor - 9) * grid.width + x] === MAT.EMPTY) {
+      const night = isNight(tick);
+      if (night) {
+        c.fillStyle = 'rgba(255,196,100,0.16)';
+        c.beginPath();
+        c.arc(x + 0.5, r.floor - 10.5, 6, 0, Math.PI * 2);
+        c.fill();
+      }
+      box(c, '#3d4048', x + 0.3, r.floor - 10, 0.4, 10);
+      box(c, '#3d4048', x - 0.3, r.floor - 0.8, 1.6, 0.8);
+      box(c, night ? '#ffd27a' : '#c9d3df', x - 0.2, r.floor - 11.6, 1.4, 1.6);
+      box(c, '#2b2e36', x - 0.45, r.floor - 12.1, 1.9, 0.5);
+    }
   }
   c.restore();
 }
@@ -370,6 +387,46 @@ export function drawLogPile(c: Ctx, grid: Grid, store: Store, sx: number, sy: nu
       dot(c, '#6b4423', x, y, 1);
       dot(c, '#d9ab6b', x, y, 0.6);
     }
+  }
+  c.restore();
+}
+
+/** Bridges get a handrail and posts, and the pavilion its pennant and lamp, once they are whole. */
+export function drawCarpentry(c: Ctx, grid: Grid, people: Entity[], tick: number, sx: number, sy: number): void {
+  c.save();
+  c.scale(sx, sy);
+  const w = grid.width;
+  const plank = (i: number) => grid.type[i] === MAT.WOOD && grid.seed[i] === PART.PLANK;
+  for (let i = grid.type.indexOf(MAT.WOOD); i >= 0; i = grid.type.indexOf(MAT.WOOD, i + 1)) {
+    if (!plank(i) || (i % w > 0 && plank(i - 1))) continue;
+    let n = 1;
+    while ((i % w) + n < w && plank(i + n)) n++;
+    if (n < 4) continue;
+    const x = i % w;
+    const y = (i / w) | 0;
+    box(c, '#c8a46a', x, y - 3.6, n, 0.4);
+    for (let k = 0; k < n; k += 3) box(c, '#8b6a45', x + k, y - 3.6, 0.45, 3.6);
+    box(c, '#8b6a45', x + n - 0.45, y - 3.6, 0.45, 3.6);
+  }
+  const seen = new Set<number>();
+  for (const e of people) {
+    const b = e.body;
+    if (!b || b.hallX === undefined || b.hallY === undefined || seen.has(b.hallX)) continue;
+    seen.add(b.hallX);
+    if (hallBuilt(grid, b.hallX, b.hallY) < HALL_ROWS) continue;
+    const mid = b.hallX + HALL_WIDE / 2;
+    const top = b.hallY - HALL_ROWS;
+    box(c, '#6b4a2e', mid - 0.15, top - 6, 0.3, 6);
+    c.fillStyle = '#2f7d8c';
+    c.beginPath();
+    c.moveTo(mid + 0.15, top - 6);
+    c.lineTo(mid + 4 + Math.sin(tick / 14) * 0.5, top - 5);
+    c.lineTo(mid + 0.15, top - 3.8);
+    c.fill();
+    const night = isNight(tick);
+    box(c, '#4a3a24', mid - 0.1, top + 2, 0.2, 1.4);
+    if (night) box(c, 'rgba(255,190,90,0.2)', mid - 2.4, top + 2, 4.8, 4.6);
+    box(c, night ? '#ffd27a' : '#8a6f4a', mid - 0.6, top + 3.4, 1.2, 1.4);
   }
   c.restore();
 }

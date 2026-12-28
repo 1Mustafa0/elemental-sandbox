@@ -1,7 +1,7 @@
 /** How each public building looks, in cell units, standing on its floor row. */
 import { MAT } from '../types/sandbox';
 import type { Grid } from './grid';
-import type { Store } from './humanTown';
+import { isNight, type Store } from './humanTown';
 import { WORKS, type Work, type WorkKind } from './humanWorks';
 
 type Ctx = CanvasRenderingContext2D;
@@ -169,6 +169,70 @@ const DRAW: Record<WorkKind, (c: Ctx, x: number, f: number, tick: number) => voi
   },
 };
 
+/** Courses of tiles down a gable roof, so it reads as laid and not as one sheet. */
+const tiles = (c: Ctx, x0: number, x1: number, eaves: number, ridge: number) => {
+  const mid = (x0 + x1) / 2;
+  for (let y = eaves - 1; y > ridge + 0.6; y -= 1.1) {
+    const half = ((x1 - x0) / 2) * ((y - ridge) / (eaves - ridge));
+    line(c, 'rgba(40,18,14,0.4)', 0.16, mid - half, y, mid + half, y);
+    for (let x = mid - half + 0.7 + (Math.round(y) % 2) * 0.6; x < mid + half; x += 1.4) line(c, 'rgba(40,18,14,0.3)', 0.12, x, y, x, y - 1);
+  }
+  line(c, 'rgba(255,230,190,0.55)', 0.3, x0, eaves, mid, ridge, x1, eaves);
+};
+/** A framed window: dark by day, lamp-lit with a soft spill of light at night. */
+const pane = (c: Ctx, x: number, y: number, lit: boolean) => {
+  if (lit) dot(c, 'rgba(255,190,90,0.18)', x + 0.9, y + 1, 2.6);
+  box(c, '#4a2c1c', x - 0.25, y - 0.25, 2.3, 2.5);
+  box(c, lit ? '#ffd27a' : '#2b3550', x, y, 1.8, 2);
+  box(c, '#4a2c1c', x + 0.82, y, 0.16, 2);
+  box(c, '#4a2c1c', x, y + 0.92, 1.8, 0.16);
+  box(c, '#c9b79a', x - 0.5, y + 2.2, 2.8, 0.35);
+};
+
+/** What finishes each building off: tiles, windows, and the odds and ends of the trade kept there. */
+const TRIM: Partial<Record<WorkKind, (c: Ctx, x: number, f: number, night: boolean) => void>> = {
+  healer: (c, x, f, night) => {
+    pane(c, x + 7.8, f - 3.6, night);
+    for (const k of [11.2, 12.6]) {
+      box(c, '#b86b45', x + k, f - 1, 0.9, 1);
+      dot(c, '#5fa85a', x + k + 0.45, f - 1.4, 0.65);
+    }
+  },
+  granary: (c, x, f) => {
+    tiles(c, x, x + 10, f - 13, f - 17);
+    for (const k of [-0.2, 1]) line(c, '#8b6a45', 0.22, x + k, f, x + k + 2.6, f - 6.5);
+    for (let k = 1; k < 6; k++) line(c, '#8b6a45', 0.2, x - 0.2 + k * 0.45, f - k * 1.05, x + 1 + k * 0.45, f - k * 1.05);
+  },
+  bakery: (c, x, f, night) => {
+    tiles(c, x - 0.6, x + 8.6, f - 8.8, f - 13);
+    pane(c, x + 5.2, f - 4.2, night);
+  },
+  market: (c, x, f, night) => {
+    for (const k of [4, 11.6]) {
+      line(c, '#4a3a24', 0.15, x + k, f - 9, x + k, f - 7.8);
+      if (night) dot(c, 'rgba(255,190,90,0.22)', x + k, f - 7.2, 2.2);
+      box(c, night ? '#ffd27a' : '#8a6f4a', x + k - 0.45, f - 7.8, 0.9, 1.1);
+    }
+  },
+  smithy: (c, x, f, night) => {
+    pane(c, x + 6.8, f - 7.4, night);
+    for (let k = 0; k < 3; k++) line(c, '#565a63', 0.3, x + 9.6 + k * 0.7, f - 9, x + 9.6 + k * 0.7, f - 6.6);
+    box(c, '#6b4a2e', x + 9.2, f - 9.4, 2.6, 0.4);
+  },
+  school: (c, x, f, night) => {
+    tiles(c, x, x + 15, f - 11, f - 16);
+    pane(c, x + 2.6, f - 7.6, night);
+    pane(c, x + 10.6, f - 7.6, night);
+  },
+  tower: (c, x, f, night) => {
+    pane(c, x + 3.1, f - 10, night);
+    if (night) dot(c, 'rgba(255,190,90,0.25)', x + 4, f - 21.5, 3.4);
+    dot(c, night ? '#ffd27a' : '#8a6f4a', x + 4, f - 21.5, 0.8);
+  },
+};
+/** Built of walls, so it stands on a footing of laid stones. */
+const FOOTED: ReadonlySet<WorkKind> = new Set(['healer', 'potter', 'bakery', 'smithy', 'school', 'tower']);
+
 /** Keep the paint to open air, so that walls, trees and heaps stay in front of the building. */
 function behindTheWorld(c: Ctx, grid: Grid, w: Work): void {
   const { wide, tall } = WORKS[w.kind];
@@ -199,7 +263,14 @@ function one(c: Ctx, grid: Grid, w: Work, tick: number): void {
     c.clip();
   }
   if (w.back) c.globalAlpha = 0.85;
+  box(c, 'rgba(20,12,8,0.28)', w.x - 0.8, w.floor - 0.5, spec.wide + 1.6, 0.5);
   DRAW[w.kind](c, w.x, w.floor, tick);
+  if (FOOTED.has(w.kind)) {
+    const wide = w.kind === 'healer' ? 11 : w.kind === 'tower' ? 6 : w.kind === 'school' ? spec.wide : 8;
+    const from = w.x + (w.kind === 'healer' || w.kind === 'tower' ? 1 : 0);
+    for (let k = 0; k < wide; k += 1.5) box(c, (k / 1.5) % 2 ? '#8f8a86' : '#a6a09a', from + k, w.floor - 0.8, 1.35, 0.8);
+  }
+  TRIM[w.kind]?.(c, w.x, w.floor, isNight(tick));
   c.restore();
   if (w.done < 1) {
     const top = w.floor - spec.tall;

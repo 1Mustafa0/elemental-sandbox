@@ -415,7 +415,10 @@ export function thinkHuman(
   const lean = (pts[HEAD].x - pelvis.x) * a.ux + (pts[HEAD].y - pelvis.y) * a.uy;
   if (grounded && lean < 4.2) return 0;
   // the old take their time
-  const pace = (b.alarm !== undefined && built(storeOf(grid), 'tower') ? 1.2 : 1) * (b.health < 35 ? 0.45 : b.health < 70 ? 0.7 : 1) * (stageOf(b) === 'Elder' ? 0.8 : 1);
+  // setts underfoot: everybody gets along faster on the paved street
+  const road = storeOf(grid).road;
+  const paved = road?.laid && pelvis.x >= road.x0 && pelvis.x < road.x0 + road.laid && Math.abs(pelvis.y + 6 - road.floor) < 4 ? 1.3 : 1;
+  const pace = paved * (b.alarm !== undefined && built(storeOf(grid), 'tower') ? 1.2 : 1) * (b.health < 35 ? 0.45 : b.health < 70 ? 0.7 : 1) * (stageOf(b) === 'Elder' ? 0.8 : 1);
   const rushing = plan === 'walk' && inAHurry(b);
   if ((running || rushing) && b.health >= 35) {
     // running takes it out of a person
