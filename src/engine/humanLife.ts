@@ -1,5 +1,5 @@
 import { mendJob, mendStroke } from './humanCollapse';
-import { face, incline, inMine, strike } from './humanDig';
+import { face, incline, inMine, mineHead, piled, porterLoad, strike } from './humanDig';
 import { orderStroke } from './humanChief';
 import { SOLVE_BEAT, canCut, cutWay, obstacle } from './humanSolve';
 import { attendFuneral } from './humanBurial';
@@ -21,7 +21,7 @@ import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './human
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
 import { built as builtWork, RAWS, SEAM, foodRoom, has, isSeam, known, nextTech, record, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'raise' | 'deliver' | 'mend' | 'order';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -588,6 +588,15 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     const out = incline(grid)!.x - 6;
     if (canWalk(grid, x, out, y) && pick('climb', out)) return;
   }
+  b.cart = b.size === undefined && has(store, 'wheel');
+  // ore off the face is put down at the mine mouth, and the digger goes back to digging
+  if (b.haul && b.mined && pick('drop', mineHead(grid))) return;
+  const stores = store.x >= 0 ? store.x : door;
+  if (b.cargo && stores >= 0 && thirst < 70 && hunger < 70 && pick('haul', stores)) return;
+  // the porter: one at a time takes the heap at the mine down to the store
+  if (b.size === undefined && !b.haul && !b.cargo && stores >= 0 && thirst <= 45 && hunger <= 45 && !b.night && (piled(grid) >= porterLoad(!!b.cart) || (piled(grid) > 0 && !people.some((e) => e.body?.goal === 'tunnel'))) && !people.some((e) => e.id !== ent.id && (e.body?.goal === 'cart' || e.body?.cargo))) {
+    if (canWalk(grid, x, mineHead(grid), y) && pick('cart', mineHead(grid))) return;
+  }
   // what the chief has asked for: three hands at most, and none who cannot walk there
   if (store.orders?.length && thirst < 90 && hunger < 90 && people.filter((e) => e.id !== ent.id && e.body?.goal === 'order').length < 3) {
     const order = store.orders.find((o) => (o.act === 'goto' && o.person !== undefined ? o.person === ent.id : o.person !== ent.id) && canWalk(grid, x, o.x, y));
@@ -740,7 +749,7 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   // digging: the step wanted next needs ore, and none lies open, so it has to be cut for
   if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 3) {
     const wanted = nextTech(store, store.marks?.season ?? '', () => true);
-    const ore = wanted && ORES.find((r) => short(store, wanted, r) > 0 && seek(grid, x, y, skip, isSeam(r), grid.width) < 0);
+    const ore = wanted && ORES.find((r) => short(store, wanted, r) > (store.pile?.[r] ?? 0) && seek(grid, x, y, skip, isSeam(r), grid.width) < 0);
     const k = ore ? face(grid) : -1;
     if (k >= 0) {
       const stand = incline(grid)!.x + k - 2;
@@ -1021,6 +1030,29 @@ export function liveLife(
     }
     return 'stay';
   }
+  if (goal === 'drop') {
+    const store = storeOf(grid);
+    if (b.haul) (store.pile ??= {})[b.haul.kind] = (store.pile[b.haul.kind] ?? 0) + b.haul.n;
+    b.haul = undefined;
+    b.mined = undefined;
+    b.goal = undefined;
+    return 'stay';
+  }
+  if (goal === 'cart') {
+    const pile = (storeOf(grid).pile ??= {});
+    let room = porterLoad(!!b.cart);
+    const load: Partial<Record<string, number>> = {};
+    for (const raw of Object.keys(pile)) {
+      const n = Math.min(room, pile[raw]!);
+      if (n <= 0) continue;
+      load[raw] = n;
+      pile[raw]! -= n;
+      room -= n;
+    }
+    if (Object.keys(load).length) b.cargo = load;
+    b.goal = undefined;
+    return 'stay';
+  }
   if (goal === 'climb') {
     b.goal = undefined;
     return 'stay';
@@ -1064,7 +1096,7 @@ export function liveLife(
     const pile = storeOf(grid);
     if (raw === 'wood' && (pile.logs ?? 0) >= 2 && Math.abs(x - (pile.logAt ?? -99)) <= 6) {
       // cut timber is shouldered and carried to the camp
-      const n = Math.min(pile.logs!, 2 + (b.metal ?? 0) + known(pile, 'wheel'));
+      const n = Math.min(pile.logs!, 2 + (b.metal ?? 0) + 3 * known(pile, 'wheel'));
       pile.logs! -= n;
       b.haul = { kind: 'wood', n };
       b.goal = undefined;
@@ -1090,7 +1122,7 @@ export function liveLife(
         grid.wakeCell(cx, cy);
       }
       const seam = raw !== 'wood' && raw !== 'stone';
-      b.haul = { kind: raw, n: 2 + (b.metal ?? 0) + known(storeOf(grid), 'wheel') + (seam ? known(storeOf(grid), 'props') : 0) };
+      b.haul = { kind: raw, n: 2 + (b.metal ?? 0) + 3 * known(storeOf(grid), 'wheel') + (seam ? known(storeOf(grid), 'props') : 0) };
       practise(b, 'craft', 0.3);
     }
     b.goal = undefined;
@@ -1102,6 +1134,11 @@ export function liveLife(
       (store.mats ??= {})[b.haul.kind] = (store.mats[b.haul.kind] ?? 0) + b.haul.n;
       record(store, b.haul.kind as Raw, b.haul.n);
     }
+    for (const [raw, n] of Object.entries(b.cargo ?? {})) {
+      (store.mats ??= {})[raw] = (store.mats[raw] ?? 0) + n!;
+      record(store, raw as Raw, n!);
+    }
+    b.cargo = undefined;
     b.haul = undefined;
     b.goal = undefined;
     return 'stay';

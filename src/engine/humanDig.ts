@@ -60,6 +60,7 @@ export function strike(grid: Grid, rng: XorShift32, b: BodyState, k: number): bo
       // one kind to a basket: another sort waits for the next trip
       if (b.haul && b.haul.kind !== ore) return true;
       b.haul = { kind: ore, n: (b.haul?.n ?? 0) + 1 };
+      b.mined = true;
     }
     grid.setCell(x, y, MAT.EMPTY, rng);
     grid.wakeCell(x, y);
@@ -67,3 +68,11 @@ export function strike(grid: Grid, rng: XorShift32, b: BodyState, k: number): bo
   }
   return (b.haul?.n ?? 0) >= basket;
 }
+
+/** Where the diggers leave what they bring up, on the gallery floor just short of the incline. */
+export const mineHead = (grid: Grid): number => (incline(grid)?.x ?? 0) - 6;
+
+export const piled = (grid: Grid): number => Object.values(storeOf(grid).pile ?? {}).reduce<number>((n, v) => n + (v ?? 0), 0);
+
+/** What one trip from the mine can take: an armful, or a cartload once there are wheels. */
+export const porterLoad = (cart: boolean): number => (cart ? 16 : 6);

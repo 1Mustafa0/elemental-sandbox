@@ -358,6 +358,12 @@ export interface BodyState {
   sheaf?: number;
   /** What the mending in hand is: wreckage carried off, or earth for a hole. */
   mending?: 'clear' | 'fill';
+  /** The haul was cut in the mine, and goes to the pile at its mouth. */
+  mined?: boolean;
+  /** A porter's mixed load from the mine to the store. */
+  cargo?: Partial<Record<string, number>>;
+  /** Pushes a handcart: the village knows the wheel. */
+  cart?: boolean;
   /** Ticks left standing still for the healer. */
   treated?: number;
   /** Bouts of searching done at the rock face. */

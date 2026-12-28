@@ -369,6 +369,27 @@ export function drawDig(c: Ctx, grid: Grid, sx: number, sy: number): void {
   c.restore();
 }
 
+/** Ore heaped at the mine mouth, waiting for the porter. */
+export function drawOrePile(c: Ctx, grid: Grid, store: Store, sx: number, sy: number): void {
+  const cut = incline(grid);
+  const lumps = Object.entries(store.pile ?? {}).flatMap(([raw, n]) => Array<string>(Math.ceil((n ?? 0) / 2)).fill(raw));
+  if (!cut || !lumps.length) return;
+  const tint: Record<string, string> = { clay: '#b9774f', coal: '#2f2f36', copper: '#c9773d', iron: '#8d99ae' };
+  c.save();
+  c.scale(sx, sy);
+  lumps.slice(0, 21).forEach((raw, k) => {
+    // a cone: six on the floor, then five, four, and so on up
+    let row = 0;
+    let at = k;
+    while (at >= 6 - row) at -= 6 - row++;
+    c.fillStyle = tint[raw] ?? '#a3a0a8';
+    c.beginPath();
+    c.arc(cut.x - 9 + row * 0.55 + at * 1.15, cut.floor - 0.7 - row * 1.05, 0.75, 0, Math.PI * 2);
+    c.fill();
+  });
+  c.restore();
+}
+
 /** Felled timber waiting where it was cut, stacked end on. */
 export function drawLogPile(c: Ctx, grid: Grid, store: Store, sx: number, sy: number): void {
   const n = store.logs ?? 0;

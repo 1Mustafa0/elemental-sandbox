@@ -44,6 +44,18 @@ function drawLoad(ctx: CanvasRenderingContext2D, kind: string, many: number, x: 
   }
 }
 
+/** A handcart pushed ahead: handles to the hands, a tray heaped with the load, one wheel. */
+function drawCart(ctx: CanvasRenderingContext2D, lumps: string[], hand: { x: number; y: number }, ground: number, dir: number, s: number, ink: number): void {
+  const at = (d: number) => hand.x + dir * s * d;
+  const floor = ground + s * 0.3;
+  const bed = floor - s * 2.1;
+  limb(ctx, [{ x: hand.x, y: hand.y }, { x: at(2), y: bed }], s * 0.35, '#8b5a2b', ink);
+  lumps.slice(0, 7).forEach((kind, k) => dot(ctx, at(2.6 + (k % 4) * 1.05 + (k > 3 ? 0.5 : 0)), bed - s * (k > 3 ? 1.9 : 1), s * 0.7, kind === 'wood' ? '#8b5a2b' : LUMP[kind] ?? '#a3a0a8', ink * 0.6));
+  limb(ctx, [{ x: at(1.8), y: bed }, { x: at(6.8), y: bed }], s * 1.1, '#a5793f', ink);
+  dot(ctx, at(5), floor - s * 0.95, s * 1.15, '#4a2c1c', ink);
+  dot(ctx, at(5), floor - s * 0.95, s * 0.35, '#c9ced8', ink * 0.4);
+}
+
 /** What each trade wears. */
 const OUTFITS = {
   healer: { shirt: '#f4f6f8', pants: '#8fa3b8', hat: '#ffffff' },
@@ -385,14 +397,18 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   }
   // whatever is being carried is held out in front, as much of it as there is
   if (!dead && !b.panic && !b.bucket && b.act !== 'sleep' && b.act !== 'work') {
-    const load = b.haul ? { kind: b.haul.kind as string, n: b.haul.n }
+    const cargo = Object.entries(b.cargo ?? {});
+    const load = cargo.length ? { kind: cargo[0][0], n: cargo.reduce((n, c) => n + c[1]!, 0) }
+      : b.haul ? { kind: b.haul.kind as string, n: b.haul.n }
       : b.goal === 'mend' ? { kind: b.mending === 'clear' ? 'wood' : 'earth', n: 8 }
       : (b.sheaf ?? 0) > 0 ? { kind: 'grain', n: b.sheaf! }
       : (b.wood ?? 0) > 0 ? { kind: 'wood', n: b.wood! }
       : (b.stone ?? 0) > 0 ? { kind: 'stone', n: b.stone! }
       : (b.food ?? 0) > 0 ? { kind: 'food', n: b.food! }
       : undefined;
-    if (load) {
+    if (load && b.cart && (b.haul || b.cargo)) {
+      drawCart(ctx, cargo.length ? cargo.flatMap(([kind, n]) => Array<string>(Math.ceil(n! / 3)).fill(kind)) : Array<string>(Math.min(6, Math.ceil(load.n / 2))).fill(load.kind), P[H_R_HAND], Math.max(...P.map((p) => p.y)), dir, s, ink);
+    } else if (load) {
       const cx = (P[H_L_HAND].x + P[H_R_HAND].x) / 2 + dir * s * 1.3;
       const cy = (P[H_L_HAND].y + P[H_R_HAND].y) / 2 - s * 0.5;
       drawLoad(ctx, load.kind, Math.min(3, Math.ceil(load.n / 4)), cx, cy, s, ink);
@@ -472,7 +488,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   }
   // what this person is up to
   // danger shows before anything else, so there is time to help
-  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', pave: '🧱', raise: '🏗️', mend: '🕳️', order: '👑', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', repair: '🔨', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', pave: '🧱', raise: '🏗️', mend: '🕳️', drop: '⛏️', cart: '🛒', order: '👑', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

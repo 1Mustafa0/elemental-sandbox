@@ -80,6 +80,9 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       const made: string[][] = [];
       if (homes.size) made.push([`🏠 ${homes.size} بيوت`, 'نوم في الدفا وصحة بترجع']);
       if (laid) made.push([`🛣️ رصف ${laid}%`, 'المشي عليه أسرع، وعليه عواميد نور']);
+      const waiting = RAWS.filter((r) => store.pile?.[r]).map((r) => `${store.pile![r]} ${RAW_AR[r]}`);
+      if (waiting.length) made.push(['⛏️ عند المنجم', `${waiting.join('، ')} مستني النقل`]);
+      if (has(store, 'wheel')) made.push(['🛒 عربية اليد', 'حمولة أكبر في النقل']);
       if (store.x >= 0) made.push(['⛺ السرادق', 'مكان المخزن وتجمّع القرية']);
       setBuilt((p) => (p.join() === made.join() ? p : made));
       setWorks((store.works ?? []).map((w) => ({ name: WORKS[w.kind].ar, does: WORKS[w.kind].does, done: w.done })));
