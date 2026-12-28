@@ -1,5 +1,5 @@
 import { mendJob, mendStroke } from './humanCollapse';
-import { face, incline, inMine, mineHead, piled, porterLoad, strike } from './humanDig';
+import { buried, face, incline, inMine, mineHead, piled, porterLoad, strike } from './humanDig';
 import { orderStroke } from './humanChief';
 import { SOLVE_BEAT, canCut, cutWay, obstacle } from './humanSolve';
 import { attendFuneral } from './humanBurial';
@@ -256,6 +256,9 @@ const isQuarry = (grid: Grid, i: number): boolean => {
 const isRock = (grid: Grid, i: number): boolean => isStone(grid, i) || isQuarry(grid, i);
 
 /** First cell of column x, within reach of someone whose pelvis is at y, that satisfies `want`. */
+/** Only what can be got at from where people walk. */
+const open = (want: (g: Grid, i: number) => boolean) => (g: Grid, i: number): boolean => want(g, i) && !buried(g, i);
+
 function inColumn(grid: Grid, x: number, y: number, want: (g: Grid, i: number) => boolean): number {
   if (x < 0 || x >= grid.width) return -1;
   const top = Math.max(0, y - 7);
@@ -747,12 +750,13 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     if (pick('pave', road.x0 + (road.laid ?? 0))) return;
   }
   // digging: the step wanted next needs ore, and none lies open, so it has to be cut for
-  if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 3) {
+  if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 2) {
     const wanted = nextTech(store, store.marks?.season ?? '', () => true);
-    const ore = wanted && ORES.find((r) => short(store, wanted, r) > (store.pile?.[r] ?? 0) && seek(grid, x, y, skip, isSeam(r), grid.width) < 0);
+    const ore = wanted && ORES.find((r) => short(store, wanted, r) > (store.pile?.[r] ?? 0) && seek(grid, x, y, skip, open(isSeam(r)), grid.width) < 0);
     const k = ore ? face(grid) : -1;
     if (k >= 0) {
-      const stand = incline(grid)!.x + k - 2;
+      // two at most, and the second keeps a pace behind so they are not on top of each other
+      const stand = incline(grid)!.x + k - 2 - (people.some((e) => e.id !== ent.id && e.body?.goal === 'tunnel') ? 3 : 0);
       if (canWalk(grid, x, stand, y) && pick('tunnel', stand)) return;
     }
   }
@@ -765,7 +769,7 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       const at: Partial<Record<Raw, number>> = {};
       const find = (raw: Raw): number =>
         // timber already cut counts as wood to be had
-        raw === 'wood' && (store.logs ?? 0) >= 2 ? store.logAt ?? x : (at[raw] ??= seek(grid, x, y, skip, raw === 'wood' ? isTimber : raw === 'stone' ? isRock : isSeam(raw),
+        raw === 'wood' && (store.logs ?? 0) >= 2 ? store.logAt ?? x : (at[raw] ??= seek(grid, x, y, skip, raw === 'wood' ? isTimber : open(raw === 'stone' ? isRock : isSeam(raw)),
           // everyone knows where the mine is, however far
           grid.width));
       const next = nextTech(store, store.marks?.season ?? '', (raw) => find(raw) >= 0);
@@ -1092,7 +1096,7 @@ export function liveLife(
   }
   if (goal === 'mine') {
     const raw = (b.seeking ?? 'wood') as Raw;
-    const want = raw === 'wood' ? isTimber : raw === 'stone' ? isRock : isSeam(raw);
+    const want = raw === 'wood' ? isTimber : open(raw === 'stone' ? isRock : isSeam(raw));
     const pile = storeOf(grid);
     if (raw === 'wood' && (pile.logs ?? 0) >= 2 && Math.abs(x - (pile.logAt ?? -99)) <= 6) {
       // cut timber is shouldered and carried to the camp

@@ -25,6 +25,17 @@ export const depthAt = (k: number): number => Math.min(DEEPEST, (k >> 1) + 1);
 
 const solidCell = (grid: Grid, i: number): boolean => MAT_STATE[grid.type[i]] === STATE_SOLID || MAT_STATE[grid.type[i]] === STATE_POWDER;
 
+/**
+ * Rock and ore under the gallery floor where the incline runs. It is only got at by cutting down
+ * to it from the face, never picked out from up on top.
+ */
+export function buried(grid: Grid, i: number): boolean {
+  const cut = incline(grid);
+  if (!cut) return false;
+  const x = i % grid.width;
+  return x >= cut.x - 2 && x < cut.x + cut.long + 2 && ((i / grid.width) | 0) >= cut.floor;
+}
+
 /** The first column still to be cut, or -1 once the incline is finished. */
 export function face(grid: Grid): number {
   const cut = incline(grid);
@@ -50,7 +61,7 @@ const ORE_OF = new Map<number, Raw>((Object.entries(SEAM) as Array<[Raw, number]
 export function strike(grid: Grid, rng: XorShift32, b: BodyState, k: number): boolean {
   const cut = incline(grid)!;
   const x = cut.x + k;
-  const basket = 4 + (b.metal ?? 0);
+  const basket = 8 + 2 * (b.metal ?? 0);
   let blows = 5 + 2 * (b.metal ?? 0);
   for (let y = cut.floor; y < Math.min(grid.height, cut.floor + depthAt(k)) && blows > 0; y++) {
     const i = y * grid.width + x;
