@@ -1,4 +1,4 @@
-import { SEAM } from './techTree';
+import { depthAt, incline } from './humanDig';
 import { undermined } from './humanCollapse';
 /**
  * Fine trimmings painted over what the villagers build: frames, shutters, shingles, chimneys,
@@ -336,22 +336,18 @@ export function drawMine(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
   c.restore();
 }
 
-/** The shafts sunk to veins that have been found: a lined hole from the street to the ore. */
-export function drawShafts(c: Ctx, grid: Grid, store: Store, sx: number, sy: number): void {
-  const floor = store.road?.floor ?? store.field?.floor;
-  if (floor === undefined) return;
+/** The cut-away mine reads as dark rock behind, held up by timber, not as open sky. */
+export function drawDig(c: Ctx, grid: Grid, sx: number, sy: number): void {
+  const cut = incline(grid);
+  if (!cut) return;
   c.save();
   c.scale(sx, sy);
-  for (const [raw, x] of Object.entries(store.found ?? {})) {
-    const id = SEAM[raw as keyof typeof SEAM];
-    if (x === undefined || id === undefined) continue;
-    let end = -1;
-    for (let y = 0; y < grid.height && end < 0; y++) if (grid.type[y * grid.width + x] === id) end = y;
-    if (end < 0) continue;
-    const top = Math.min(floor, end);
-    const long = Math.abs(end - floor);
-    box(c, 'rgba(20,14,10,0.55)', x - 1, top, 2.4, long);
-    for (let y = top; y < top + long; y += 3) box(c, '#8b6a45', x - 1.4, y, 3.2, 0.6);
+  for (let k = 0; k < cut.long; k++) {
+    const x = cut.x + k;
+    for (let y = cut.floor; y < Math.min(grid.height, cut.floor + depthAt(k)); y++) {
+      if (grid.type[y * grid.width + x] !== MAT.EMPTY) continue;
+      box(c, k % 9 === 4 ? 'rgba(122,86,50,0.85)' : (x * 5 + y * 3) % 11 ? '#2a1e1c' : '#35272a', x, y, 1.05, 1.05);
+    }
   }
   c.restore();
 }

@@ -1,3 +1,4 @@
+import { incline } from './humanDig';
 /**
  * Public buildings. Each comes with a step of the village's tree, goes up over a while where
  * there is open ground, and stands behind the people: it is drawn, not made of cells.
@@ -86,7 +87,10 @@ export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
   const busy = taken(store, people);
   // a home raised on the same ground has the better claim
   const homes = busy.length ? people.filter((e) => e.body!.home !== undefined).map((e) => e.body!.home!) : [];
-  const works = (store.works ??= []).filter((w) => !undermined(grid, w.x, w.floor, WORKS[w.kind].wide) && !homes.some((h) => w.x < h + 17 && w.x + WORKS[w.kind].wide > h));
+  // nothing is put up where the mine is going to be cut
+  const cut = incline(grid);
+  if (cut) busy.push([cut.x - 2, cut.x + cut.long + 2]);
+  const works = (store.works ??= []).filter((w) => !(cut && w.x + WORKS[w.kind].wide > cut.x - 2 && w.x < cut.x + cut.long) && !undermined(grid, w.x, w.floor, WORKS[w.kind].wide) && !homes.some((h) => w.x < h + 17 && w.x + WORKS[w.kind].wide > h));
   store.works = works;
   const rising = works.find((w) => w.done < 1);
   if (rising) {
@@ -107,6 +111,7 @@ export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
     }
     // behind the street: clear only of houses, the mill, the hall and its neighbours
     const solid = taken({ ...store, field: undefined, graves: [], hearth: undefined }, people);
+    if (cut) solid.push([cut.x - 2, cut.x + cut.long + 2]);
     for (const w of works) solid.push([w.x - 1, w.x + WORKS[w.kind].wide + 1]);
     const behind = plot(grid, solid, centre, floor, spec.wide, spec.tall, true);
     if (behind >= 0) {

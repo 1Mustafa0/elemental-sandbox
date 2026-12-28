@@ -37,9 +37,8 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
   rect(0, ground + soil, w - 1, h - 1, MAT.STONE);
   rect(0, ground, w - 1, ground + soil - 1, MAT.WET_SOIL);
 
-  // the river, with a bed of clay under its bank
+  // the river
   water(5, 40, 3);
-  rect(44, ground + 1, 57, ground + 4, MAT.CLAY);
 
   // meadow: wild food and flowers
   for (let k = 0; k < 6; k++) rect(56 + k * 3, ground - 2 - (k % 3), 56 + k * 3, ground - 1, MAT.GRASS);
@@ -95,14 +94,11 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
       if ((x * x) / (rx * rx) + (y * y) / (ry * ry) <= 1 && (x * 7 + y * 13 + 400) % 9 !== 0) rect(cx + sx, cy + y, cx + sx, cy + y, id);
     }
   };
-  // in the mountain over the gallery
-  vein(362, roof - 12, 8, 3, MAT.COAL);
-  vein(388, roof - 22, 6, 3, MAT.COPPER_ORE);
-  // and deeper, in the rock under the ground
-  vein(346, ground + 12, 8, 3, MAT.COAL);
-  vein(372, ground + 17, 7, 3, MAT.COPPER_ORE);
-  vein(398, ground + 24, 7, 3, MAT.IRON_ORE);
-  vein(210, ground + 22, 6, 2, MAT.COPPER_ORE);
+  // under the gallery floor, one below the other, along the line the miners will cut down
+  vein(353, ground + 1, 7, 2, MAT.CLAY);
+  vein(367, ground + 8, 8, 3, MAT.COAL);
+  vein(382, ground + 16, 8, 3, MAT.COPPER_ORE);
+  vein(397, ground + 23, 8, 3, MAT.IRON_ORE);
 
   for (const x of [90, 120, 150]) spawnEntity('walker', x, ground - 7);
 

@@ -1,4 +1,5 @@
 import { mendJob, mendStroke } from './humanCollapse';
+import { face, incline, inMine, strike } from './humanDig';
 import { orderStroke } from './humanChief';
 import { SOLVE_BEAT, canCut, cutWay, obstacle } from './humanSolve';
 import { attendFuneral } from './humanBurial';
@@ -20,7 +21,7 @@ import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './human
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
 import { built as builtWork, RAWS, SEAM, foodRoom, has, isSeam, known, nextTech, record, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'prospect' | 'raise' | 'deliver' | 'mend' | 'order';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'raise' | 'deliver' | 'mend' | 'order';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -193,34 +194,6 @@ function fellTree(grid: Grid, rng: XorShift32, start: number): number {
 
 const ORES: Raw[] = ['clay', 'coal', 'copper', 'iron'];
 
-/** The first cell of a vein within a few columns of x, at whatever depth, or -1. */
-export function veinAt(grid: Grid, x: number, raw: Raw): number {
-  const id = SEAM[raw];
-  if (id === undefined) return -1;
-  for (let y = 0; y < grid.height; y++) {
-    for (let cx = Math.max(0, x - 5); cx <= Math.min(grid.width - 1, x + 5); cx++) if (grid.type[y * grid.width + cx] === id) return y * grid.width + cx;
-  }
-  return -1;
-}
-
-/** The column over (or under) the nearest vein nobody has found yet, or -1 if the land holds none. */
-function buried(grid: Grid, from: number, raw: Raw): number {
-  const id = SEAM[raw];
-  if (id === undefined) return -1;
-  let best = -1;
-  for (let i = grid.type.indexOf(id); i >= 0; i = grid.type.indexOf(id, i + 1)) {
-    const x = i % grid.width;
-    if (best < 0 || Math.abs(x - from) < Math.abs(best - from)) best = x;
-  }
-  return best;
-}
-
-/** A shaft that has been sunk to a vein, while there is still something down it. */
-function shaft(grid: Grid, raw: Raw): number {
-  const x = storeOf(grid).found?.[raw];
-  return x !== undefined && veinAt(grid, x, raw) >= 0 ? x : -1;
-}
-
 const standingAt = (grid: Grid, kind: string): boolean => builtWork(storeOf(grid), kind);
 
 /** How much cut timber someone shoulders at once. */
@@ -327,7 +300,24 @@ function isWall(grid: Grid, x: number, y: number): boolean {
 export function canWalk(grid: Grid, from: number, to: number, y: number): boolean {
   const step = to > from ? 1 : -1;
   if (Math.abs(to - from) <= 2) return true;
+  const cut = incline(grid);
+  if (cut && (from >= cut.x - 2 || to >= cut.x - 2)) return canTread(grid, from, to, y);
   for (let x = from + step * 2; (to - x) * step > 0; x += step) if (isWall(grid, x, y)) return false;
+  return true;
+}
+
+/** The same, over ground that rises and falls a few rows at a time, as the mine incline does. */
+function canTread(grid: Grid, from: number, to: number, y: number): boolean {
+  const step = to > from ? 1 : -1;
+  let level = y;
+  for (let x = from + step; (to - x) * step > 0; x += step) {
+    let up = 0;
+    while (up <= 3 && isWall(grid, x, level - up)) up++;
+    if (up > 3) return false;
+    level -= up;
+    // down to whatever there is to stand on
+    for (let down = 0; down < 3 && level < grid.height - 1 && !isWall(grid, x, level + 1); down++) level++;
+  }
   return true;
 }
 
@@ -593,6 +583,11 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   // the order that keeps someone alive: warmth first, then water, food and only then rest
   if (b.chilled && door >= 0 && pick('shelter', door)) return;
   const store = storeOf(grid);
+  // nobody goes hungry at the bottom of the mine: up and out first
+  if ((thirst > 45 || hunger > 55 || b.night) && !b.haul && inMine(grid, x, y)) {
+    const out = incline(grid)!.x - 6;
+    if (canWalk(grid, x, out, y) && pick('climb', out)) return;
+  }
   // what the chief has asked for: three hands at most, and none who cannot walk there
   if (store.orders?.length && thirst < 90 && hunger < 90 && people.filter((e) => e.id !== ent.id && e.body?.goal === 'order').length < 3) {
     const order = store.orders.find((o) => (o.act === 'goto' && o.person !== undefined ? o.person === ent.id : o.person !== ent.id) && canWalk(grid, x, o.x, y));
@@ -742,15 +737,14 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   if (road && b.job === 'builder' && has(store, 'paving') && (road.laid ?? 0) <= road.x1 - road.x0 && thirst <= 45 && hunger <= 45 && !b.night) {
     if (pick('pave', road.x0 + (road.laid ?? 0))) return;
   }
-  // searching: the step wanted next needs something that lies hidden in the ground
-  if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night) {
+  // digging: the step wanted next needs ore, and none lies open, so it has to be cut for
+  if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 3) {
     const wanted = nextTech(store, store.marks?.season ?? '', () => true);
-    for (const ore of ORES) {
-      if (!wanted || short(store, wanted, ore) <= 0 || shaft(grid, ore) >= 0 || seek(grid, x, y, skip, isSeam(ore), grid.width) >= 0) continue;
-      const spot = buried(grid, store.mine?.x0 ?? x, ore);
-      if (spot < 0 || !canWalk(grid, x, spot, y)) continue;
-      b.seeking = ore;
-      if (pick('prospect', spot)) return;
+    const ore = wanted && ORES.find((r) => short(store, wanted, r) > 0 && seek(grid, x, y, skip, isSeam(r), grid.width) < 0);
+    const k = ore ? face(grid) : -1;
+    if (k >= 0) {
+      const stand = incline(grid)!.x + k - 2;
+      if (canWalk(grid, x, stand, y) && pick('tunnel', stand)) return;
     }
   }
   // learning: fetch what the next step of the tree is short of, a couple of people at a time
@@ -760,15 +754,11 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       if (pick('haul', camp)) return;
     } else if (b.size === undefined && people.filter((e) => e.id !== ent.id && (e.body?.goal === 'mine' || e.body?.goal === 'haul')).length < 2) {
       const at: Partial<Record<Raw, number>> = {};
-      const look = (raw: Raw): number =>
+      const find = (raw: Raw): number =>
         // timber already cut counts as wood to be had
         raw === 'wood' && (store.logs ?? 0) >= 2 ? store.logAt ?? x : (at[raw] ??= seek(grid, x, y, skip, raw === 'wood' ? isTimber : raw === 'stone' ? isRock : isSeam(raw),
           // everyone knows where the mine is, however far
           grid.width));
-      const find = (raw: Raw): number => {
-        const open = look(raw);
-        return open >= 0 || raw === 'wood' || raw === 'stone' ? open : shaft(grid, raw);
-      };
       const next = nextTech(store, store.marks?.season ?? '', (raw) => find(raw) >= 0);
       const want = next && RAWS.find((r) => short(store, next, r) > 0);
       if (want) {
@@ -1031,16 +1021,21 @@ export function liveLife(
     }
     return 'stay';
   }
-  if (goal === 'prospect') {
-    b.act = 'work';
-    if (beat % workBeat(b, 'craft', 34) === 0 && (b.prospect = (b.prospect ?? 0) + 1) >= 30) {
-      b.prospect = 0;
-      const raw = (b.seeking ?? 'coal') as Raw;
-      if (veinAt(grid, Math.round(b.to), raw) >= 0) {
-        (storeOf(grid).found ??= {})[raw] = Math.round(b.to);
-        b.idea = 600;
-      }
+  if (goal === 'climb') {
+    b.goal = undefined;
+    return 'stay';
+  }
+  if (goal === 'tunnel') {
+    const k = face(grid);
+    // the face has moved on, or there is nothing left to cut
+    if (k < 0 || Math.abs(incline(grid)!.x + k - 2 - x) > 5) {
       b.goal = undefined;
+      return 'stay';
+    }
+    b.act = 'work';
+    if (beat % workBeat(b, 'craft', 16) === 0) {
+      practise(b, 'craft', 0.1);
+      if (strike(grid, rng, b, k)) b.goal = undefined;
     }
     return 'stay';
   }
@@ -1080,9 +1075,6 @@ export function liveLife(
       i = inColumn(grid, b.to + r, y, want);
       if (i < 0) i = inColumn(grid, b.to - r, y, want);
     }
-    // nothing lying open here: it comes up the shaft from the vein
-    const deep = i < 0 && raw !== 'wood' && raw !== 'stone';
-    if (deep) i = veinAt(grid, Math.round(b.to), raw);
     if (i >= 0) {
       const cx = i % grid.width;
       const cy = (i / grid.width) | 0;
@@ -1092,17 +1084,6 @@ export function liveLife(
         const store = storeOf(grid);
         if (!store.logs) store.logAt = cx;
         store.logs = (store.logs ?? 0) + lengths * woodLoad(b);
-      }
-      else if (deep) {
-        // the working is packed again behind the miner, so nothing above falls in
-        let filled = 0;
-        for (let k = i; k < grid.type.length && filled < 1; k++) {
-          if (grid.type[k] !== SEAM[raw] || Math.abs((k % grid.width) - cx) > 5) continue;
-          const beside = grid.type[k - (k % grid.width) + Math.max(0, cx - 14)];
-          grid.setCell(k % grid.width, (k / grid.width) | 0, beside === MAT.WET_SOIL || beside === MAT.SOIL ? beside : MAT.STONE, rng);
-          grid.wakeCell(k % grid.width, (k / grid.width) | 0);
-          filled++;
-        }
       }
       else {
         grid.eraseCell(cx, cy);

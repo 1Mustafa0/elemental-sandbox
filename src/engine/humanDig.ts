@@ -1,0 +1,69 @@
+/**
+ * The mine: an incline cut down into the rock from the floor of the gallery, one cell at a time.
+ * It falls one row for every two columns, so people walk down it and back out. Whatever ore it
+ * passes through is dug out and carried up.
+ */
+import { MAT, type BodyState } from '../types/sandbox';
+import type { Grid } from './grid';
+import type { XorShift32 } from './rng';
+import { MAT_STATE, STATE_POWDER, STATE_SOLID } from './materialsTable';
+import { storeOf } from './humanTown';
+import { SEAM, type Raw } from './techTree';
+
+const LENGTH = 62;
+const DEEPEST = 28;
+
+/** Where the incline starts and how long it is, or undefined where the land has no mine. */
+export function incline(grid: Grid): { x: number; floor: number; long: number } | undefined {
+  const mine = storeOf(grid).mine;
+  if (!mine) return undefined;
+  const x = mine.x0 + 8;
+  return { x, floor: mine.floor, long: Math.min(LENGTH, mine.x1 - x) };
+}
+
+export const depthAt = (k: number): number => Math.min(DEEPEST, (k >> 1) + 1);
+
+const solidCell = (grid: Grid, i: number): boolean => MAT_STATE[grid.type[i]] === STATE_SOLID || MAT_STATE[grid.type[i]] === STATE_POWDER;
+
+/** The first column still to be cut, or -1 once the incline is finished. */
+export function face(grid: Grid): number {
+  const cut = incline(grid);
+  if (!cut) return -1;
+  for (let k = 0; k < cut.long; k++) {
+    for (let y = cut.floor; y < Math.min(grid.height, cut.floor + depthAt(k)); y++) if (solidCell(grid, y * grid.width + cut.x + k)) return k;
+  }
+  return -1;
+}
+
+/** Down in the working, below the level of the gallery. */
+export function inMine(grid: Grid, x: number, feet: number): boolean {
+  const cut = incline(grid);
+  return !!cut && x >= cut.x - 2 && x < cut.x + cut.long + 2 && feet > cut.floor + 1;
+}
+
+const ORE_OF = new Map<number, Raw>((Object.entries(SEAM) as Array<[Raw, number]>).map(([raw, id]) => [id, raw]));
+
+/**
+ * One blow at the face. Rock is thrown aside; ore goes in the digger's basket. True when the
+ * basket is ready to be carried up.
+ */
+export function strike(grid: Grid, rng: XorShift32, b: BodyState, k: number): boolean {
+  const cut = incline(grid)!;
+  const x = cut.x + k;
+  const basket = 4 + (b.metal ?? 0);
+  let blows = 5 + 2 * (b.metal ?? 0);
+  for (let y = cut.floor; y < Math.min(grid.height, cut.floor + depthAt(k)) && blows > 0; y++) {
+    const i = y * grid.width + x;
+    if (!solidCell(grid, i) || grid.type[i] === MAT.WALL) continue;
+    const ore = ORE_OF.get(grid.type[i]);
+    if (ore) {
+      // one kind to a basket: another sort waits for the next trip
+      if (b.haul && b.haul.kind !== ore) return true;
+      b.haul = { kind: ore, n: (b.haul?.n ?? 0) + 1 };
+    }
+    grid.setCell(x, y, MAT.EMPTY, rng);
+    grid.wakeCell(x, y);
+    blows--;
+  }
+  return (b.haul?.n ?? 0) >= basket;
+}

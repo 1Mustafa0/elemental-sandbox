@@ -7,6 +7,7 @@ import { Entity, MAT, type BodyState } from '../types/sandbox';
 import type { Grid } from './grid';
 import { MAT_STATE, STATE_GAS, STATE_LIQUID, STATE_POWDER, STATE_SOLID } from './materialsTable';
 import { note, personName } from './humanCivic';
+import { inMine } from './humanDig';
 import { PART_MIN } from './plantShape';
 import { storeOf } from './humanTown';
 import type { XorShift32 } from './rng';
@@ -40,7 +41,7 @@ function troubleOf(grid: Grid, b: BodyState, floor: number): string | undefined 
   if (p.x < 0 || p.x >= grid.width || p.head < 0 || p.head >= grid.height) return undefined;
   const over = MAT_STATE[grid.type[p.head * grid.width + p.x]];
   if (over === STATE_POWDER || over === STATE_SOLID && grid.seed[p.head * grid.width + p.x] < PART_MIN) return 'buried';
-  if (floor >= 0 && p.feet > floor + 4) return 'down in a hole';
+  if (floor >= 0 && p.feet > floor + 4 && !inMine(grid, p.x, p.feet)) return 'down in a hole';
   if ((b.thirst ?? 0) > 70) return 'badly thirsty, cannot get to water';
   if ((b.hunger ?? 0) > 78) return 'starving';
   if (b.health < 55) return 'badly hurt';

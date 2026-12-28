@@ -61,8 +61,6 @@ export interface Store {
   book?: import('./techTree').Entry[];
   gathered?: Partial<Record<string, number>>;
   spent?: Partial<Record<string, number>>;
-  /** Veins that searching has turned up: the column a shaft goes into, for each. */
-  found?: Partial<Record<string, number>>;
   /** Where buildings fell: the wreckage still lying there, cell by cell. */
   ruins?: Array<{ x0: number; x1: number; floor: number; cells: number[] }>;
   ideas?: number;

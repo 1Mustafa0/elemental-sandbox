@@ -22,7 +22,7 @@ type Cost = { raw: Raw; have: number; need: number };
 type TechView = { done: TechId[]; next?: TechId; costs: Cost[] };
 
 const RAW_AR: Record<Raw, string> = { wood: 'خشب', stone: 'حجر', clay: 'طين', coal: 'فحم', copper: 'نحاس', iron: 'حديد' };
-const FROM: Record<Raw, string> = { wood: 'من قطع الشجر', stone: 'من الصخر المكشوف', clay: 'من تحت ضفة النهر', coal: 'من عروق الصخر', copper: 'من عروق الصخر', iron: 'من أعمق العروق' };
+const FROM: Record<Raw, string> = { wood: 'من قطع الشجر', stone: 'من الصخر المكشوف', clay: 'من حفر المنجم', coal: 'من حفر المنجم', copper: 'من حفر المنجم', iron: 'من أعمق المنجم' };
 type Book = { rows: Array<{ raw: Raw; in: number; out: number; have: number; found: boolean }>; lines: Entry[] };
 
 const NEEDS: Record<TownNeed, string> = { water: '💧 Water', food: '🍎 Food', shelter: '🏠 Homes', mill: '🌬️ Windmill', none: '✅ All met' };
@@ -76,7 +76,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       const m = store.mats ?? {};
       setStock([store.wood + (m.wood ?? 0), store.stone + (m.stone ?? 0), m.clay ?? 0, m.coal ?? 0, m.copper ?? 0, m.iron ?? 0, store.grain, store.food]);
       setBook({
-        rows: RAWS.map((r) => ({ raw: r, in: store.gathered?.[r] ?? 0, out: store.spent?.[r] ?? 0, have: m[r] ?? 0, found: store.found?.[r] !== undefined })),
+        rows: RAWS.map((r) => ({ raw: r, in: store.gathered?.[r] ?? 0, out: store.spent?.[r] ?? 0, have: m[r] ?? 0, found: (store.gathered?.[r] ?? 0) > 0 })),
         lines: (store.book ?? []).slice(-12).reverse().map((l) => ({ ...l })),
       });
       setTech({
@@ -185,7 +185,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
                     {tech.costs.filter((c) => c.have < c.need).map((c) => (
                       <li key={c.raw}>
                         ناقص {c.need - c.have} {RAW_AR[c.raw]}: {FROM[c.raw]}
-                        {(c.raw === 'coal' || c.raw === 'copper' || c.raw === 'iron') && (book.rows.find((r) => r.raw === c.raw)?.found ? ' (العرق اتكشف)' : ' (لسه بيدوّروا)')}
+                        {(c.raw === 'coal' || c.raw === 'copper' || c.raw === 'iron') && (book.rows.find((r) => r.raw === c.raw)?.found ? ' (العرق اتكشف)' : ' (لسه بيحفروا)')}
                       </li>
                     ))}
                   </ul>
