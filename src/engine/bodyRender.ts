@@ -44,16 +44,95 @@ function drawLoad(ctx: CanvasRenderingContext2D, kind: string, many: number, x: 
   }
 }
 
-/** A handcart pushed ahead: handles to the hands, a tray heaped with the load, one wheel. */
-function drawCart(ctx: CanvasRenderingContext2D, lumps: string[], hand: { x: number; y: number }, ground: number, dir: number, s: number, ink: number): void {
+/** A shape filled and edged, from x,y pairs. */
+function shape(ctx: CanvasRenderingContext2D, color: string, ink: number, ...p: number[]): void {
+  ctx.beginPath();
+  ctx.moveTo(p[0], p[1]);
+  for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = '#2a1a10';
+  ctx.lineWidth = ink;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+}
+
+/**
+ * A handbarrow pushed ahead: a planked tray with flared sides and iron corners, two shafts back to
+ * the hands, a resting leg and a spoked wheel that turns as it rolls. The load is heaped above it.
+ */
+export function drawCart(ctx: CanvasRenderingContext2D, lumps: string[], hand: { x: number; y: number }, ground: number, dir: number, s: number, ink: number): void {
   const at = (d: number) => hand.x + dir * s * d;
   const floor = ground + s * 0.3;
-  const bed = floor - s * 2.1;
-  limb(ctx, [{ x: hand.x, y: hand.y }, { x: at(2), y: bed }], s * 0.35, '#8b5a2b', ink);
-  lumps.slice(0, 7).forEach((kind, k) => dot(ctx, at(2.6 + (k % 4) * 1.05 + (k > 3 ? 0.5 : 0)), bed - s * (k > 3 ? 1.9 : 1), s * 0.7, kind === 'wood' ? '#8b5a2b' : LUMP[kind] ?? '#a3a0a8', ink * 0.6));
-  limb(ctx, [{ x: at(1.8), y: bed }, { x: at(6.8), y: bed }], s * 1.1, '#a5793f', ink);
-  dot(ctx, at(5), floor - s * 0.95, s * 1.15, '#4a2c1c', ink);
-  dot(ctx, at(5), floor - s * 0.95, s * 0.35, '#c9ced8', ink * 0.4);
+  const up = (h: number) => floor - s * h;
+  const thin = ink * 0.6;
+
+  // the far shaft, in shadow, and the leg it rests on
+  shape(ctx, '#5a3a20', thin, hand.x, hand.y - s * 0.55, at(2), up(2.9), at(2), up(2.5), hand.x, hand.y - s * 0.2);
+  shape(ctx, '#6b4526', thin, at(2.1), up(2), at(2.7), up(2), at(2.3), up(0.5), at(1.7), up(0.5));
+
+  // the load first, so the near boards stand in front of its foot
+  const heap = lumps.slice(0, lumps[0] === 'wood' ? 6 : 9);
+  heap.forEach((kind, k) => {
+    const row = k < 5 ? 0 : k < 8 ? 1 : 2;
+    const x = at(row === 0 ? 2.5 + k * 1.05 : row === 1 ? 3 + (k - 5) * 1.15 : 4.1);
+    const y = up(4 + row * 0.8);
+    if (kind === 'wood') {
+      // logs lie two to a row, staggered
+      const x = at(3.2 + (k % 2) * 2.3 + (k > 1 ? 0.3 : 0));
+      const y = up(3.9 + Math.floor(k / 2) * 0.8);
+      shape(ctx, '#8b5a2b', thin, x - s * 0.9, y - s * 0.4, x + s * 0.9, y - s * 0.4, x + s * 0.9, y + s * 0.4, x - s * 0.9, y + s * 0.4);
+      dot(ctx, x + dir * s * 0.9, y, s * 0.4, '#d9ab6b', thin);
+      return;
+    }
+    // a knobbly lump, each a little different, with the light on top
+    const r = s * (0.72 + (k % 3) * 0.09);
+    const pts: number[] = [];
+    for (let j = 0; j < 7; j++) {
+      const t = (j / 7) * Math.PI * 2 + k;
+      const rr = r * (j % 2 ? 0.82 : 1.05);
+      pts.push(x + Math.cos(t) * rr, y + Math.sin(t) * rr);
+    }
+    shape(ctx, LUMP[kind] ?? '#a3a0a8', thin, ...pts);
+    dot(ctx, x - r * 0.25, y - r * 0.3, r * 0.25, 'rgba(255,255,255,0.45)', 0);
+  });
+
+  // the tray: boards with a lighter rim and iron at the corners
+  shape(ctx, '#a9743c', ink, at(1.6), up(3.4), at(7.6), up(3.4), at(6.6), up(1.8), at(2.3), up(1.8));
+  shape(ctx, '#c8955a', thin, at(1.4), up(3.75), at(7.8), up(3.75), at(7.6), up(3.3), at(1.6), up(3.3));
+  ctx.strokeStyle = 'rgba(60,34,14,0.7)';
+  ctx.lineWidth = Math.max(0.5, s * 0.12);
+  ctx.beginPath();
+  for (const d of [3.2, 4.6, 6]) {
+    ctx.moveTo(at(d), up(3.3));
+    ctx.lineTo(at(d - 0.05), up(1.85));
+  }
+  ctx.stroke();
+  for (const [top, foot] of [[1.75, 2.4], [7.45, 6.5]]) shape(ctx, '#565a63', thin, at(top - 0.2), up(3.35), at(top + 0.2), up(3.35), at(foot + 0.2), up(1.8), at(foot - 0.2), up(1.8));
+
+  // the near shaft runs from the fist under the tray to the axle
+  shape(ctx, '#8b5a2b', thin, hand.x, hand.y - s * 0.2, at(5.9), up(1.55), at(5.9), up(1.05), hand.x, hand.y + s * 0.3);
+  dot(ctx, hand.x, hand.y + s * 0.05, s * 0.3, '#4a2c1c', thin);
+
+  // the wheel: iron tyre, wooden felloe, six spokes that turn with the ground covered
+  const cx = at(5.9);
+  const cy = up(1.35);
+  const r = s * 1.45;
+  dot(ctx, cx, cy, r, '#3d4048', ink);
+  dot(ctx, cx, cy, r * 0.8, '#b98a52', 0);
+  dot(ctx, cx, cy, r * 0.6, '#3a2616', 0);
+  const turn = hand.x / r;
+  ctx.strokeStyle = '#c8955a';
+  ctx.lineWidth = Math.max(0.6, s * 0.22);
+  ctx.beginPath();
+  for (let k = 0; k < 3; k++) {
+    const t = turn + (k * Math.PI) / 3;
+    ctx.moveTo(cx - Math.cos(t) * r * 0.68, cy - Math.sin(t) * r * 0.68);
+    ctx.lineTo(cx + Math.cos(t) * r * 0.68, cy + Math.sin(t) * r * 0.68);
+  }
+  ctx.stroke();
+  dot(ctx, cx, cy, r * 0.22, '#565a63', thin);
 }
 
 /** What each trade wears. */
