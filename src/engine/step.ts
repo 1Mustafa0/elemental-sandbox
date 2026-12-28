@@ -340,8 +340,10 @@ function movePowder(
   const grainSeed = stick !== 0 ? grid.seed[i] : 0;
   const resistSeed = stick === 0 ? 0 : stick === 1 ? STICK_1_SEED_MAX : STICK_2_SEED_MAX;
 
-  const lx = nx1 - px;
-  const ly = ny1 - py;
+  // under a slanted pull the two ways round a blocked cell are the straight ones beside it
+  const slant = gx !== 0 && gy !== 0;
+  const lx = slant ? nx1 : nx1 - px;
+  const ly = slant ? y : ny1 - py;
   let canL = false;
   if (lx >= 0 && lx < w && ly >= 0 && ly < h) {
     const ltid = types[ly * w + lx];
@@ -354,8 +356,8 @@ function movePowder(
     }
   }
 
-  const rx = nx1 + px;
-  const ry = ny1 + py;
+  const rx = slant ? x : nx1 + px;
+  const ry = slant ? ny1 : ny1 + py;
   let canR = false;
   if (rx >= 0 && rx < w && ry >= 0 && ry < h) {
     const rtid = types[ry * w + rx];
@@ -370,10 +372,22 @@ function movePowder(
 
   if (canL || canR) {
     const d = canL && canR ? (rng.chance(0.5) ? -1 : 1) : canL ? -1 : 1;
-    const dx = nx1 + px * d;
-    const dy = ny1 + py * d;
+    const dx = d < 0 ? lx : rx;
+    const dy = d < 0 ? ly : ry;
     grid.swapCellsXY(x, y, i, dx, dy, dy * w + dx);
     return;
+  }
+
+  // Tilted ground: a grain on the surface creeps two along and one up, which is still downhill
+  if (slant && rng.chance(stick === 0 ? 0.6 : 0.25)) {
+    const uy = y - gy;
+    const tx = x + gx * 2;
+    if (uy >= 0 && uy < h && tx >= 0 && tx < w && MAT_IS_AIR_OR_GAS[types[uy * w + x]] !== 0 &&
+      MAT_IS_AIR_OR_GAS[types[uy * w + x + gx]] !== 0 && MAT_IS_AIR_OR_GAS[types[uy * w + tx]] !== 0) {
+      grid.swapCellsXY(x, y, i, tx, uy, uy * w + tx);
+      return;
+    }
+    grid.wakeCell(x, y);
   }
 
   // 3. Dry powder angle-of-repose relaxation (deferred seed read + cold branch factored out)

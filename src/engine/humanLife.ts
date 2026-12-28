@@ -1,3 +1,4 @@
+import { mendJob, mendStroke } from './humanCollapse';
 import { SOLVE_BEAT, canCut, cutWay, obstacle } from './humanSolve';
 import { attendFuneral } from './humanBurial';
 import { LOG_BURNS, goWithout, patientOf, tend } from './humanSurvival';
@@ -18,7 +19,7 @@ import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './human
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
 import { built as builtWork, RAWS, SEAM, foodRoom, has, isSeam, known, nextTech, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'prospect' | 'raise' | 'deliver';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'prospect' | 'raise' | 'deliver' | 'mend';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -575,6 +576,12 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   // the order that keeps someone alive: warmth first, then water, food and only then rest
   if (b.chilled && door >= 0 && pick('shelter', door)) return;
   const store = storeOf(grid);
+  // a hole that has swallowed a house cuts the village in two: a few of them drop what they are
+  // doing, carry off the wreckage and fill it, before anyone goes thirsty on the wrong side
+  if (!b.night && thirst < 90 && hunger < 90 && people.filter((e) => e.id !== ent.id && e.body?.goal === 'mend').length < 3) {
+    const job = mendJob(grid, homesOf(people), x);
+    if (job && canWalk(grid, x, job.stand, y) && pick('mend', job.stand)) return;
+  }
   // what can be got at without crossing a gap that lies ahead
   let reachable = (want: (g: Grid, i: number) => boolean) => want;
   // a gap is only worth planks when there is something to cross it for
@@ -958,6 +965,17 @@ export function liveLife(
     else b.act = 'work';
     return 'stay';
   }
+  if (goal === 'mend') {
+    const job = mendJob(grid, homesOf(people), Math.round(ent.x));
+    if (!job || Math.abs(job.stand - Math.round(ent.x)) > 6) {
+      b.goal = undefined;
+      return 'stay';
+    }
+    b.act = 'work';
+    b.mending = job.what;
+    mendStroke(grid, rng, job);
+    return 'stay';
+  }
   if (goal === 'pave') {
     const road = storeOf(grid).road;
     if (!road || (road.laid ?? 0) > road.x1 - road.x0) {
@@ -1304,4 +1322,12 @@ export function feelNeeds(ent: Entity, b: BodyState, grid: Grid): void {
     }
   }
   goWithout(b, grid);
+}
+
+/** Every house the village knows of, lived in or waiting. */
+function homesOf(people: Entity[]): Array<[number, number]> {
+  return people.flatMap((e): Array<[number, number]> => {
+    const o = e.body;
+    return o?.home !== undefined && o.homeY !== undefined && (o.built ?? 0) >= HOUSE_COST ? [[o.home, o.homeY]] : [];
+  });
 }

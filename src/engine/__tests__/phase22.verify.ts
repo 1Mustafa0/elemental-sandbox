@@ -1,5 +1,5 @@
 import { SandboxSimulation } from '../simulation';
-import { collapse } from '../humanCollapse';
+import { collapse, mendJob, mendStroke } from '../humanCollapse';
 import { storeOf } from '../humanTown';
 import { PART } from '../plantShape';
 import { MAT } from '../../types/sandbox';
@@ -18,4 +18,14 @@ check(collapse(sim.entities, sim.grid, sim.rng).length === 0 && built() === 170,
 for (let y = floor; y < floor + 8; y++) for (let x = 40; x < 50; x++) sim.setCell(x, y, MAT.EMPTY);
 check(collapse(sim.entities, sim.grid, sim.rng).length === 1, 'an undermined house falls');
 check(built() === 0 && !storeOf(sim.grid).vacant?.length, 'nothing is left hanging');
+check(sim.grid.type.every((id) => id !== MAT.SAWDUST), 'timber stays timber');
+// the wreck is carried off and the hole filled
+for (let k = 0; k < 400; k++) {
+  const job = mendJob(sim.grid, [], 30);
+  if (job) mendStroke(sim.grid, sim.rng, job);
+  sim.step();
+}
+check(!mendJob(sim.grid, [], 30), 'the site is put right');
+check((storeOf(sim.grid).logs ?? 0) > 0, 'the timber is kept');
+for (let x = 40; x < 50; x++) check(sim.grid.type[(floor + 7) * sim.width + x] !== MAT.EMPTY, 'the hole is filled');
 console.log('phase22 ok');

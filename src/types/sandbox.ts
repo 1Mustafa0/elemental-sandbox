@@ -356,6 +356,8 @@ export interface BodyState {
   miner?: boolean;
   /** Cut grain in the arms, on its way to the mill. */
   sheaf?: number;
+  /** What the mending in hand is: wreckage carried off, or earth for a hole. */
+  mending?: 'clear' | 'fill';
   /** Ticks left standing still for the healer. */
   treated?: number;
   /** Bouts of searching done at the rock face. */

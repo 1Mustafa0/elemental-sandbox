@@ -394,7 +394,7 @@ for (const def of MATERIALS_LIST) {
 
   // Powder stickiness (0 = dry/free-flowing, 1 = light cling, 2 = damp/clumping)
   if (st === STATE_POWDER) {
-    if (id === MAT.WET_SOIL || id === MAT.SOIL || id === MAT.CONCRETE) MAT_STICKINESS[id] = 2;
+    if (id === MAT.WET_SOIL || id === MAT.SOIL || id === MAT.CONCRETE || id === MAT.CLAY) MAT_STICKINESS[id] = 2;
     else if (id === MAT.SAWDUST || id === MAT.SNOW || id === MAT.RUST) MAT_STICKINESS[id] = 1;
     else MAT_STICKINESS[id] = 0;
   }
