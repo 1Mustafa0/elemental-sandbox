@@ -3,7 +3,7 @@ import type { SandboxSimulation } from '../engine/simulation';
 import { isNight, storeOf, type TownNeed } from '../engine/humanTown';
 import { personName } from '../engine/humanCivic';
 import { WORKS } from '../engine/humanWorks';
-import { AGE_INFO, AGES, RAWS, SEAM, TREE, has, nextTech, type Raw, type TechId } from '../engine/techTree';
+import { AGE_INFO, AGES, RAWS, SEAM, TREE, has, nextTech, type Entry, type Raw, type TechId } from '../engine/techTree';
 import { MaterialIcon } from './MaterialIcon';
 import { MAT, type MatId } from '../types/sandbox';
 import { seasonOf, WeatherMode } from '../engine/weather';
@@ -20,6 +20,10 @@ const RAW_MAT: Record<Raw, MatId> = { wood: MAT.WOOD, stone: MAT.STONE, clay: MA
 
 type Cost = { raw: Raw; have: number; need: number };
 type TechView = { done: TechId[]; next?: TechId; costs: Cost[] };
+
+const RAW_AR: Record<Raw, string> = { wood: 'خشب', stone: 'حجر', clay: 'طين', coal: 'فحم', copper: 'نحاس', iron: 'حديد' };
+const FROM: Record<Raw, string> = { wood: 'من قطع الشجر', stone: 'من الصخر المكشوف', clay: 'من تحت ضفة النهر', coal: 'من عروق الصخر', copper: 'من عروق الصخر', iron: 'من أعمق العروق' };
+type Book = { rows: Array<{ raw: Raw; in: number; out: number; have: number; found: boolean }>; lines: Entry[] };
 
 const NEEDS: Record<TownNeed, string> = { water: '💧 Water', food: '🍎 Food', shelter: '🏠 Homes', mill: '🌬️ Windmill', none: '✅ All met' };
 
@@ -49,6 +53,8 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
   const [stock, setStock] = useState<number[]>([]);
   const [tech, setTech] = useState<TechView>({ done: [], costs: [] });
   const [treeOpen, setTreeOpen] = useState(false);
+  const [bookOpen, setBookOpen] = useState(false);
+  const [book, setBook] = useState<Book>({ rows: [], lines: [] });
   const [gentle, setGentle] = useState(false);
   const [town, setTown] = useState<{ need: TownNeed; grain: number; food: number; people: number; chief?: number } | null>(null);
 
@@ -69,6 +75,10 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       // only what has been carried in is counted
       const m = store.mats ?? {};
       setStock([store.wood + (m.wood ?? 0), store.stone + (m.stone ?? 0), m.clay ?? 0, m.coal ?? 0, m.copper ?? 0, m.iron ?? 0, store.grain, store.food]);
+      setBook({
+        rows: RAWS.map((r) => ({ raw: r, in: store.gathered?.[r] ?? 0, out: store.spent?.[r] ?? 0, have: m[r] ?? 0, found: store.found?.[r] !== undefined })),
+        lines: (store.book ?? []).slice(-12).reverse().map((l) => ({ ...l })),
+      });
       setTech({
         done: TREE.filter((t) => has(store, t.id)).map((t) => t.id),
         next: next?.id,
@@ -131,7 +141,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
         </button>
       )}
       {town && logOpen && (
-        <div className="w-[min(78vw,300px)] rounded-lg border border-white/10 bg-[#14112b]/95 p-2 text-[11px] leading-snug text-slate-100 space-y-1.5">
+        <div className="w-[min(78vw,300px)] max-h-[46dvh] overflow-y-auto overscroll-contain rounded-lg border border-white/10 bg-[#14112b]/95 p-2 text-[11px] leading-snug text-slate-100 space-y-1.5">
           <div>Needs: <b>{NEEDS[town.need]}</b></div>
           <div className="text-slate-300">
             👥 {town.people} · 🌾 {town.grain} · 🍞 {town.food}
@@ -168,8 +178,18 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
             </button>
             {!treeOpen && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span>Next: {TREE.find((t) => t.id === tech.next)?.name ?? (tech.done.length === TREE.length ? 'all learned' : 'nothing to be had here')}</span>
+                <span>Next: {TREE.find((t) => t.id === tech.next)?.ar ?? (tech.done.length === TREE.length ? 'all learned' : 'nothing to be had here')}</span>
                 <Costs costs={tech.costs} />
+                {tech.costs.some((c) => c.have < c.need) && (
+                  <ul dir="rtl" lang="ar" className="w-full text-[10px] opacity-80">
+                    {tech.costs.filter((c) => c.have < c.need).map((c) => (
+                      <li key={c.raw}>
+                        ناقص {c.need - c.have} {RAW_AR[c.raw]}: {FROM[c.raw]}
+                        {(c.raw === 'coal' || c.raw === 'copper' || c.raw === 'iron') && (book.rows.find((r) => r.raw === c.raw)?.found ? ' (العرق اتكشف)' : ' (لسه بيدوّروا)')}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
             {treeOpen && (
@@ -187,12 +207,12 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
                           <li key={t.id} className={done || next ? '' : 'text-slate-400'}>
                             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                               <span>{done ? '✅' : next ? '⏳' : locked.length ? '🔒' : '▫️'}</span>
-                              <b>{t.name}</b>
+                              <b lang="ar">{t.ar}</b>
                               {!done && <Costs costs={next ? tech.costs : RAWS.filter((r) => t.cost[r]).map((r) => ({ raw: r, need: t.cost[r]! }))} />}
                             </div>
                             <div className="text-[10px] opacity-75">
                               {t.gives}
-                              {!done && locked.length > 0 && <> · after {locked.map((n) => TREE.find((x) => x.id === n)!.name).join(' + ')}</>}
+                              {!done && locked.length > 0 && <> · <span lang="ar" dir="rtl">محتاج: {locked.map((n) => TREE.find((x) => x.id === n)!.ar).join(' + ')}</span></>}
                             </div>
                           </li>
                         );
@@ -203,6 +223,41 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
               </div>
             )}
           </div>
+          <button
+            onClick={() => setBookOpen((o) => !o)}
+            aria-expanded={bookOpen}
+            className="w-full rounded border border-white/10 px-2 py-1.5 flex justify-between text-left cursor-pointer"
+          >
+            <span>📒 سجل الموارد</span>
+            <span aria-hidden="true">{bookOpen ? '▲' : '▼'}</span>
+          </button>
+          {bookOpen && (
+            <div dir="rtl" lang="ar" className="space-y-1.5">
+              <table className="w-full text-center">
+                <thead className="text-[10px] opacity-75">
+                  <tr><th>المورد</th><th>اتجمع</th><th>اتصرف</th><th>للأبحاث</th></tr>
+                </thead>
+                <tbody>
+                  {book.rows.map((r) => (
+                    <tr key={r.raw} className="border-t border-white/10">
+                      <th className="font-normal">{RAW_AR[r.raw]}</th>
+                      <td>{r.in}</td>
+                      <td>{r.out}</td>
+                      <td><b>{r.have}</b></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <ol className="max-h-28 overflow-y-auto space-y-0.5 text-[10px]">
+                {book.lines.length === 0 && <li className="opacity-75">لسه ماوصلش حاجة للمخزن.</li>}
+                {book.lines.map((l, i) => (
+                  <li key={i}>
+                    يوم {l.day}: {l.n > 0 ? `وصل ${l.n} ${RAW_AR[l.raw]}` : `اتصرف ${-l.n} ${RAW_AR[l.raw]} على ${l.on}`}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
           <button
             onClick={() => {
               const s = sim();

@@ -39,7 +39,7 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
 
   // the river, with a bed of clay under its bank
   water(5, 40, 3);
-  rect(44, ground + 1, 53, ground + 3, MAT.CLAY);
+  rect(44, ground + 1, 57, ground + 4, MAT.CLAY);
 
   // meadow: wild food and flowers
   for (let k = 0; k < 6; k++) rect(56 + k * 3, ground - 2 - (k % 3), 56 + k * 3, ground - 1, MAT.GRASS);

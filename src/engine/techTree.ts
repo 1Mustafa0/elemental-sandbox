@@ -31,6 +31,7 @@ export const AGE_INFO: Record<Age, { ar: string; why: string; when: string; open
 };
 
 export interface Tech {
+  ar: string;
   id: TechId;
   age: Age;
   name: string;
@@ -41,28 +42,45 @@ export interface Tech {
 
 /** Listed in the order a village takes them up when nothing presses. */
 export const TREE: Tech[] = [
-  { id: 'stonework', age: 'Paleolithic', name: 'Stone tools', needs: [], cost: { wood: 4 }, gives: 'more cut in each trip' },
-  { id: 'fire', age: 'Paleolithic', name: 'Fire keeping', needs: ['stonework'], cost: { wood: 4 }, gives: 'the cold bites slower' },
-  { id: 'baskets', age: 'Mesolithic', name: 'Baskets', needs: ['fire'], cost: { wood: 4 }, gives: 'less grain dropped at harvest' },
-  { id: 'herbs', age: 'Mesolithic', name: 'Herbal medicine', needs: ['fire'], cost: { wood: 4 }, gives: 'the sick mend faster' },
-  { id: 'farming', age: 'Neolithic', name: 'Farming', needs: ['baskets'], cost: { wood: 4 }, gives: 'fields, a mill and bread' },
-  { id: 'pottery', age: 'Neolithic', name: 'Pottery', needs: ['farming'], cost: { clay: 4, wood: 2 }, gives: 'jars keep more bread' },
-  { id: 'oven', age: 'Neolithic', name: 'Bread oven', needs: ['pottery'], cost: { clay: 4, stone: 4 }, gives: 'more bread from each sack' },
-  { id: 'mining', age: 'Neolithic', name: 'Mining and prospecting', needs: ['farming'], cost: { wood: 6 }, gives: 'ore is searched for and dug' },
-  { id: 'charcoal', age: 'Copper age', name: 'Charcoal', needs: ['pottery'], cost: { wood: 10 }, gives: 'wood baked into hotter fuel' },
-  { id: 'kiln', age: 'Copper age', name: 'Kiln', needs: ['pottery'], cost: { clay: 8, wood: 4 }, gives: 'heat enough for metal' },
-  { id: 'copper', age: 'Copper age', name: 'Copper smelting', needs: ['kiln', 'charcoal', 'mining'], cost: { copper: 6, coal: 4 }, gives: 'copper tools: bigger loads' },
-  { id: 'wheel', age: 'Copper age', name: 'Wheel', needs: ['pottery'], cost: { wood: 10 }, gives: 'carts carry more' },
-  { id: 'paving', age: 'Copper age', name: 'Paved roads', needs: ['wheel'], cost: { stone: 6 }, gives: 'builders cobble the street' },
-  { id: 'plough', age: 'Copper age', name: 'Plough', needs: ['pottery'], cost: { wood: 8, stone: 2 }, gives: 'deeper furrows, more grain' },
-  { id: 'props', age: 'Copper age', name: 'Mine props', needs: ['pottery'], cost: { wood: 8, stone: 4 }, gives: 'safer digging, more ore' },
-  { id: 'bronze', age: 'Bronze age', name: 'Bronze casting', needs: ['copper'], cost: { copper: 4, coal: 4 }, gives: 'harder tools: bigger loads' },
-  { id: 'bricks', age: 'Bronze age', name: 'Fired bricks', needs: ['kiln', 'bronze'], cost: { clay: 6 }, gives: 'brick hearths hold the warmth' },
-  { id: 'writing', age: 'Bronze age', name: 'Writing', needs: ['bronze'], cost: { clay: 4 }, gives: 'ideas come twice as fast' },
-  { id: 'iron', age: 'Iron age', name: 'Iron smelting', needs: ['bronze'], cost: { iron: 8, coal: 6 }, gives: 'iron tools: faster work' },
-  { id: 'ironplough', age: 'Iron age', name: 'Iron plough', needs: ['iron', 'farming'], cost: { iron: 4, wood: 4 }, gives: 'the richest harvests' },
-  { id: 'steel', age: 'Iron age', name: 'Steel', needs: ['iron'], cost: { iron: 6, coal: 8 }, gives: 'the strongest tools' },
+  { id: 'stonework', ar: 'أدوات حجرية', age: 'Paleolithic', name: 'Stone tools', needs: [], cost: { wood: 4 }, gives: 'more cut in each trip' },
+  { id: 'fire', ar: 'حفظ النار', age: 'Paleolithic', name: 'Fire keeping', needs: ['stonework'], cost: { wood: 4 }, gives: 'the cold bites slower' },
+  { id: 'baskets', ar: 'السلال', age: 'Mesolithic', name: 'Baskets', needs: ['fire'], cost: { wood: 4 }, gives: 'less grain dropped at harvest' },
+  { id: 'herbs', ar: 'التداوي بالأعشاب', age: 'Mesolithic', name: 'Herbal medicine', needs: ['fire'], cost: { wood: 4 }, gives: 'the sick mend faster' },
+  { id: 'farming', ar: 'الزراعة', age: 'Neolithic', name: 'Farming', needs: ['baskets'], cost: { wood: 4 }, gives: 'fields, a mill and bread' },
+  { id: 'pottery', ar: 'الفخار', age: 'Neolithic', name: 'Pottery', needs: ['farming'], cost: { clay: 4, wood: 2 }, gives: 'jars keep more bread' },
+  { id: 'oven', ar: 'فرن الخبز', age: 'Neolithic', name: 'Bread oven', needs: ['pottery'], cost: { clay: 4, stone: 4 }, gives: 'more bread from each sack' },
+  { id: 'mining', ar: 'التعدين والتنقيب', age: 'Neolithic', name: 'Mining and prospecting', needs: ['farming'], cost: { wood: 6 }, gives: 'ore is searched for and dug' },
+  { id: 'charcoal', ar: 'الفحم النباتي', age: 'Copper age', name: 'Charcoal', needs: ['pottery'], cost: { wood: 10 }, gives: 'wood baked into hotter fuel' },
+  { id: 'kiln', ar: 'قمينة الحرق', age: 'Copper age', name: 'Kiln', needs: ['pottery'], cost: { clay: 8, wood: 4 }, gives: 'heat enough for metal' },
+  { id: 'bricks', ar: 'الطوب المحروق', age: 'Copper age', name: 'Fired bricks', needs: ['kiln'], cost: { clay: 6 }, gives: 'brick hearths hold the warmth' },
+  { id: 'copper', ar: 'صهر النحاس', age: 'Copper age', name: 'Copper smelting', needs: ['kiln', 'charcoal', 'mining'], cost: { copper: 6, coal: 4 }, gives: 'copper tools: bigger loads' },
+  { id: 'wheel', ar: 'العجلة', age: 'Copper age', name: 'Wheel', needs: ['pottery'], cost: { wood: 10 }, gives: 'carts carry more' },
+  { id: 'paving', ar: 'رصف الطرق', age: 'Copper age', name: 'Paved roads', needs: ['wheel'], cost: { stone: 6 }, gives: 'builders cobble the street' },
+  { id: 'plough', ar: 'المحراث', age: 'Copper age', name: 'Plough', needs: ['farming', 'wheel'], cost: { wood: 8, stone: 2 }, gives: 'deeper furrows, more grain' },
+  { id: 'props', ar: 'دعامات المنجم', age: 'Copper age', name: 'Mine props', needs: ['mining'], cost: { wood: 8, stone: 4 }, gives: 'safer digging, more ore' },
+  { id: 'bronze', ar: 'صب البرونز', age: 'Bronze age', name: 'Bronze casting', needs: ['copper'], cost: { copper: 4, coal: 4 }, gives: 'harder tools: bigger loads' },
+  { id: 'writing', ar: 'الكتابة', age: 'Bronze age', name: 'Writing', needs: ['bronze'], cost: { clay: 4 }, gives: 'ideas come twice as fast' },
+  { id: 'iron', ar: 'صهر الحديد', age: 'Iron age', name: 'Iron smelting', needs: ['bronze'], cost: { iron: 8, coal: 6 }, gives: 'iron tools: faster work' },
+  { id: 'ironplough', ar: 'المحراث الحديدي', age: 'Iron age', name: 'Iron plough', needs: ['iron', 'plough'], cost: { iron: 4, wood: 4 }, gives: 'the richest harvests' },
+  { id: 'steel', ar: 'الفولاذ', age: 'Iron age', name: 'Steel', needs: ['iron'], cost: { iron: 6, coal: 8 }, gives: 'the strongest tools' },
 ];
+
+/** One line of the village's book: what came into the store, or what a new skill used up. */
+export interface Entry { day: number; raw: Raw; n: number; on?: string }
+const BOOK_LINES = 40;
+
+/** Writes a movement in the book (n above 0 came in, below 0 went out) and keeps the totals. */
+export function record(store: Store, raw: Raw, n: number, on?: string): void {
+  const day = Math.floor((store.now ?? 0) / 14400) + 1;
+  const sums = n > 0 ? (store.gathered ??= {}) : (store.spent ??= {});
+  sums[raw] = (sums[raw] ?? 0) + Math.abs(n);
+  const book = (store.book ??= []);
+  const last = book[book.length - 1];
+  // several loads of the same thing on one day make one line
+  if (last && last.day === day && last.raw === raw && last.on === on && last.n > 0 === n > 0) last.n += n;
+  else book.push({ day, raw, n, on });
+  if (book.length > BOOK_LINES) book.splice(0, book.length - BOOK_LINES);
+}
 
 export const has = (store: Store, id: TechId): boolean => !!store.tech?.includes(id);
 /** How many of these steps are known; each adds its own share to a job. */
@@ -87,7 +105,11 @@ export function learn(store: Store): Tech[] {
   const done: Tech[] = [];
   for (const t of open(store)) {
     if (RAWS.some((r) => short(store, t, r) > 0)) continue;
-    for (const r of RAWS) if (t.cost[r]) store.mats![r] = (store.mats![r] ?? 0) - t.cost[r]!;
+    for (const r of RAWS) {
+      if (!t.cost[r]) continue;
+      store.mats![r] = (store.mats![r] ?? 0) - t.cost[r]!;
+      record(store, r, -t.cost[r]!, t.ar);
+    }
     (store.tech ??= []).push(t.id);
     done.push(t);
   }

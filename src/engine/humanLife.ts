@@ -19,7 +19,7 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCe
 import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './humanInvent';
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
-import { built as builtWork, RAWS, SEAM, foodRoom, has, isSeam, known, nextTech, short, type Raw } from './techTree';
+import { built as builtWork, RAWS, SEAM, foodRoom, has, isSeam, known, nextTech, record, short, type Raw } from './techTree';
 export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'prospect' | 'raise' | 'deliver' | 'mend' | 'order';
 
 /**
@@ -1096,7 +1096,7 @@ export function liveLife(
       else if (deep) {
         // the working is packed again behind the miner, so nothing above falls in
         let filled = 0;
-        for (let k = i; k < grid.type.length && filled < 4; k++) {
+        for (let k = i; k < grid.type.length && filled < 1; k++) {
           if (grid.type[k] !== SEAM[raw] || Math.abs((k % grid.width) - cx) > 5) continue;
           const beside = grid.type[k - (k % grid.width) + Math.max(0, cx - 14)];
           grid.setCell(k % grid.width, (k / grid.width) | 0, beside === MAT.WET_SOIL || beside === MAT.SOIL ? beside : MAT.STONE, rng);
@@ -1117,7 +1117,10 @@ export function liveLife(
   }
   if (goal === 'haul') {
     const store = storeOf(grid);
-    if (b.haul) (store.mats ??= {})[b.haul.kind] = (store.mats[b.haul.kind] ?? 0) + b.haul.n;
+    if (b.haul) {
+      (store.mats ??= {})[b.haul.kind] = (store.mats[b.haul.kind] ?? 0) + b.haul.n;
+      record(store, b.haul.kind as Raw, b.haul.n);
+    }
     b.haul = undefined;
     b.goal = undefined;
     return 'stay';

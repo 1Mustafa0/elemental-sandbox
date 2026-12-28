@@ -1,3 +1,4 @@
+import { record } from './techTree';
 import { has } from './techTree';
 /**
  * Staying alive: going without can now kill (unless switched off), the village keeps a hearth
@@ -92,6 +93,7 @@ export function survivalStep(people: Entity[], grid: Grid, note: (text: string) 
       h.lit = LOG_BURNS;
     } else if ((store.mats?.wood ?? 0) > 0) {
       store.mats!.wood!--;
+      record(store, 'wood', -1, 'نار القرية');
       h.lit = LOG_BURNS;
     }
   }

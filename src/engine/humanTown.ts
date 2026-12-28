@@ -57,6 +57,10 @@ export interface Store {
   vacant?: Array<{ x: number; floor: number }>;
   /** What the chief's counsel has asked for, beyond the village's own rules. */
   orders?: import('./humanChief').Order[];
+  /** The book of resources: recent movements, and everything ever brought in and used up. */
+  book?: import('./techTree').Entry[];
+  gathered?: Partial<Record<string, number>>;
+  spent?: Partial<Record<string, number>>;
   /** Veins that searching has turned up: the column a shaft goes into, for each. */
   found?: Partial<Record<string, number>>;
   /** Where buildings fell: the wreckage still lying there, cell by cell. */
