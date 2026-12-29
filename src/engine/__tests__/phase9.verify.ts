@@ -18,15 +18,18 @@ for (const size of ['medium', 'small'] as const) {
   run(30000);
   const people = sim.entities.map((e) => e.body!);
   const owner = people[0];
+  // this house, wherever its owner may move to later
+  const hx = owner.home!;
+  const hy = owner.homeY!;
   const house = () => {
     let n = 0;
-    for (let y = owner.homeY! - 19; y < owner.homeY!; y++)
-      for (let x = owner.home!; x < owner.home! + 17; x++) if (sim.grid.type[y * sim.width + x] === MAT.WOOD) n++;
+    for (let y = hy - 19; y < hy; y++)
+      for (let x = hx; x < hx + 17; x++) if (sim.grid.type[y * sim.width + x] === MAT.WOOD) n++;
     return n;
   };
   const whole = house();
-  for (let y = owner.homeY! - 19; y < owner.homeY! - 12; y++)
-    for (let x = owner.home! - 2; x < owner.home! + 19; x++) sim.setCell(x, y, MAT.EMPTY);
+  for (let y = hy - 19; y < hy - 12; y++)
+    for (let x = hx - 2; x < hx + 19; x++) sim.setCell(x, y, MAT.EMPTY);
   assert.ok(house() < whole - 40, `${size}: roof knocked off`);
   let atHall = false;
   let taught = false;

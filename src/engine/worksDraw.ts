@@ -168,6 +168,20 @@ const DRAW: Record<WorkKind, (c: Ctx, x: number, f: number, tick: number) => voi
     for (let k = 0; k < 3; k++) line(c, '#4a3a24', 0.2, x + 6.4, f - 13.6 + k * 0.5, x + 8.6, f - 13.6 + k * 0.5);
     door(c, x + 6, f - 1);
   },
+  factory: (c, x, f, tick) => {
+    // two tall stacks behind a long brick shed with a saw-tooth roof
+    for (const k of [13.5, 17]) {
+      box(c, '#8e4636', x + k, f - 22, 2, 14);
+      box(c, '#3b2a2a', x + k - 0.33, f - 22.67, 2.67, 1);
+      smoke(c, x + k + 1, f - 23.5, tick + k * 17);
+    }
+    walls(c, '#a9523f', x, f, 20, 9, '#7f3a2c');
+    for (let k = 0; k < 20; k += 5) {
+      poly(c, '#4c4a55', x + k, f - 9, x + k + 3.67, f - 13, x + k + 5, f - 9);
+      line(c, '#9fc3d8', 0.67, x + k + 3.7, f - 12.6, x + k + 4.8, f - 9.4);
+    }
+    door(c, x + 8.5, f);
+  },
   tower: (c, x, f, tick) => {
     poly(c, '#8d8891', x + 1, f, x + 1.8, f - 19, x + 6.2, f - 19, x + 7, f);
     for (let h = 2; h < 19; h += 2) line(c, '#6c6772', 0.18, x + 1.4, f - h, x + 6.6, f - h);
@@ -239,6 +253,9 @@ const TRIM: Partial<Record<WorkKind, (c: Ctx, x: number, f: number, night: boole
     pane(c, x + 2.6, f - 7.6, night);
     pane(c, x + 10.6, f - 7.6, night);
   },
+  factory: (c, x, f, night) => {
+    for (const k of [1.6, 5, 13, 16.4]) pane(c, x + k, f - 6, night);
+  },
   tower: (c, x, f, night) => {
     gable(c, x - 0.6, x + 8.6, f - 23, f - 26);
     poly(c, 'rgba(20,12,8,0.22)', x + 4.6, f, x + 4.4, f - 19, x + 6.2, f - 19, x + 7, f);
@@ -248,7 +265,7 @@ const TRIM: Partial<Record<WorkKind, (c: Ctx, x: number, f: number, night: boole
   },
 };
 /** Built of walls, so it stands on a footing of laid stones. */
-const FOOTED: ReadonlySet<WorkKind> = new Set(['healer', 'potter', 'bakery', 'smithy', 'school', 'tower']);
+const FOOTED: ReadonlySet<WorkKind> = new Set(['healer', 'potter', 'bakery', 'smithy', 'school', 'tower', 'factory']);
 
 /** Keep the paint to open air, so that walls, trees and heaps stay in front of the building. */
 function behindTheWorld(c: Ctx, grid: Grid, w: Work): void {
@@ -282,7 +299,7 @@ function one(c: Ctx, grid: Grid, w: Work, tick: number): void {
   box(c, 'rgba(20,12,8,0.28)', w.x - 0.8, w.floor - 0.5, spec.wide + 1.6, 0.5);
   DRAW[w.kind](c, w.x, w.floor, tick);
   if (FOOTED.has(w.kind)) {
-    const wide = w.kind === 'healer' ? 11 : w.kind === 'tower' ? 6 : w.kind === 'school' ? spec.wide : 8;
+    const wide = w.kind === 'healer' ? 11 : w.kind === 'tower' ? 6 : w.kind === 'school' || w.kind === 'factory' ? spec.wide : 8;
     const from = w.x + (w.kind === 'healer' || w.kind === 'tower' ? 1 : 0);
     for (let k = 0; k < wide; k += 1.5) box(c, (k / 1.5) % 2 ? '#8f8a86' : '#a6a09a', from + k, w.floor - 0.8, 1.35, 0.8);
   }

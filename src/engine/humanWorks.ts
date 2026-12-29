@@ -11,7 +11,7 @@ import { undermined } from './humanCollapse';
 import type { Store } from './humanTown';
 import { has, type TechId } from './techTree';
 
-export type WorkKind = 'tent' | 'rack' | 'healer' | 'granary' | 'potter' | 'bakery' | 'market' | 'smithy' | 'school' | 'tower';
+export type WorkKind = 'tent' | 'rack' | 'healer' | 'granary' | 'potter' | 'bakery' | 'market' | 'smithy' | 'school' | 'tower' | 'factory';
 
 export interface Work {
   kind: WorkKind;
@@ -34,6 +34,7 @@ export const WORKS: Record<WorkKind, { tech: TechId; name: string; ar: string; w
   smithy: { tech: 'copper', name: 'Smithy', ar: 'الحدادة', wide: 15, tall: 14, does: 'أدوات أحسن: حمولة أكبر' },
   school: { tech: 'writing', name: 'Scribe house', ar: 'دار الكتابة', wide: 15, tall: 16, does: 'الأفكار تيجي أسرع' },
   tower: { tech: 'iron', name: 'Watchtower', ar: 'برج المراقبة', wide: 8, tall: 26, does: 'وقت الإنذار الناس تجري أسرع' },
+  factory: { tech: 'factory', name: 'Factory', ar: 'المصنع', wide: 20, tall: 22, does: 'حمولة أكبر من الخشب والحجر' },
 };
 
 /** Village steps to raise one. */
@@ -44,8 +45,13 @@ export const standing = (store: Store, kind: WorkKind): boolean => !!store.works
 /** A site that wants hands: still going up, or damaged. */
 export const wantsWork = (w: Work): boolean => w.done < 1 || (w.hurt ?? 0) > 0;
 
+/** Cells before the mine mouth where the engine stands. */
+export const ENGINE_ROOM = 15;
+
 /** Whether a public building already stands, or is marked out, anywhere in [from, to). */
 export const onWork = (store: Store, from: number, to: number): boolean =>
+  // the ground before the mine is kept for its winding engine
+  (!!store.mine && to > store.mine.x0 - ENGINE_ROOM && from < store.mine.x0) ||
   !!store.works?.some((w) => from < w.x + WORKS[w.kind].wide + 1 && to > w.x - 1);
 
 /** Flames and worse inside the space a building takes up. */
@@ -86,7 +92,7 @@ function plot(grid: Grid, busy: Array<[number, number]>, centre: number, floor: 
       if (ground !== MAT.SOIL && ground !== MAT.WET_SOIL && ground !== MAT.STONE) return false;
       for (let y = floor - tall; y < floor; y++) {
         const id = grid.type[y * grid.width + cx];
-        if (id !== MAT.EMPTY && id !== MAT.GRASS) return false;
+        if (id !== MAT.EMPTY && id !== MAT.GRASS && id !== MAT.FLOWER && id !== MAT.SEED) return false;
       }
     }
     return true;
@@ -107,7 +113,7 @@ export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
   const homes = busy.length ? people.filter((e) => e.body!.home !== undefined).map((e) => e.body!.home!) : [];
   // nothing is put up where the mine is going to be cut
   const cut = incline(grid);
-  if (cut) busy.push([cut.x - 2, cut.x + cut.long + 2]);
+  if (cut) busy.push([store.mine!.x0 - ENGINE_ROOM, cut.x + cut.long + 2]);
   const works = (store.works ??= []).filter((w) => !(cut && w.x + WORKS[w.kind].wide > cut.x - 2 && w.x < cut.x + cut.long) && !undermined(grid, w.x, w.floor, WORKS[w.kind].wide) && !homes.some((h) => w.x < h + 17 && w.x + WORKS[w.kind].wide > h));
   store.works = works;
   for (const w of works) if (w.done >= 1 && harmed(grid, w)) w.hurt = Math.min(1, (w.hurt ?? 0) + 0.12);

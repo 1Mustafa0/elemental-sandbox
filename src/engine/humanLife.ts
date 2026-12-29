@@ -21,7 +21,7 @@ import { MAT_STATE, STATE_EMPTY, STATE_GAS, STATE_POWDER, STATE_SOLID, heatQToCe
 import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './humanInvent';
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
-import { built as builtWork, RAWS, SEAM, foodRoom, has, AGES, ageOf, isSeam, known, nextTech, record, short, type Raw } from './techTree';
+import { built as builtWork, RAWS, SEAM, foodRoom, has, AGES, ageOf, isSeam, known, nextTech, openSteps, record, short, type Raw } from './techTree';
 export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order' | 'renovate';
 
 /**
@@ -600,7 +600,7 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   const stores = store.x >= 0 ? store.x : door;
   if (b.cargo && stores >= 0 && thirst < 70 && hunger < 70 && pick('haul', stores)) return;
   // the porter: one at a time takes the heap at the mine down to the store
-  if (b.size === undefined && !b.haul && !b.cargo && stores >= 0 && thirst <= 45 && hunger <= 45 && !b.night && (piled(grid) >= porterLoad(!!b.cart) || (piled(grid) > 0 && !people.some((e) => e.body?.goal === 'tunnel'))) && !people.some((e) => e.id !== ent.id && (e.body?.goal === 'cart' || e.body?.cargo))) {
+  if (b.size === undefined && !b.haul && !b.cargo && !has(store, 'railway') && stores >= 0 && thirst <= 45 && hunger <= 45 && !b.night && (piled(grid) >= porterLoad(!!b.cart) || (piled(grid) > 0 && !people.some((e) => e.body?.goal === 'tunnel'))) && !people.some((e) => e.id !== ent.id && (e.body?.goal === 'cart' || e.body?.cargo))) {
     if (canWalk(grid, x, mineHead(grid), y) && pick('cart', mineHead(grid))) return;
   }
   // what the chief has asked for: three hands at most, and none who cannot walk there
@@ -703,7 +703,9 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       return true;
     }
     if ((store.logs ?? 0) > 0 && store.logAt !== undefined && canWalk(grid, x, store.logAt, y)) return pick('wood', store.logAt);
-    return pick('wood', seek(grid, x, y, skip, isStone)) || pick('wood', seek(grid, x, y, skip, isTimber));
+    if (pick('wood', seek(grid, x, y, skip, isStone)) || pick('wood', seek(grid, x, y, skip, isTimber))) return true;
+    // nothing left to cut: draw on what has been laid by
+    return store.x >= 0 && store.wood + store.stone > 0 && pick('store', store.x);
   };
   if (built && b.home !== undefined && b.homeY !== undefined) {
     if (brokenRow(grid, b.home, b.homeY, HOUSE_COST, houseRow) >= 0) {
@@ -768,9 +770,9 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   }
   // digging: the step wanted next needs ore, and none lies open, so it has to be cut for
   if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 2) {
-    const wanted = nextTech(store, store.marks?.season ?? '', () => true);
-    const ore = wanted && ORES.find((r) => short(store, wanted, r) > (store.pile?.[r] ?? 0) && seek(grid, x, y, skip, open(isSeam(r)), grid.width) < 0);
-    const k = ore ? face(grid) : -1;
+    const ore = openSteps(store).some((t) => ORES.some((r) => short(store, t, r) > (store.pile?.[r] ?? 0) && seek(grid, x, y, skip, open(isSeam(r)), grid.width) < 0));
+    // once there is an engine to feed and a train to fill, the mine is worked on to its end
+    const k = ore || has(store, 'steam') ? face(grid) : -1;
     if (k >= 0) {
       // two at most, and the second keeps a pace behind so they are not on top of each other
       const stand = incline(grid)!.x + k - 2 - (people.some((e) => e.id !== ent.id && e.body?.goal === 'tunnel') ? 3 : 0);
@@ -1412,7 +1414,7 @@ export function liveLife(
   } else {
     const kind = stony ? 'stone' : 'wood';
     b.quarry = stony;
-    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0) + (b.metal ?? 0) + known(storeOf(grid), 'stonework', 'bronze', 'steel') + (standingAt(grid, 'smithy') ? 1 : 0);
+    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0) + (b.metal ?? 0) + known(storeOf(grid), 'stonework', 'bronze', 'steel') + (standingAt(grid, 'smithy') ? 1 : 0) + (standingAt(grid, 'factory') ? 2 : 0);
     // every length of the felled trunk is worth a load, as it was when cut piece by piece
     if (felled > 1) {
       const store = storeOf(grid);

@@ -1,5 +1,6 @@
 import { survivalStep } from './humanSurvival';
 import { bereave, funeralStep } from './humanBurial';
+import { railStep } from './humanRail';
 import { WORKS, worksStep } from './humanWorks';
 import { AGE_INFO, ageOf, has, learn, metalAge } from './techTree';
 /**
@@ -152,6 +153,7 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
   }
   const up = (store.works ?? []).filter((w) => w.done >= 1).length;
   worksStep(store, grid, people);
+  railStep(store, grid, tick);
   const built = (store.works ?? []).filter((w) => w.done >= 1);
   if (built.length > up) note(store, tick, `🏗️ The ${WORKS[built[built.length - 1].kind].name.toLowerCase()} is finished`);
 

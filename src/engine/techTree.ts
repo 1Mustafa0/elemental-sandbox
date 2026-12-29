@@ -15,10 +15,10 @@ export const RAWS: Raw[] = ['wood', 'stone', 'clay', 'coal', 'copper', 'iron'];
 export type TechId =
   | 'fire' | 'stonework' | 'baskets' | 'pottery' | 'charcoal'
   | 'farming' | 'herbs' | 'oven' | 'wheel' | 'props' | 'plough' | 'kiln' | 'bricks'
-  | 'copper' | 'iron' | 'ironplough' | 'steel' | 'bronze' | 'writing' | 'mining' | 'paving';
+  | 'copper' | 'iron' | 'ironplough' | 'steel' | 'bronze' | 'writing' | 'mining' | 'paving' | 'steam' | 'railway' | 'factory';
 
-export type Age = 'Paleolithic' | 'Mesolithic' | 'Neolithic' | 'Copper age' | 'Bronze age' | 'Iron age';
-export const AGES: Age[] = ['Paleolithic', 'Mesolithic', 'Neolithic', 'Copper age', 'Bronze age', 'Iron age'];
+export type Age = 'Paleolithic' | 'Mesolithic' | 'Neolithic' | 'Copper age' | 'Bronze age' | 'Iron age' | 'Steam age';
+export const AGES: Age[] = ['Paleolithic', 'Mesolithic', 'Neolithic', 'Copper age', 'Bronze age', 'Iron age', 'Steam age'];
 
 /** The real ages: what each is called in Arabic, why, roughly when, and the step that opens it. */
 export const AGE_INFO: Record<Age, { ar: string; why: string; when: string; opens?: TechId }> = {
@@ -28,6 +28,7 @@ export const AGE_INFO: Record<Age, { ar: string; why: string; when: string; open
   'Copper age': { ar: 'العصر النحاسي', why: 'اسمه من أول معدن اتصهر، النحاس، مع استمرار أدوات الحجر.', when: 'من حوالي 5000 ق.م', opens: 'copper' },
   'Bronze age': { ar: 'العصر البرونزي', why: 'سُمّي على البرونز، سبيكة نحاس أصلب (أولها بالزرنيخ ثم بالقصدير). وظهرت فيه الكتابة.', when: 'من حوالي 3300 ق.م', opens: 'bronze' },
   'Iron age': { ar: 'العصر الحديدي', why: 'سُمّي على الحديد لما بقى هو معدن الأدوات والسلاح.', when: 'من حوالي 1200 ق.م', opens: 'iron' },
+  'Steam age': { ar: 'العصر البخاري', why: 'المحرك البخاري حوّل حرارة الفحم لحركة، فشغّل المضخات والمصانع والقطارات.', when: 'من القرن 18 الميلادي', opens: 'steam' },
 };
 
 export interface Tech {
@@ -63,6 +64,9 @@ export const TREE: Tech[] = [
   { id: 'iron', ar: 'صهر الحديد', age: 'Iron age', name: 'Iron smelting', needs: ['bronze'], cost: { iron: 8, coal: 6 }, gives: 'iron tools: faster work' },
   { id: 'ironplough', ar: 'المحراث الحديدي', age: 'Iron age', name: 'Iron plough', needs: ['iron', 'plough'], cost: { iron: 4, wood: 4 }, gives: 'the richest harvests' },
   { id: 'steel', ar: 'الفولاذ', age: 'Iron age', name: 'Steel', needs: ['iron'], cost: { iron: 6, coal: 8 }, gives: 'the strongest tools' },
+  { id: 'steam', ar: 'المحرك البخاري', age: 'Steam age', name: 'Steam engine', needs: ['steel'], cost: { iron: 8, coal: 10 }, gives: 'an engine at the mine: far bigger baskets' },
+  { id: 'railway', ar: 'القطار البخاري', age: 'Steam age', name: 'Steam railway', needs: ['steam', 'wheel'], cost: { iron: 8, coal: 6 }, gives: 'a train hauls the ore to the store' },
+  { id: 'factory', ar: 'المصنع', age: 'Steam age', name: 'Factory', needs: ['steam', 'bricks'], cost: { clay: 8, coal: 6 }, gives: 'machine-made tools: bigger loads of wood and stone' },
 ];
 
 /** One line of the village's book: what came into the store, or what a new skill used up. */
@@ -85,6 +89,7 @@ export function record(store: Store, raw: Raw, n: number, on?: string): void {
 export const has = (store: Store, id: TechId): boolean => !!store.tech?.includes(id);
 /** How many of these steps are known; each adds its own share to a job. */
 export const known = (store: Store, ...ids: TechId[]): number => ids.filter((id) => has(store, id)).length;
+export const openSteps = (store: Store): Tech[] => open(store);
 const open = (store: Store): Tech[] => TREE.filter((t) => !has(store, t.id) && t.needs.every((n) => has(store, n)));
 export const short = (store: Store, t: Tech, raw: Raw): number => Math.max(0, (t.cost[raw] ?? 0) - (store.mats?.[raw] ?? 0));
 

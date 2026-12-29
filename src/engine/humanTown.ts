@@ -57,6 +57,8 @@ export interface Store {
   vacant?: Array<{ x: number; floor: number }>;
   /** The age each house is finished in, by its left post, and how far a renovation has got. */
   look?: Record<number, number>;
+  /** What the train is carrying. */
+  wagons?: Partial<Record<string, number>>;
   reno?: Record<number, number>;
   /** What the chief's counsel has asked for, beyond the village's own rules. */
   orders?: import('./humanChief').Order[];

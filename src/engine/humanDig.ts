@@ -61,8 +61,10 @@ const ORE_OF = new Map<number, Raw>((Object.entries(SEAM) as Array<[Raw, number]
 export function strike(grid: Grid, rng: XorShift32, b: BodyState, k: number): boolean {
   const cut = incline(grid)!;
   const x = cut.x + k;
-  const basket = 8 + 2 * (b.metal ?? 0);
-  let blows = 5 + 2 * (b.metal ?? 0);
+  // the engine pumps and winds: far more comes up on each trip
+  const steam = storeOf(grid).tech?.includes('steam') ? 1 : 0;
+  const basket = 8 + 2 * (b.metal ?? 0) + 8 * steam;
+  let blows = 5 + 2 * (b.metal ?? 0) + 4 * steam;
   for (let y = cut.floor; y < Math.min(grid.height, cut.floor + depthAt(k)) && blows > 0; y++) {
     const i = y * grid.width + x;
     if (!solidCell(grid, i) || grid.type[i] === MAT.WALL) continue;
@@ -72,6 +74,11 @@ export function strike(grid: Grid, rng: XorShift32, b: BodyState, k: number): bo
       if (b.haul && b.haul.kind !== ore) return true;
       b.haul = { kind: ore, n: (b.haul?.n ?? 0) + 1 };
       b.mined = true;
+    }
+    // some of the rock cut away is good building stone, set by with the ore
+    if (grid.type[i] === MAT.STONE && (x + y) % 6 === 0) {
+      const pile = (storeOf(grid).pile ??= {});
+      if ((pile.stone ?? 0) + (storeOf(grid).mats?.stone ?? 0) < 20) pile.stone = (pile.stone ?? 0) + 1;
     }
     grid.setCell(x, y, MAT.EMPTY, rng);
     grid.wakeCell(x, y);

@@ -15,6 +15,7 @@ import { storeOf, type Store } from './humanTown';
 import { AGES, ageOf, has, type Age } from './techTree';
 import { RENOVATION } from './humanLife';
 import { onWork } from './humanWorks';
+import { line as rails, trainAt } from './humanRail';
 
 type Ctx = CanvasRenderingContext2D;
 const SHUTTERS = ['#3f7d6b', '#35699c', '#9a4a5a', '#7a6a2e'];
@@ -72,6 +73,7 @@ const LOOKS: Record<Age, { roof: string; wall: string; seam: string }> = {
   'Copper age': { roof: '#b5603f', wall: 'rgba(226,196,150,0.6)', seam: 'rgba(70,24,16,0.55)' },
   'Bronze age': { roof: '#a8433a', wall: 'rgba(196,112,78,0.6)', seam: 'rgba(60,20,16,0.55)' },
   'Iron age': { roof: '#4f5d78', wall: 'rgba(178,180,192,0.65)', seam: 'rgba(20,26,44,0.55)' },
+  'Steam age': { roof: '#3f3d4a', wall: 'rgba(160,72,54,0.82)', seam: 'rgba(200,190,200,0.35)' },
 };
 
 function house(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
@@ -441,6 +443,96 @@ export function drawRoad(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
       box(c, night ? '#ffd27a' : '#c9d3df', x - 0.2, r.floor - 11.6, 1.4, 1.6);
       box(c, '#2b2e36', x - 0.45, r.floor - 12.1, 1.9, 0.5);
     }
+  }
+  c.restore();
+}
+
+/** The winding engine before the mine: a brick house, a boiler stack and a great turning wheel. */
+export function drawEngine(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
+  const m = store.mine;
+  if (!m || !has(store, 'steam') || undermined(grid, m.x0 - 14, m.floor, 11)) return;
+  const x = m.x0 - 14;
+  const f = m.floor;
+  c.save();
+  c.scale(sx, sy);
+  box(c, '#8e4636', x, f - 9, 6, 9);
+  for (let h = 2; h < 9; h += 2) box(c, '#6e3428', x, f - h, 6, 0.33);
+  box(c, '#3f3d4a', x - 0.67, f - 10.33, 7.34, 1.33);
+  box(c, '#5a3a32', x + 1, f - 19, 1.67, 9);
+  box(c, '#2b2226', x + 0.67, f - 19.67, 2.33, 0.67);
+  for (let k = 0; k < 3; k++) {
+    const t = ((tick + k * 40) % 120) / 120;
+    dot(c, `rgba(225,225,235,${(0.55 * (1 - t)).toFixed(2)})`, x + 1.8 - t * 3, f - 20.5 - t * 7, 0.8 + t * 1.6);
+  }
+  box(c, tick % 16 < 8 ? '#ff7a2f' : '#ffb347', x + 1.33, f - 3, 2.33, 2);
+  // the wheel and the rod that drives it
+  const a = tick / 14;
+  const wx = x + 9.33;
+  const wy = f - 4.33;
+  c.strokeStyle = '#30333c';
+  c.lineWidth = 0.8;
+  c.beginPath();
+  c.arc(wx, wy, 3.67, 0, Math.PI * 2);
+  c.stroke();
+  for (let k = 0; k < 4; k++) {
+    const t = a + (k * Math.PI) / 4;
+    line(c, '#6c7080', 0.45, wx - Math.cos(t) * 3.4, wy - Math.sin(t) * 3.4, wx + Math.cos(t) * 3.4, wy + Math.sin(t) * 3.4);
+  }
+  line(c, '#c9ced9', 0.67, x + 6, f - 6, wx + Math.cos(a) * 2.4, wy + Math.sin(a) * 2.4);
+  dot(c, '#c9ced9', wx, wy, 0.8);
+  c.restore();
+}
+
+/** The rails along the street, and the locomotive with its two wagons of ore. */
+export function drawTrain(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
+  const l = rails(store);
+  if (!l) return;
+  const f = l.floor;
+  const firm = (x: number) => {
+    const id = grid.type[f * grid.width + Math.max(0, Math.min(grid.width - 1, Math.floor(x)))];
+    return id !== MAT.EMPTY && id !== MAT.WATER;
+  };
+  c.save();
+  c.scale(sx, sy);
+  const start = Math.max(0, l.from - 20);
+  for (let x = start; x < l.to + 2; x += 3) if (firm(x)) box(c, '#5a3d24', x, f - 0.33, 1.33, 0.67);
+  box(c, '#b9bec9', start, f - 0.67, l.to + 2 - start, 0.33);
+  const at = trainAt(l, tick);
+  // the engine leads whichever way it is going; the wagons trail it
+  const car = (back: number) => at.x - at.dir * back;
+  const wheel = (x: number, r: number) => {
+    dot(c, '#22252c', x, f - 0.67 - r, r);
+    dot(c, '#8a8f9c', x, f - 0.67 - r, r * 0.34);
+  };
+  const lumps: Record<string, string> = { clay: '#c7784f', coal: '#2a2a30', copper: '#d98a54', iron: '#8fa0b4' };
+  const kinds = Object.keys(store.wagons ?? {});
+  [9, 17].forEach((back, n) => {
+    const x = car(back);
+    if (!firm(x)) return;
+    box(c, '#2b2e36', x + (at.dir > 0 ? 3 : -4), f - 3, 1, 0.67);
+    box(c, '#7a5533', x - 3, f - 5, 6, 2.67);
+    box(c, '#4b4f5a', x - 3, f - 5, 6, 0.67);
+    const kind = kinds[n % Math.max(1, kinds.length)];
+    if (kind) for (let k = 0; k < 4; k++) dot(c, lumps[kind] ?? '#8d8891', x - 2 + k * 1.33, f - 5.3 - (k % 2) * 0.67, 0.9);
+    wheel(x - 1.8, 1);
+    wheel(x + 1.8, 1);
+  });
+  const x = at.x;
+  const d = at.dir;
+  const part = (colour: string, from: number, to: number, y: number, h: number) => box(c, colour, Math.min(x + d * from, x + d * to), y, Math.abs(to - from), h);
+  part('#2f6b4f', -1, 4.5, f - 5.67, 3.33); // boiler
+  part('#1f4736', -4.5, -1, f - 8.33, 6); // cab
+  part('#ffd27a', -3.8, -1.8, f - 7.33, 1.67);
+  part('#8e4636', -5, -0.5, f - 9, 0.67);
+  part('#22252c', 2.6, 4, f - 8.33, 2.67); // funnel
+  part('#d9a94a', 0.3, 1.6, f - 6.67, 1);
+  part('#c2483f', 4.5, 5.5, f - 3, 1);
+  wheel(x - d * 2.8, 1.67);
+  wheel(x + d * 0.8, 1.1);
+  wheel(x + d * 3.3, 1.1);
+  for (let k = 0; k < 3; k++) {
+    const t = ((tick + k * 30) % 90) / 90;
+    dot(c, `rgba(235,235,245,${(0.6 * (1 - t)).toFixed(2)})`, x + d * 3.3 - (at.halt ? 0 : d * t * 9), f - 9.5 - t * 6, 0.8 + t * 1.8);
   }
   c.restore();
 }
