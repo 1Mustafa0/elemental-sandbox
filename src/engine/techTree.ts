@@ -90,7 +90,13 @@ export const has = (store: Store, id: TechId): boolean => !!store.tech?.includes
 /** How many of these steps are known; each adds its own share to a job. */
 export const known = (store: Store, ...ids: TechId[]): number => ids.filter((id) => has(store, id)).length;
 export const openSteps = (store: Store): Tech[] => open(store);
-const open = (store: Store): Tech[] => TREE.filter((t) => !has(store, t.id) && t.needs.every((n) => has(store, n)));
+/** Side branches: worth having, but no age waits on them. */
+const SIDE_BRANCHES: ReadonlySet<TechId> = new Set(['herbs', 'oven', 'paving', 'plough', 'props', 'bricks', 'ironplough']);
+/** The step that opens a new age waits until the ages before it are finished. */
+const ready = (store: Store, t: Tech): boolean =>
+  !Object.values(AGE_INFO).some((a) => a.opens === t.id) ||
+  TREE.every((o) => AGES.indexOf(o.age) >= AGES.indexOf(t.age) || SIDE_BRANCHES.has(o.id) || has(store, o.id));
+const open = (store: Store): Tech[] => TREE.filter((t) => !has(store, t.id) && t.needs.every((n) => has(store, n)) && ready(store, t));
 export const short = (store: Store, t: Tech, raw: Raw): number => Math.max(0, (t.cost[raw] ?? 0) - (store.mats?.[raw] ?? 0));
 
 /**

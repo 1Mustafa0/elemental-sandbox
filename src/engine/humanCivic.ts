@@ -25,6 +25,10 @@ const DAY = 14400;
 /** Grown this long, a person is an elder. */
 export const ELDER_AGE = DAY * 4;
 const ORDERS_EVERY = 600;
+/** How long a new age is celebrated. */
+export const FEAST_TICKS = 1800;
+/** A life: grown, then an elder, then a few more days; herbs and a healer add one. */
+export const lifespan = (id: number, store: Store): number => ELDER_AGE + DAY * (2 + ((id * 7) % 3) + (has(store, 'herbs') ? 1 : 0));
 const LOG_LIMIT = 40;
 
 export type Trait = 'curious' | 'friendly' | 'hardy' | 'diligent';
@@ -137,7 +141,7 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
     const b = e.body!;
     if (b.alive || b.deathNoted) continue;
     b.deathNoted = true;
-    const why = (b.thirst ?? 0) >= 100 ? ' of thirst' : (b.hunger ?? 0) >= 100 ? ' of hunger' : (b.cold ?? 0) > 95 ? ' of the cold' : '';
+    const why = b.oldAge ? ' of old age' : (b.thirst ?? 0) >= 100 ? ' of thirst' : (b.hunger ?? 0) >= 100 ? ' of hunger' : (b.cold ?? 0) > 95 ? ' of the cold' : '';
     note(store, tick, `🕯️ ${personName(e.id)} died${why}`);
     bereave(people, e, store, tick);
   }
@@ -146,7 +150,15 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
 
   const before = ageOf(store);
   for (const t of learn(store)) note(store, tick, `🔬 The village learned ${t.name}: ${t.gives}`);
-  if (ageOf(store) !== before) note(store, tick, `🏺 A new age: ${ageOf(store)} (${AGE_INFO[ageOf(store)].ar})`);
+  if (ageOf(store) !== before) {
+    note(store, tick, `🎉 A new age: ${ageOf(store)} (${AGE_INFO[ageOf(store)].ar}). The village celebrates`);
+    store.feast = { age: ageOf(store), until: tick + FEAST_TICKS };
+    for (const e of people) {
+      e.body!.mood = 100;
+      e.body!.grief = 0;
+    }
+  }
+  if (store.feast && tick >= store.feast.until) store.feast = undefined;
   for (const e of people) {
     e.body!.metal = metalAge(store);
     e.body!.miner = has(store, 'mining');
@@ -179,6 +191,11 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
     const before = b.age ?? (e.id * 977) % DAY;
     b.age = before + 30;
     if (before < ELDER_AGE && b.age >= ELDER_AGE) note(store, tick, `🧓 ${personName(e.id)} is now an elder`);
+    // old age ends a life quietly
+    if (b.age >= lifespan(e.id, store)) {
+      b.oldAge = true;
+      b.health = 0;
+    }
     b.dream ??= DREAMS[(e.id * 3 + 1) % DREAMS.length];
     if (!b.dreamDone && dreamMet(people, e)) {
       b.dreamDone = true;

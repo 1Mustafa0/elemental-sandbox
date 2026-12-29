@@ -47,7 +47,7 @@ export function plantHeight(id: MatId, x: number): number {
   if (id === MAT.TREE) return 17 + ((x * 7) % 5);
   if (id === MAT.BAMBOO) return 15 + ((x * 7) % 5);
   if (id === MAT.WHEAT) return 4 + (x % 2);
-  if (id === MAT.FLOWER) return 5 + ((x * 5) % 3);
+  if (id === MAT.FLOWER) return 3 + ((x * 5) % 2);
   return 2 + ((x * 7) % 3);
 }
 
@@ -128,6 +128,14 @@ function add(grid: Grid, rng: XorShift32, x: number, y: number, id: MatId, part:
   grid.wakeCell(x, y);
 }
 
+/** A daisy, a tulip or a spike of lavender, as cells round the tip of the stem. */
+export function flowerHead(x: number): Array<[number, number, number]> {
+  const kind = (x * 11) % 3;
+  if (kind === 1) return [[-1, 0, PART.PETAL_YELLOW], [1, 0, PART.PETAL_YELLOW], [0, -1, PART.PETAL_YELLOW]];
+  if (kind === 0) return [[-1, 0, PART.PETAL_RED], [1, 0, PART.PETAL_RED], [-1, -1, PART.PETAL_RED], [1, -1, PART.PETAL_RED]];
+  return [[0, -1, PART.PETAL_PURPLE], [-1, 0, PART.PETAL_PURPLE], [0, -2, PART.PETAL_PURPLE]];
+}
+
 /** Called when the column of a plant reaches (x, y), `level` cells above its first cell. */
 export function growPart(grid: Grid, rng: XorShift32, id: MatId, x: number, y: number, level: number): void {
   const i = y * grid.width + x;
@@ -152,19 +160,11 @@ export function growPart(grid: Grid, rng: XorShift32, id: MatId, x: number, y: n
       add(grid, rng, x, y - 2, id, PART.PETAL_YELLOW);
     }
   } else if (id === MAT.FLOWER) {
+    // a thin stem, one leaf, and a small head of its own kind
     if (level === 2) add(grid, rng, x + side, y, id, PART.LEAF);
-    if (level === 3) {
-      add(grid, rng, x + side * 2, y, id, PART.LEAF);
-      add(grid, rng, x - side, y, id, PART.LEAF);
-    }
     if (level === full) {
       grid.seed[i] = PART.CENTER;
-      const petal = PART.PETAL_RED + ((x * 11) % 3);
-      for (const [dx, dy] of [
-        [-1, 1], [1, 1], [-1, 0], [1, 0], [-2, 0], [2, 0], [0, -1], [-1, -1], [1, -1], [-2, -1], [2, -1], [-1, -2], [0, -2], [1, -2],
-      ]) {
-        add(grid, rng, x + dx, y + dy, id, petal);
-      }
+      for (const [dx, dy, part] of flowerHead(x)) add(grid, rng, x + dx, y + dy, id, part);
     }
   } else if (id === MAT.TREE) {
     // a two cell trunk, a few low leaves while young, and a round crown once grown

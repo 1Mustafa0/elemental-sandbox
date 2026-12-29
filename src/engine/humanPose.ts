@@ -231,6 +231,12 @@ export function poseHuman(ent: Entity, b: BodyState, grid: Grid, a: Axes, pace: 
       // both arms out and down towards the person in the water
       put(arm === 0 ? 3 : 5, neckR + dir * 1.7, neckU - 0.9);
       put(arm === 0 ? 4 : 6, neckR + dir * 3.4, neckU - 1.8 - arm * 0.4);
+    } else if (b.act === 'cheer' && !moving) {
+      // both hands in the air, waving
+      const wave = Math.sin(ent.timer * 0.3 + ent.id + arm * 2) * 0.8;
+      const out = arm === 0 ? -1 : 1;
+      put(arm === 0 ? 3 : 5, neckR + out * 1.4, neckU + 0.4);
+      put(arm === 0 ? 4 : 6, neckR + out * 2 + wave, neckU + 2.4);
     } else if (b.act === 'talk' && !moving && arm === 0) {
       // a hand moves as they talk
       const wave = Math.sin(ent.timer * 0.12 + ent.id) * 0.8;

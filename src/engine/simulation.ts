@@ -1,6 +1,6 @@
 import type { Scene } from '../types/sandbox';
 import { drawWorks } from './worksDraw';
-import { drawFarm, drawRoad, drawEngine, drawTrain, drawCarpentry, drawLogPile, drawDig, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
+import { drawFarm, drawRoad, drawEngine, drawTrain, drawFeast, drawCarpentry, drawLogPile, drawDig, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
 import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawCreature } from './creatureRender';
 import { drawBody, setAnimTime } from './bodyRender';
@@ -1530,6 +1530,7 @@ export class SandboxSimulation {
     }
     this.drawSky(ctx, scaleX, scaleY);
     if (people) {
+      drawFeast(ctx, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawStore(ctx, storeOf(this.grid), scaleX, scaleY);
     }
     if (dark > 0.4) {

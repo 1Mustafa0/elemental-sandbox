@@ -57,6 +57,10 @@ export interface Store {
   vacant?: Array<{ x: number; floor: number }>;
   /** The age each house is finished in, by its left post, and how far a renovation has got. */
   look?: Record<number, number>;
+  /** A new age being celebrated: which, and until which tick. */
+  feast?: { age: string; until: number };
+  /** When the next traveller may turn up to settle. */
+  newcomerAt?: number;
   /** What the train is carrying. */
   wagons?: Partial<Record<string, number>>;
   reno?: Record<number, number>;

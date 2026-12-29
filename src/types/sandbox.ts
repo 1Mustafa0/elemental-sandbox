@@ -299,7 +299,7 @@ export interface BodyState {
   hunger?: number;
   tired?: number;
   goal?: string;
-  act?: 'work' | 'sleep' | 'reach' | 'roll' | 'talk';
+  act?: 'work' | 'sleep' | 'reach' | 'roll' | 'talk' | 'cheer';
   /** Once needs are met: company, usefulness and achievement (0-100), and whom or what with. */
   company?: number;
   worth?: number;
@@ -360,6 +360,10 @@ export interface BodyState {
   mending?: 'clear' | 'fill';
   /** Someone else's house that a builder is seeing to: its left post and floor row. */
   fix?: [number, number];
+  /** Ticks until the child she is carrying is born. */
+  expecting?: number;
+  /** Died of nothing but their years. */
+  oldAge?: boolean;
   /** The haul was cut in the mine, and goes to the pile at its mouth. */
   mined?: boolean;
   /** A porter's mixed load from the mine to the store. */

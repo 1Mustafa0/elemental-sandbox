@@ -537,6 +537,46 @@ export function drawTrain(c: Ctx, grid: Grid, store: Store, tick: number, sx: nu
   c.restore();
 }
 
+/** Fireworks over the square while a new age is celebrated, with its name across the sky. */
+export function drawFeast(c: Ctx, store: Store, tick: number, sx: number, sy: number): void {
+  const floor = store.road?.floor ?? store.floor;
+  if (!store.feast || !(floor >= 0)) return;
+  const x0 = store.road?.x0 ?? 40;
+  const span = (store.road?.x1 ?? 200) - x0;
+  const mid = store.x >= 0 ? store.x : x0 + 80;
+  c.save();
+  c.scale(sx, sy);
+  const tones = ['#ffd866', '#ff6b7a', '#6fe0ff', '#b98cff', '#7dff9a'];
+  // a volley over the square, and more all along the street so it is seen wherever you look
+  for (let k = 0; k < 12; k++) {
+    const age = (tick + k * 37) % 150;
+    const x = k < 5 ? mid + ((k * 53) % 90) - 45 : x0 + ((k * 97) % Math.max(1, span));
+    const top = floor - 34 - ((k * 17) % 22);
+    if (age < 50) {
+      // the rocket climbing
+      box(c, '#ffe9b0', x, floor - 4 - ((floor - 4 - top) * age) / 50, 0.67, 2);
+      continue;
+    }
+    const t = (age - 50) / 100;
+    c.globalAlpha = 1 - t;
+    for (let n = 0; n < 16; n++) {
+      const a = (n * Math.PI) / 8;
+      const far = 3 + t * 15 * (n % 2 ? 1 : 0.65);
+      box(c, tones[(k + Math.floor(tick / 150)) % tones.length], x + Math.cos(a) * far, top + Math.sin(a) * far + t * t * 8, 1, 1);
+    }
+    c.globalAlpha = 1;
+  }
+  // bunting strung between two poles across the square
+  for (const x of [mid - 30, mid + 32]) box(c, '#6b4a2e', x, floor - 20.5, 0.67, 20.5);
+  for (let k = 0; k <= 30; k++) {
+    const x = mid - 30 + k * 2;
+    const y = floor - 20 + Math.sin((k / 30) * Math.PI) * 3;
+    box(c, '#4a3a24', x, y, 2, 0.33);
+    box(c, tones[k % tones.length], x + 0.33, y + 0.33, 1.33, 1.67);
+  }
+  c.restore();
+}
+
 /** The mine once it is worked: a timbered entrance, a track for the ore tub, and lamps. */
 export function drawMine(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
   const m = store.mine;

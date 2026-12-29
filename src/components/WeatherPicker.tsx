@@ -58,6 +58,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
   const [bookOpen, setBookOpen] = useState(false);
   const [book, setBook] = useState<Book>({ rows: [], lines: [] });
   const [gentle, setGentle] = useState(false);
+  const [feast, setFeast] = useState<string | null>(null);
   const [town, setTown] = useState<{ need: TownNeed; grain: number; food: number; people: number; chief?: number } | null>(null);
 
   useEffect(() => {
@@ -69,6 +70,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       setLog((p) => (p === entries ? p : entries));
       const store = storeOf(s.grid);
       setGentle(!!store.marks?.gentle);
+      setFeast(store.feast?.age ?? null);
       // only what this land can supply is worth aiming for
       const land = new Set<number>(s.grid.type);
       const here = (r: Raw) => (r === 'wood' ? land.has(MAT.TREE) || land.has(MAT.WOOD) : r === 'stone' ? land.has(MAT.STONE) : land.has(SEAM[r] ?? RAW_MAT[r]));
@@ -116,6 +118,12 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
 
   return (
     <div className="pointer-events-auto flex flex-col items-end gap-1">
+      {feast && (
+        <div role="status" dir="rtl" lang="ar" className="pointer-events-none fixed left-1/2 top-1/4 -translate-x-1/2 rounded-xl border border-amber-300/60 bg-[#1b1738]/95 px-4 py-2 text-center whitespace-nowrap">
+          <div className="text-base font-bold text-amber-300">🎉 مبروك! {AGE_INFO[feast as keyof typeof AGE_INFO]?.ar}</div>
+          <div className="text-[11px] text-slate-200">القرية بتحتفل</div>
+        </div>
+      )}
       <button
         onClick={() => setOpen((o) => !o)}
         aria-label="Weather"

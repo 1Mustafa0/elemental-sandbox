@@ -1,5 +1,5 @@
 import { MAT, MatId, PresetView, PresetLabel } from '../types/sandbox';
-import { PART, crownCells, plantHeight } from '../engine/plantShape';
+import { PART, crownCells, flowerHead, plantHeight } from '../engine/plantShape';
 
 export interface PresetDefinition {
   id: string;
@@ -44,7 +44,16 @@ const wideVillage: Build = (w, h, setCell, spawnEntity, setCellData) => {
 
   // meadow: wild food and flowers
   for (let k = 0; k < 6; k++) rect(56 + k * 3, ground - 2 - (k % 3), 56 + k * 3, ground - 1, MAT.GRASS);
-  for (let k = 0; k < 3; k++) rect(58 + k * 6, ground - 6, 58 + k * 6, ground - 1, MAT.FLOWER);
+  for (const x of [58, 63, 70]) {
+    const tall = plantHeight(MAT.FLOWER, x);
+    const put = (cx: number, cy: number, part: number) => {
+      setCell(cx, cy, MAT.FLOWER);
+      setCellData?.(cx, cy, part);
+    };
+    for (let level = 1; level <= tall; level++) put(x, ground - level, level === tall ? PART.CENTER : PART.STEM);
+    put(x + (x % 2 === 0 ? 1 : -1), ground - 2, PART.LEAF);
+    for (const [dx, dy, part] of flowerHead(x)) put(x + dx, ground - tall + dy, part);
+  }
 
   // the forest
   for (const x of [236, 251, 266, 281].map((v) => v + east)) {

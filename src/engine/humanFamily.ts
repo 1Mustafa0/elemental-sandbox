@@ -7,10 +7,10 @@ import { Entity, MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 import type { XorShift32 } from './rng';
 import { HOUSE_COST, isPassablePlant } from './humanLife';
-import { assignJobs, isNight, regrow, storeOf } from './humanTown';
+import { assignJobs, isNight, regrow, storeOf, type Store } from './humanTown';
 import { HALL_ROWS, hallBuilt } from './humanPurpose';
 import { invent, WELL_SPRING, WELL_DEPTH } from './humanInvent';
-import { note } from './humanCivic';
+import { ELDER_AGE, lifespan, note, personName } from './humanCivic';
 import { collapse } from './humanCollapse';
 import { ageOrders } from './humanChief';
 
@@ -26,6 +26,10 @@ export const SPRING = 201;
 /** A spring brings the pool back slowly, up to its brim this many cells above the source. */
 const SPRING_DEPTH = 5;
 const BIRTH_EVERY = 5400;
+/** A sixth of a day from the first signs to the birth. */
+const CARRY_TICKS = 2400;
+const MAX_YOUNG = 3;
+const NEWCOMER_WAIT = 3600;
 const CHILD_SIZE = 0.55;
 const HOUSE_WIDE = 17;
 const HOUSE_TALL = 19;
@@ -163,7 +167,8 @@ export function villageStep(
     }
   }
 
-  if (!spawn || threat || people.length >= MAX_PEOPLE) return;
+  if (!spawn || threat) return;
+  newcomer(people, grid, store, tick, spawn);
   const settled = (e: Entity): boolean => {
     const b = e.body!;
     return (
@@ -171,31 +176,70 @@ export function villageStep(
       (b.thirst ?? 0) < 60 && (b.hunger ?? 0) < 60 && !b.chilled && !b.panic && !b.swim && b.groundTimer < 3
     );
   };
+  let count = people.length;
   for (const mother of people) {
-    if (mother.id % 2 !== 0 || !settled(mother)) continue;
+    if (mother.id % 2 !== 0) continue;
     const b = mother.body!;
-    if (!people.some((e) => e.id === b.spouse && settled(e) && Math.abs(e.body!.pts[2].x - b.pts[2].x) < 120)) continue;
+    if (b.expecting !== undefined) {
+      // carried to term, then born beside her once she is safe on firm ground
+      b.expecting = Math.max(0, b.expecting - 30);
+      if (b.expecting > 0 || !settled(mother) || count >= MAX_PEOPLE) continue;
+      // never set a newborn down over a drop: beside the mother only where there is ground
+      const side = rng.chance(0.5) ? 3 : -3;
+      const solid = (cx: number): boolean => b.homeY !== undefined && grid.inBounds(cx, b.homeY) && grid.type[b.homeY * grid.width + cx] !== MAT.EMPTY;
+      const at = [side, -side, 0].map((d) => Math.round(b.pts[2].x) + d).find(solid);
+      if (at === undefined) continue;
+      const child = spawn('walker', at, b.pts[2].y - 1);
+      if (!child?.body) continue;
+      child.body.size = CHILD_SIZE;
+      child.body.parent = mother.id;
+      // the mother's trade is learnt at home
+      child.body.job = b.job;
+      child.body.home = b.home;
+      child.body.homeY = b.homeY;
+      child.body.built = HOUSE_COST;
+      child.body.thirst = 10;
+      child.body.hunger = 10;
+      child.body.tired = 0;
+      b.expecting = undefined;
+      b.birthWait = BIRTH_EVERY + rng.nextInt(1800);
+      count++;
+      continue;
+    }
+    // a child is begun by a married pair, neither of them old, who live close and have food laid by
+    if (!settled(mother) || (b.age ?? 0) >= ELDER_AGE || sky === 'snow' || count >= MAX_PEOPLE) continue;
+    if (store.food + store.grain <= 0 && (b.hunger ?? 0) > 30) continue;
+    if (!people.some((e) => e.id === b.spouse && settled(e) && (e.body!.age ?? 0) < lifespan(e.id, store) - 3000 && Math.abs(e.body!.pts[2].x - b.pts[2].x) < 120)) continue;
+    if (people.filter((e) => e.body!.parent === mother.id && e.body!.size !== undefined).length >= MAX_YOUNG) continue;
     // the wait starts once there is a household to raise a child in
     if (b.birthWait === undefined) b.birthWait = BIRTH_EVERY / 2;
     if ((b.birthWait -= 30) > 0) continue;
-    b.birthWait = BIRTH_EVERY + rng.nextInt(1800);
-    // never set a newborn down over a drop: beside the mother only where there is ground
-    const side = rng.chance(0.5) ? 3 : -3;
-    const solid = (cx: number): boolean => b.homeY !== undefined && grid.inBounds(cx, b.homeY) && grid.type[b.homeY * grid.width + cx] !== MAT.EMPTY;
-    const at = [side, -side, 0].map((d) => Math.round(b.pts[2].x) + d).find(solid);
-    if (at === undefined) continue;
-    const child = spawn('walker', at, b.pts[2].y - 1);
-    if (!child?.body) continue;
-    child.body.size = CHILD_SIZE;
-    child.body.parent = mother.id;
-    // the mother's trade is learnt at home
-    child.body.job = b.job;
-    child.body.home = b.home;
-    child.body.homeY = b.homeY;
-    child.body.built = HOUSE_COST;
-    child.body.thirst = 10;
-    child.body.hunger = 10;
-    child.body.tired = 0;
-    return;
+    b.expecting = CARRY_TICKS;
   }
+}
+
+/** When the village has too few grown, working people, a traveller comes to settle. */
+function newcomer(people: Entity[], grid: Grid, store: Store, tick: number, spawn: (kind: Entity['kind'], x: number, y: number) => Entity | null): void {
+  const working = people.filter((e) => e.body!.size === undefined && (e.body!.age ?? 0) < ELDER_AGE);
+  if (working.length >= 3 || people.length >= MAX_PEOPLE) return;
+  store.newcomerAt ??= tick + NEWCOMER_WAIT;
+  if (tick < store.newcomerAt) return;
+  // only an established village draws travellers: somewhere with a finished house
+  const host = people.find((e) => e.body!.homeY !== undefined && (e.body!.built ?? 0) >= HOUSE_COST)?.body;
+  if (!host) return;
+  const floor = host.homeY;
+  if (floor === undefined) return;
+  // they walk in from the river side of the village
+  const from = store.road?.x0 ?? Math.round(host.home ?? 20);
+  const at = [0, 6, 12, 18, 24].map((d) => from + d).find((x) => grid.inBounds(x, floor) && grid.type[floor * grid.width + x] !== MAT.EMPTY && grid.type[(floor - 6) * grid.width + x] === MAT.EMPTY);
+  if (at === undefined) return;
+  const e = spawn('walker', at, floor - 7);
+  if (!e?.body) return;
+  const empty = store.vacant?.[0];
+  if (empty) {
+    store.vacant = store.vacant!.slice(1);
+    Object.assign(e.body, { home: empty.x, homeY: empty.floor, built: HOUSE_COST });
+  }
+  store.newcomerAt = undefined;
+  note(store, tick, `🧳 ${personName(e.id)} arrived and settled in the village`);
 }

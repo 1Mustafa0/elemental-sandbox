@@ -22,7 +22,7 @@ import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './human
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
 import { built as builtWork, RAWS, SEAM, foodRoom, has, AGES, ageOf, isSeam, known, nextTech, openSteps, record, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order' | 'renovate';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order' | 'renovate' | 'feast';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -594,6 +594,10 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     const out = incline(grid)!.x - 6;
     if (canWalk(grid, x, out, y) && pick('climb', out)) return;
   }
+  // a new age: whoever is not in want comes to the square to cheer
+  const square = store.x >= 0 ? store.x : door;
+  if (store.feast && square >= 0 && !b.night && b.alarm === undefined && thirst <= 60 && hunger <= 60 && canWalk(grid, x, square, y) && pick('feast', square + ((ent.id * 5) % 23) - 11)) return;
+  if (b.goal === 'feast') b.goal = undefined;
   b.cart = b.size === undefined && has(store, 'wheel');
   // ore off the face is put down at the mine mouth, and the digger goes back to digging
   if (b.haul && b.mined && pick('drop', mineHead(grid))) return;
@@ -985,6 +989,11 @@ export function liveLife(
   if (goal === 'shelter') {
     b.indoors = atHome;
     if (!b.chilled && b.alarm === undefined) b.goal = undefined;
+    return 'stay';
+  }
+  if (goal === 'feast') {
+    if (!storeOf(grid).feast) b.goal = undefined;
+    else b.act = 'cheer';
     return 'stay';
   }
   b.act = goal === 'sleep' ? 'sleep' : 'work';
