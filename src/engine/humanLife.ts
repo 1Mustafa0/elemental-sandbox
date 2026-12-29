@@ -1,4 +1,5 @@
 import { mendJob, mendStroke } from './humanCollapse';
+import { deposit, foot, isWild, levelPlot } from './frontier';
 import { isExpert } from './employment';
 import { onWork, wantsWork } from './humanWorks';
 import { buried, face, incline, inMine, mineHead, piled, porterLoad, strike } from './humanDig';
@@ -257,6 +258,8 @@ const isQuarry = (grid: Grid, i: number): boolean => {
 /** What a learner can carry off as stone. */
 const isRock = (grid: Grid, i: number): boolean => isStone(grid, i) || isQuarry(grid, i);
 
+const isEarth = (grid: Grid, i: number): boolean => grid.type[i] === MAT.SOIL || grid.type[i] === MAT.WET_SOIL;
+
 /** First cell of column x, within reach of someone whose pelvis is at y, that satisfies `want`. */
 /** Only what can be got at from where people walk. */
 const open = (want: (g: Grid, i: number) => boolean) => (g: Grid, i: number): boolean => want(g, i) && !buried(g, i);
@@ -346,8 +349,9 @@ export function buildingPlot(grid: Grid, x: number, y: number, wide = WIDE, tall
   for (let cx = Math.max(0, x - yard); cx <= Math.min(grid.width - 1, x + wide + yard); cx++) {
     if (grid.seed[floor * grid.width + cx] === PART.PLANK) return -1;
   }
-  // not in a hollow: a drained pool would fill up again
-  for (let k = 1; k <= 24; k++) {
+  // not in a hollow: a drained pool would fill up again. Drawn land is rarely flat all round,
+  // so there the rule would leave nobody a roof
+  for (let k = 1; !isWild(storeOf(grid)) && k <= 24; k++) {
     for (const cx of [x - yard - k, x + wide + yard + k]) {
       const beside = floorOf(grid, cx, y - 6);
       if (beside >= 0 && beside < floor - 2) return -1;
@@ -587,6 +591,11 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     if (door >= 0 && !threatened && pick('shelter', door)) return;
     if (pick('flee', fleeFrom(grid, b.alarm, x))) return;
   }
+  // someone parched who has set off for water keeps to it: choosing afresh on every rise of the
+  // ground had them turning to and fro between two pools until they died
+  if (b.goal === 'drink' && b.to !== undefined && (b.thirst ?? 0) > 60 && b.alarm === undefined && !b.chilled && Math.abs(b.to - x) > 4 && b.to !== skip) {
+    for (let cy = Math.max(0, y - 7); cy < Math.min(grid.height, y + 20); cy++) if (isDrink(grid, cy * grid.width + b.to)) return;
+  }
   // the order that keeps someone alive: warmth first, then water, food and only then rest
   if (b.chilled && door >= 0 && pick('shelter', door)) return;
   const store = storeOf(grid);
@@ -792,11 +801,19 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       if (pick('haul', camp)) return;
     } else if (b.size === undefined && people.filter((e) => e.id !== ent.id && (e.body?.goal === 'mine' || e.body?.goal === 'haul')).length < 2) {
       const at: Partial<Record<Raw, number>> = {};
-      const find = (raw: Raw): number =>
+      const find = (raw: Raw): number => {
         // timber already cut counts as wood to be had
-        raw === 'wood' && (store.logs ?? 0) >= 2 ? store.logAt ?? x : (at[raw] ??= seek(grid, x, y, skip, raw === 'wood' ? isTimber : open(raw === 'stone' ? isRock : isSeam(raw)),
-          // everyone knows where the mine is, however far
-          grid.width));
+        if (raw === 'wood' && (store.logs ?? 0) >= 2) return store.logAt ?? x;
+        if (at[raw] !== undefined) return at[raw];
+        const sought = raw === 'wood' ? isTimber : open(raw === 'stone' ? isRock : isSeam(raw));
+        // everyone knows where the mine is, however far
+        let found = seek(grid, x, y, skip, sought, grid.width);
+        // ore shut inside a drawn hill is tunnelled for from its foot
+        if (found < 0 && raw !== 'wood' && isWild(store)) found = foot(grid, x, y, sought, (from, to) => canWalk(grid, from, to, y));
+        // no clay seam drawn: it is puddled from earth dug where they stand
+        if (found < 0 && raw === 'clay' && isWild(store)) found = seek(grid, x, y, skip, isEarth, grid.width);
+        return (at[raw] = found);
+      };
       const next = nextTech(store, store.marks?.season ?? '', (raw) => find(raw) >= 0);
       const want = next && RAWS.find((r) => short(store, next, r) > 0);
       if (want) {
@@ -822,6 +839,21 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
               b.homeY = buildingPlot(grid, wx, y);
               if (pick('build', wx + 9)) return;
             }
+          }
+        }
+        // drawn land with no level plot: make one
+        if (isWild(store)) {
+          const flat = levelPlot(grid, b, x, y, WIDE, EAVE + 4, HOUSE_COST, (wx, _floor, [left, right]) =>
+            canWalk(grid, x, wx + 9, y) && !onWork(store, left, right) && !people.some((e) => e.id !== ent.id && e.body?.home !== undefined && Math.abs(e.body.home - wx) < right - left),
+            (i, r) => {
+              const lengths = fellTree(grid, r, i);
+              if (!store.logs) store.logAt = i % grid.width;
+              store.logs = (store.logs ?? 0) + lengths * woodLoad(b);
+            });
+          if (flat) {
+            b.home = flat.x;
+            b.homeY = flat.floor;
+            if (pick('build', flat.x + 9)) return;
           }
         }
       }
@@ -1141,6 +1173,13 @@ export function liveLife(
       i = inColumn(grid, b.to + r, y, want);
       if (i < 0) i = inColumn(grid, b.to - r, y, want);
     }
+    if (i < 0 && raw !== 'wood' && isWild(pile)) i = deposit(grid, b.to, y, want);
+    // earth for clay is a basketful off the top: the ground is left whole
+    let scoop = false;
+    if (i < 0 && raw === 'clay' && isWild(pile)) {
+      i = inColumn(grid, b.to, y, isEarth);
+      scoop = i >= 0;
+    }
     if (i >= 0) {
       const cx = i % grid.width;
       const cy = (i / grid.width) | 0;
@@ -1151,7 +1190,7 @@ export function liveLife(
         if (!store.logs) store.logAt = cx;
         store.logs = (store.logs ?? 0) + lengths * woodLoad(b);
       }
-      else {
+      else if (!scoop) {
         grid.eraseCell(cx, cy);
         grid.wakeCell(cx, cy);
       }
