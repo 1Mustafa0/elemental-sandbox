@@ -76,22 +76,57 @@ const LOOKS: Record<Age, { roof: string; wall: string; seam: string }> = {
   'Steam age': { roof: '#3f3d4a', wall: 'rgba(160,72,54,0.82)', seam: 'rgba(200,190,200,0.35)' },
 };
 
+/** Floors a house of each age stands: one, two once there is bronze, three with steam. */
+export const storeys = (age: Age): number => (age === 'Steam age' ? 3 : AGES.indexOf(age) >= AGES.indexOf('Bronze age') ? 2 : 1);
+const STOREY = 8;
+
+/** A floor above the ground floor: solid masonry, a cornice and a row of windows. */
+function upperFloor(c: Ctx, x: number, base: number, age: Age, level: number, lit: boolean, trim: string): void {
+  const steam = age === 'Steam age';
+  const top = base - STOREY;
+  box(c, steam ? '#9c4a39' : age === 'Iron age' ? '#a9abb8' : '#c4825c', x + 1, top, 15, STOREY);
+  for (let r = 1; r < STOREY; r += 1.33) {
+    box(c, steam ? '#7c382c' : 'rgba(60,30,20,0.28)', x + 1, base - r, 15, 0.16);
+    for (let k = x + 2 + ((r / 1.33) % 2 < 1 ? 0 : 1.2); k < x + 16; k += 2.4) box(c, steam ? '#7c382c' : 'rgba(60,30,20,0.28)', k, base - r - 1.2, 0.16, 1.2);
+  }
+  // the floor between shows as a band of pale stone
+  box(c, '#d8cfbc', x + 0.33, base - 0.67, 16.34, 1);
+  box(c, 'rgba(25,12,8,0.3)', x + 1, base + 0.33, 15, 0.67);
+  for (const wx of [x + 2.33, x + 7, x + 11.67]) {
+    box(c, '#efe6d0', wx - 0.33, top + 1.33, 3.67, 5);
+    box(c, lit ? '#ffd27a' : '#8fb4cf', wx, top + 1.67, 3, 4.33);
+    box(c, '#efe6d0', wx + 1.33, top + 1.67, 0.33, 4.33);
+    box(c, '#efe6d0', wx, top + 3.67, 3, 0.33);
+    if (!steam) box(c, trim, wx - 0.67, top + 1.33, 0.67, 5);
+    box(c, '#b9b2a3', wx - 0.67, top + 6.33, 4.33, 0.67);
+  }
+  if (steam && level === 1) {
+    // an iron balcony along the first floor
+    box(c, '#2b2e36', x + 1, base - 3.33, 15, 0.33);
+    for (let k = x + 1; k <= x + 16; k += 1.33) box(c, '#2b2e36', k, base - 3.33, 0.25, 2.67);
+  }
+  box(c, 'rgba(25,12,8,0.18)', x + 14.67, top, 1.33, STOREY);
+}
+
 function house(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
   const look = LOOKS[age];
-  const wall = floor - (HOUSE_COST - 6);
+  const ground = floor - (HOUSE_COST - 6);
+  const floors = storeys(age);
+  // the eaves: everything from the roof up rides on top of the added floors
+  const wall = ground - (floors - 1) * STOREY;
   const trim = SHUTTERS[Math.floor(x / 7) % SHUTTERS.length];
 
   // the wall's finish and the roof's covering
-  box(c, look.wall, x + 1, wall, 15, floor - wall);
+  box(c, look.wall, x + 1, ground, 15, floor - ground);
   // three ways of finishing the front, so that no two neighbours are quite alike
   const style = Math.floor(x / 5) % 3;
   const settled = AGES.indexOf(age) >= 2;
   if (settled && style === 1) {
     // a timber frame showing in the plaster
-    for (const px of [x + 1, x + 8.33, x + 15.33]) box(c, '#6b4429', px, wall, 0.67, floor - wall);
-    box(c, '#6b4429', x + 1, wall + 3, 15, 0.67);
-    line(c, '#6b4429', 0.67, x + 8.6, wall + 0.6, x + 11, wall + 3);
-    line(c, '#6b4429', 0.67, x + 15.6, wall + 0.6, x + 13.2, wall + 3);
+    for (const px of [x + 1, x + 8.33, x + 15.33]) box(c, '#6b4429', px, ground, 0.67, floor - ground);
+    box(c, '#6b4429', x + 1, ground + 3, 15, 0.67);
+    line(c, '#6b4429', 0.67, x + 8.6, ground + 0.6, x + 11, ground + 3);
+    line(c, '#6b4429', 0.67, x + 15.6, ground + 0.6, x + 13.2, ground + 3);
   } else if (settled) {
     // dressed stones turning the corners
     for (let r = 0; r < 9; r++) {
@@ -101,8 +136,9 @@ function house(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
     }
   }
   // depth: shade under the eaves and down the side away from the sun
+  box(c, 'rgba(25,12,8,0.18)', x + 14.67, ground, 1.33, floor - ground);
+  for (let n = 1; n < floors; n++) upperFloor(c, x, ground - (n - 1) * STOREY, age, n, isNight(tick) && (x + n) % 3 !== 0, trim);
   box(c, 'rgba(25,12,8,0.34)', x + 1, wall + 0.67, 15, 1.33);
-  box(c, 'rgba(25,12,8,0.18)', x + 14.67, wall, 1.33, floor - wall);
   c.fillStyle = look.roof;
   c.beginPath();
   c.moveTo(x - 2, wall + 1);
@@ -193,11 +229,12 @@ function house(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
 }
 
 /** Poles and planks round a house being done up, and how far along it is. */
-function scaffold(c: Ctx, x: number, floor: number, done: number): void {
-  for (const px of [x - 2.6, x + 8.5, x + 19.2]) box(c, '#c8a46a', px, floor - 17, 0.67, 17);
-  for (const h of [6, 12]) box(c, '#a98550', x - 3, floor - h, 23.4, 0.67);
-  box(c, '#2b2226', x + 3, floor - 21, 11, 1.34);
-  box(c, '#7dd35f', x + 3.33, floor - 20.67, 10.34 * done, 0.67);
+function scaffold(c: Ctx, x: number, floor: number, done: number, floors: number): void {
+  const tall = 17 + (floors - 1) * STOREY;
+  for (const px of [x - 2.6, x + 8.5, x + 19.2]) box(c, '#c8a46a', px, floor - tall, 0.67, tall);
+  for (let h = 6; h < tall; h += 6) box(c, '#a98550', x - 3, floor - h, 23.4, 0.67);
+  box(c, '#2b2226', x + 3, floor - tall - 4, 11, 1.34);
+  box(c, '#7dd35f', x + 3.33, floor - tall - 3.67, 10.34 * done, 0.67);
 }
 
 /** Every finished, undamaged house. */
@@ -208,7 +245,7 @@ export function drawHouses(c: Ctx, grid: Grid, people: Entity[], tick: number, s
   const one = (x: number, floor: number) => {
     house(c, x, floor, tick, lookOf(x));
     const done = store.reno?.[x];
-    if (done) scaffold(c, x, floor, done / RENOVATION);
+    if (done) scaffold(c, x, floor, done / RENOVATION, storeys(AGES[AGES.indexOf(ageOf(store))]));
   };
   c.save();
   c.scale(sx, sy);
@@ -483,7 +520,49 @@ export function drawEngine(c: Ctx, grid: Grid, store: Store, tick: number, sx: n
   c.restore();
 }
 
-/** The rails along the street, and the locomotive with its two wagons of ore. */
+/** A station by the store and poles carrying wire along the line: drawn behind the houses. */
+export function drawStation(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
+  const l = rails(store);
+  if (!l) return;
+  const f = l.floor;
+  const night = isNight(tick);
+  c.save();
+  c.scale(sx, sy);
+  const poles: number[] = [];
+  for (let x = l.from + 14; x < l.to - 8; x += 44) if (grid.type[f * grid.width + x] !== MAT.EMPTY) poles.push(x);
+  for (const x of poles) {
+    box(c, '#5a3d24', x, f - 30, 0.67, 30);
+    for (const h of [29.5, 27.5]) box(c, '#3a2718', x - 1.67, f - h, 4, 0.33);
+  }
+  for (let k = 1; k < poles.length; k++) {
+    for (const h of [29.5, 27.5]) line(c, 'rgba(30,30,40,0.55)', 0.15, poles[k - 1], f - h, (poles[k - 1] + poles[k]) / 2, f - h + 1.5, poles[k], f - h);
+  }
+  // the platform roof on iron columns, with a gabled booking office and its clock
+  const x = l.from - 34;
+  box(c, '#9c4a39', x, f - 16, 11, 16);
+  for (let h = 2; h < 16; h += 2) box(c, '#7c382c', x, f - h, 11, 0.2);
+  c.fillStyle = '#3f3d4a';
+  c.beginPath();
+  c.moveTo(x - 1, f - 16);
+  c.lineTo(x + 5.5, f - 22);
+  c.lineTo(x + 12, f - 16);
+  c.fill();
+  dot(c, '#f4ead2', x + 5.5, f - 17.5, 2);
+  line(c, '#2b2226', 0.3, x + 5.5, f - 19, x + 5.5, f - 17.5, x + 6.7, f - 17.5);
+  box(c, '#4a2c1c', x + 4, f - 7, 3, 7);
+  for (const wx of [x + 1, x + 8]) box(c, night ? '#ffd27a' : '#8fb4cf', wx, f - 11, 2, 3);
+  box(c, '#3f3d4a', x + 11, f - 13, 27, 1.33);
+  for (let k = x + 11; k < x + 38; k += 2) box(c, '#d8cfbc', k, f - 11.67, 1, 0.67);
+  for (let k = x + 18; k <= x + 37; k += 9.5) box(c, '#2b2e36', k, f - 12, 0.5, 12);
+  box(c, '#efe6d0', x + 19, f - 16.5, 14, 3.2);
+  c.fillStyle = '#2b2226';
+  c.font = 'bold 2.6px sans-serif';
+  c.textAlign = 'center';
+  c.fillText('المحطة', x + 26, f - 14);
+  c.restore();
+}
+
+/** The rails along the street, and a steam locomotive with its tender, two wagons and a coach. */
 export function drawTrain(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
   const l = rails(store);
   if (!l) return;
@@ -494,45 +573,109 @@ export function drawTrain(c: Ctx, grid: Grid, store: Store, tick: number, sx: nu
   };
   c.save();
   c.scale(sx, sy);
-  const start = Math.max(0, l.from - 20);
-  for (let x = start; x < l.to + 2; x += 3) if (firm(x)) box(c, '#5a3d24', x, f - 0.33, 1.33, 0.67);
-  box(c, '#b9bec9', start, f - 0.67, l.to + 2 - start, 0.33);
+  const start = Math.max(0, l.from - 56);
+  for (let x = start; x < l.to + 2; x += 3) if (firm(x)) box(c, '#5a3d24', x, f - 0.33, 1.67, 0.67);
+  box(c, '#b9bec9', start, f - 0.8, l.to + 2 - start, 0.4);
   const at = trainAt(l, tick);
-  // the engine leads whichever way it is going; the wagons trail it
-  const car = (back: number) => at.x - at.dir * back;
+  const d = at.dir;
+  // the whole train always lies on the village side of its mark, so it never runs into the rock;
+  // at each end the engine changes ends
+  const LONG = 58;
+  const head = d > 0 ? at.x : at.x - LONG;
+  const car = (back: number) => head - d * back;
+  const spin = at.halt ? 0 : (d * tick * 0.22) / 1.6;
   const wheel = (x: number, r: number) => {
-    dot(c, '#22252c', x, f - 0.67 - r, r);
-    dot(c, '#8a8f9c', x, f - 0.67 - r, r * 0.34);
+    const y = f - 0.8 - r;
+    dot(c, '#1b1d22', x, y, r);
+    dot(c, '#a3382f', x, y, r * 0.72);
+    for (let k = 0; k < 3; k++) {
+      const a = spin + (k * Math.PI) / 3;
+      line(c, '#1b1d22', 0.22, x - Math.cos(a) * r * 0.7, y - Math.sin(a) * r * 0.7, x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7);
+    }
+    dot(c, '#d7dbe2', x, y, r * 0.22);
   };
   const lumps: Record<string, string> = { clay: '#c7784f', coal: '#2a2a30', copper: '#d98a54', iron: '#8fa0b4' };
   const kinds = Object.keys(store.wagons ?? {});
-  [9, 17].forEach((back, n) => {
-    const x = car(back);
+  const coupling = (back: number) => firm(car(back)) && box(c, '#2b2e36', car(back) - 1, f - 4, 2, 0.67);
+
+  // the tender with the engine's coal
+  let x = car(21);
+  coupling(15.5);
+  if (firm(x)) {
+    box(c, '#1f4736', x - 4.5, f - 8, 9, 5);
+    box(c, '#d9a94a', x - 4.5, f - 8, 9, 0.5);
+    box(c, '#d9a94a', x - 4.5, f - 3.8, 9, 0.33);
+    for (let k = 0; k < 6; k++) dot(c, '#22222a', x - 3.3 + k * 1.33, f - 8.3 - (k % 2) * 0.8, 1.1);
+    wheel(x - 2.4, 1.5);
+    wheel(x + 2.4, 1.5);
+  }
+  // two iron wagons of ore
+  [33, 44].forEach((back, n) => {
+    x = car(back);
+    coupling(back - 5.5);
     if (!firm(x)) return;
-    box(c, '#2b2e36', x + (at.dir > 0 ? 3 : -4), f - 3, 1, 0.67);
-    box(c, '#7a5533', x - 3, f - 5, 6, 2.67);
-    box(c, '#4b4f5a', x - 3, f - 5, 6, 0.67);
     const kind = kinds[n % Math.max(1, kinds.length)];
-    if (kind) for (let k = 0; k < 4; k++) dot(c, lumps[kind] ?? '#8d8891', x - 2 + k * 1.33, f - 5.3 - (k % 2) * 0.67, 0.9);
-    wheel(x - 1.8, 1);
-    wheel(x + 1.8, 1);
+    if (kind) for (let k = 0; k < 6; k++) dot(c, lumps[kind] ?? '#8d8891', x - 3.3 + k * 1.33, f - 8.5 - (k % 2), 1.2);
+    box(c, '#6e4a33', x - 4.5, f - 8, 9, 5);
+    for (let k = -4.5; k <= 4; k += 2.8) box(c, '#3d4048', x + k, f - 8, 0.5, 5);
+    box(c, '#3d4048', x - 4.8, f - 8.4, 9.6, 0.67);
+    wheel(x - 2.6, 1.5);
+    wheel(x + 2.6, 1.5);
   });
-  const x = at.x;
-  const d = at.dir;
+  // a passenger coach, its windows lit after dark
+  x = car(55);
+  coupling(49.5);
+  if (firm(x)) {
+    box(c, '#8e2f36', x - 5, f - 11, 10, 8);
+    box(c, '#2b2226', x - 5.6, f - 12, 11.2, 1.2);
+    box(c, '#d9a94a', x - 5, f - 5.5, 10, 0.4);
+    for (let k = -4; k <= 2; k += 3) box(c, isNight(tick) ? '#ffd27a' : '#bcd8ec', x + k, f - 9.8, 2, 3);
+    wheel(x - 3, 1.5);
+    wheel(x + 3, 1.5);
+  }
+
+  // the locomotive, nose towards the way it is going
+  x = head;
   const part = (colour: string, from: number, to: number, y: number, h: number) => box(c, colour, Math.min(x + d * from, x + d * to), y, Math.abs(to - from), h);
-  part('#2f6b4f', -1, 4.5, f - 5.67, 3.33); // boiler
-  part('#1f4736', -4.5, -1, f - 8.33, 6); // cab
-  part('#ffd27a', -3.8, -1.8, f - 7.33, 1.67);
-  part('#8e4636', -5, -0.5, f - 9, 0.67);
-  part('#22252c', 2.6, 4, f - 8.33, 2.67); // funnel
-  part('#d9a94a', 0.3, 1.6, f - 6.67, 1);
-  part('#c2483f', 4.5, 5.5, f - 3, 1);
-  wheel(x - d * 2.8, 1.67);
-  wheel(x + d * 0.8, 1.1);
-  wheel(x + d * 3.3, 1.1);
-  for (let k = 0; k < 3; k++) {
-    const t = ((tick + k * 30) % 90) / 90;
-    dot(c, `rgba(235,235,245,${(0.6 * (1 - t)).toFixed(2)})`, x + d * 3.3 - (at.halt ? 0 : d * t * 9), f - 9.5 - t * 6, 0.8 + t * 1.8);
+  part('#22252c', -12, 9, f - 4.6, 1.2); // frame
+  part('#2f6b4f', -5, 7, f - 10, 5.6); // boiler
+  part('rgba(255,255,255,0.22)', -5, 7, f - 9.3, 0.8);
+  for (const k of [-2, 2, 5.5]) part('#d9a94a', k, k + 0.5, f - 10, 5.6); // bands
+  part('#1b1d22', 7, 9, f - 10.3, 6); // smokebox
+  dot(c, '#d7dbe2', x + d * 9, f - 7.3, 0.6);
+  part('#1f4736', -12, -5, f - 13, 8.6); // cab
+  part(isNight(tick) ? '#ffd27a' : '#bcd8ec', -10.6, -6.6, f - 11.5, 3);
+  part('#d9a94a', -12, -5, f - 7, 0.4);
+  part('#8e4636', -13, -4, f - 14.2, 1.4); // cab roof
+  part('#1b1d22', 5, 7.4, f - 14, 4); // funnel
+  part('#d9a94a', 4.5, 7.9, f - 15, 1.2);
+  part('#d9a94a', 0, 2.6, f - 12, 2); // dome
+  dot(c, '#d9a94a', x + d * 1.3, f - 12, 1.3);
+  part('#1b1d22', -3, -2, f - 11.3, 1.3); // whistle
+  part('#ffe7a0', 9, 10, f - 9.5, 1.4); // lamp
+  c.fillStyle = '#c2483f'; // cowcatcher
+  c.beginPath();
+  c.moveTo(x + d * 8.5, f - 4.6);
+  c.lineTo(x + d * 12, f - 1);
+  c.lineTo(x + d * 8.5, f - 1);
+  c.fill();
+  wheel(x - d * 8.5, 2.6);
+  wheel(x - d * 3, 2.6);
+  wheel(x + d * 3, 1.6);
+  wheel(x + d * 7, 1.6);
+  // the rod that drives the great wheels
+  const rx = Math.cos(spin) * 1.2;
+  const ry = Math.sin(spin) * 1.2;
+  line(c, '#d7dbe2', 0.6, x - d * 8.5 + rx, f - 3.4 + ry, x - d * 3 + rx, f - 3.4 + ry);
+  line(c, '#d7dbe2', 0.45, x - d * 3 + rx, f - 3.4 + ry, x + d * 5, f - 3.4);
+  part('#8a8f9c', 4, 7, f - 4.5, 2); // cylinder
+  for (let k = 0; k < 6; k++) {
+    const t = ((tick + k * 18) % 108) / 108;
+    dot(c, `rgba(235,235,245,${(0.65 * (1 - t)).toFixed(2)})`, x + d * 6.2 - (at.halt ? 0 : d * t * 16), f - 16 - t * 10, 1 + t * 2.8);
+  }
+  if (at.halt) for (let k = 0; k < 3; k++) {
+    const t = ((tick + k * 20) % 60) / 60;
+    dot(c, `rgba(235,235,245,${(0.45 * (1 - t)).toFixed(2)})`, x + d * (6 + t * 5), f - 2 - t * 2, 0.8 + t * 1.4);
   }
   c.restore();
 }

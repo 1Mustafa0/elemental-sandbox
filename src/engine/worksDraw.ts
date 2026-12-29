@@ -1,6 +1,7 @@
 /** How each public building looks, in cell units, standing on its floor row. */
 import { MAT } from '../types/sandbox';
 import type { Grid } from './grid';
+import { AGES, ageOf } from './techTree';
 import { isNight, type Store } from './humanTown';
 import { WORKS, type Work, type WorkKind } from './humanWorks';
 
@@ -322,13 +323,61 @@ function one(c: Ctx, grid: Grid, w: Work, tick: number): void {
   }
 }
 
+/** From the iron age the village rebuilds its public houses in two floors, with steam in three. */
+const TALL: Partial<Record<WorkKind, { sign: string; trim: string }>> = {
+  healer: { sign: '✚', trim: '#d8402f' },
+  potter: { sign: '🏺', trim: '#c7784f' },
+  bakery: { sign: '🍞', trim: '#d9a94a' },
+  market: { sign: '⚖', trim: '#3f7d6b' },
+  smithy: { sign: '⚒', trim: '#4b4f5a' },
+  school: { sign: '📖', trim: '#35699c' },
+};
+
+function tall(c: Ctx, kind: WorkKind, x: number, f: number, tick: number, steam: boolean): void {
+  const wide = WORKS[kind].wide;
+  const { sign, trim } = TALL[kind]!;
+  const floors = steam ? 3 : 2;
+  const top = f - floors * 7;
+  walls(c, steam ? '#a5513e' : '#b3b0ba', x, f, wide, floors * 7, steam ? '#7c382c' : '#8d8a96');
+  for (let n = 1; n < floors; n++) {
+    box(c, '#d8cfbc', x - 0.5, f - n * 7 - 0.5, wide + 1, 0.8);
+    for (let wx = x + 1.5; wx + 2.5 < x + wide; wx += 4) {
+      box(c, '#efe6d0', wx - 0.3, f - n * 7 - 5.8, 3.1, 4.6);
+      box(c, isNight(tick) ? '#ffd27a' : '#8fb4cf', wx, f - n * 7 - 5.5, 2.5, 4);
+      box(c, '#efe6d0', wx, f - n * 7 - 3.6, 2.5, 0.3);
+    }
+  }
+  // the ground floor: a wide door and a striped awning
+  door(c, x + wide / 2 - 1.5, f);
+  for (let k = 0; k < wide; k += 2) box(c, k % 4 ? '#f4ead2' : trim, x + k, f - 9.5, Math.min(2, wide - k), 1.8);
+  if (steam) {
+    // a parapet, a pediment and a chimney
+    box(c, '#8a4a3c', x + wide - 3, top - 5, 2, 5);
+    smoke(c, x + wide - 2, top - 6, tick);
+    box(c, '#d8cfbc', x - 0.7, top - 1.2, wide + 1.4, 1.4);
+    poly(c, '#d8cfbc', x + wide / 2 - 4, top - 1, x + wide / 2, top - 4.5, x + wide / 2 + 4, top - 1);
+  } else {
+    poly(c, '#4f5d78', x - 1.5, top, x + wide / 2, top - 5, x + wide + 1.5, top);
+    gable(c, x - 1.5, x + wide + 1.5, top, top - 5);
+  }
+  box(c, '#2b2226', x + wide / 2 - 2, top + 0.4, 4, 3.2);
+  c.fillStyle = '#f4ead2';
+  c.font = 'bold 2.6px sans-serif';
+  c.fillText(sign, x + wide / 2, top + 3);
+}
+
 export function drawWorks(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
   if (!store.works?.length) return;
   c.save();
   c.scale(sx, sy);
   c.textAlign = 'center';
   c.font = 'bold 2.6px sans-serif';
-  for (const w of store.works) one(c, grid, w, tick);
+  const age = AGES.indexOf(ageOf(store));
+  const iron = AGES.indexOf('Iron age');
+  for (const w of store.works) {
+    if (age >= iron && w.done >= 1 && !w.hurt && TALL[w.kind]) tall(c, w.kind, w.x, w.floor, tick, age > iron);
+    else one(c, grid, w, tick);
+  }
   // names under their feet, dropped a line where neighbours would run into each other
   const ends = [-Infinity, -Infinity, -Infinity];
   for (const w of [...store.works].sort((p, q) => p.x + WORKS[p.kind].wide / 2 - q.x - WORKS[q.kind].wide / 2)) {

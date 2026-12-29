@@ -599,7 +599,8 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   const square = store.x >= 0 ? store.x : door;
   if (store.feast && square >= 0 && !b.night && b.alarm === undefined && thirst <= 60 && hunger <= 60 && canWalk(grid, x, square, y) && pick('feast', square + ((ent.id * 5) % 23) - 11)) return;
   if (b.goal === 'feast') b.goal = undefined;
-  b.cart = b.size === undefined && has(store, 'wheel');
+  // the handcart is put away once there is a train to carry the loads
+  b.cart = b.size === undefined && has(store, 'wheel') && !has(store, 'railway');
   // ore off the face is put down at the mine mouth, and the digger goes back to digging
   if (b.haul && b.mined && pick('drop', mineHead(grid))) return;
   const stores = store.x >= 0 ? store.x : door;
