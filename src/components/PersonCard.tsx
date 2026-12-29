@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
 import type { BodyState, Entity } from '../types/sandbox';
 import { HOUSE_COST } from '../engine/humanLife';
+import { JOB_AR, rankOf } from '../engine/employment';
 import { bestFriend } from '../engine/humanBonds';
 import { storeOf } from '../engine/humanTown';
 
@@ -62,7 +63,7 @@ export function PersonCard({ sim, id, onClose }: { sim: SandboxSimulation; id: n
           <div className="text-slate-400 capitalize">
             {stageOf(b) === 'Adult' ? (ent!.id % 2 === 0 ? 'Woman' : 'Man') : stageOf(b)}
             {b.trait ? ` · ${b.trait}` : ''}
-            {b.job ? ` · ${b.job}` : ''}
+            {b.job ? ` · ${JOB_AR[b.job].name} (${rankOf(b, b.job)})` : ''}
           </div>
         </div>
         <button type="button" onClick={onClose} aria-label="Close" className="px-2 py-0.5 text-slate-300 hover:text-white">✕</button>

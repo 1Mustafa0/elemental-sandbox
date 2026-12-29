@@ -6,6 +6,7 @@ import { HOUSE_COST } from '../engine/humanLife';
 import { WORKS } from '../engine/humanWorks';
 import { AGE_INFO, AGES, RAWS, SEAM, TREE, has, nextTech, type Entry, type Raw, type TechId } from '../engine/techTree';
 import { MaterialIcon } from './MaterialIcon';
+import { JobsBoard } from './JobsBoard';
 import { MAT, type MatId } from '../types/sandbox';
 import { seasonOf, WeatherMode } from '../engine/weather';
 
@@ -254,6 +255,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
               </div>
             )}
           </div>
+          <JobsBoard sim={sim} />
           <button
             onClick={() => setBookOpen((o) => !o)}
             aria-expanded={bookOpen}

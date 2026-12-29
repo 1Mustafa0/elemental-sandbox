@@ -1,4 +1,5 @@
 import { mendJob, mendStroke } from './humanCollapse';
+import { isExpert } from './employment';
 import { onWork, wantsWork } from './humanWorks';
 import { buried, face, incline, inMine, mineHead, piled, porterLoad, strike } from './humanDig';
 import { orderStroke } from './humanChief';
@@ -1009,7 +1010,7 @@ export function liveLife(
   const building = goal === 'build' || goal === 'repair' || goal === 'renovate' || goal === 'invent';
   const base = building ? [34, 24, 16][tier(b, 'axe')] : goal === 'farm' ? [28, 20, 14][tier(b, 'hoe')] : 28;
   const skilled = (building && b.job === 'builder') || (goal === 'farm' && b.job === 'farmer');
-  if (beat % workBeat(b, goal === 'farm' ? 'green' : 'craft', Math.round((skilled ? base * 0.7 : base) * (b.metal === 2 ? 0.75 : 1))) !== 0) return 'stay';
+  if (beat % workBeat(b, goal === 'farm' ? 'green' : 'craft', Math.round((skilled ? base * 0.7 : base) * (b.metal === 2 ? 0.75 : 1) * (isExpert(b) ? 0.85 : 1))) !== 0) return 'stay';
 
   if (isFarmGoal(goal)) {
     doFarm(grid, b, rng, () => {
@@ -1423,7 +1424,7 @@ export function liveLife(
   } else {
     const kind = stony ? 'stone' : 'wood';
     b.quarry = stony;
-    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? 1 : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0) + (b.metal ?? 0) + known(storeOf(grid), 'stonework', 'bronze', 'steel') + (standingAt(grid, 'smithy') ? 1 : 0) + (standingAt(grid, 'factory') ? 2 : 0);
+    b[kind] = (b[kind] ?? 0) + (stony ? stoneLoad(b) : woodLoad(b)) + (b.job === 'gatherer' ? (isExpert(b) ? 2 : 1) : 0) + ((b.knows ?? 0) & 32 ? 2 : 0) + (b.trait === 'diligent' ? 1 : 0) + (b.metal ?? 0) + known(storeOf(grid), 'stonework', 'bronze', 'steel') + (standingAt(grid, 'smithy') ? 1 : 0) + (standingAt(grid, 'factory') ? 2 : 0);
     // every length of the felled trunk is worth a load, as it was when cut piece by piece
     if (felled > 1) {
       const store = storeOf(grid);

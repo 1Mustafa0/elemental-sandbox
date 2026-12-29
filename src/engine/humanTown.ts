@@ -132,7 +132,7 @@ export function assignJobs(people: Entity[]): void {
   if (!empty) return;
   for (let k = grown.length - 1; k >= 0; k--) {
     const b = grown[k].body!;
-    if (grown.filter((e) => e.body!.job === b.job).length < 2) continue;
+    if (b.pinned || grown.filter((e) => e.body!.job === b.job).length < 2) continue;
     b.job = empty;
     return;
   }

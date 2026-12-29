@@ -1,5 +1,6 @@
 import { survivalStep } from './humanSurvival';
 import { bereave, funeralStep } from './humanBurial';
+import { hire } from './employment';
 import { railStep } from './humanRail';
 import { WORKS, worksStep } from './humanWorks';
 import { AGE_INFO, ageOf, has, learn, metalAge } from './techTree';
@@ -102,21 +103,15 @@ function marry(people: Entity[], everyone: Entity[], store: Store, tick: number)
   }
 }
 
-/** The chief moves a hand to wherever the village is short. */
+/** The chief fills whatever post is short of hands. */
 function orders(people: Entity[], grid: Grid, store: Store, tick: number, chief: Entity): void {
   const grown = people.filter((e) => e.body!.size === undefined);
   const autumn = weatherMode(grid) === 'auto' && seasonOf(tick) === 'Autumn';
-  const want: Job | undefined =
-    store.need === 'shelter' ? 'builder' : store.need === 'food' || store.need === 'mill' || autumn ? 'farmer' : undefined;
-  if (!want || grown.filter((e) => e.body!.job === want).length >= 2) return;
-  const spare = grown.find((e) => {
-    const j = e.body!.job;
-    return e !== chief && j !== want && grown.filter((o) => o.body!.job === j).length >= 2;
+  const hired = hire(store, grown, chief.id, {
+    food: store.need === 'food' || store.need === 'mill' || autumn,
+    fire: people.some((e) => e.body!.alarmFire),
   });
-  if (!spare) return;
-  spare.body!.job = want;
-  spare.body!.goal = undefined;
-  note(store, tick, `📣 Chief ${personName(chief.id)} sent ${personName(spare.id)} to ${JOB_TEXT[want]}`);
+  if (hired) note(store, tick, `📋 Chief ${personName(chief.id)} hired ${personName(hired.who.id)} to ${JOB_TEXT[hired.job]}`);
 }
 
 function dreamMet(people: Entity[], e: Entity): boolean {
@@ -188,6 +183,7 @@ export function civicStep(entities: Entity[], grid: Grid, tick: number): void {
       b.age = 0;
       note(store, tick, `🎓 ${personName(e.id)} is grown up`);
     }
+    if (b.job) (b.xp ??= {})[b.job] = (b.xp[b.job] ?? 0) + 30;
     const before = b.age ?? (e.id * 977) % DAY;
     b.age = before + 30;
     if (before < ELDER_AGE && b.age >= ELDER_AGE) note(store, tick, `🧓 ${personName(e.id)} is now an elder`);

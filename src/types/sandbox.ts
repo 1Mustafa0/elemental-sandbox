@@ -405,6 +405,9 @@ export interface BodyState {
   night?: boolean;
   job?: 'builder' | 'farmer' | 'firefighter' | 'gatherer';
   food?: number;
+  /** Time spent in each trade, and whether the player chose their job for them. */
+  xp?: Partial<Record<'builder' | 'farmer' | 'firefighter' | 'gatherer', number>>;
+  pinned?: boolean;
   gap?: { from: number; to: number; y: number };
   /** Inventions this person knows (bit flags), and the thinking that leads to them. */
   knows?: number;
