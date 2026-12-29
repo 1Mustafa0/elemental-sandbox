@@ -45,6 +45,11 @@ export const standing = (store: Store, kind: WorkKind): boolean => !!store.works
 /** A site that wants hands: still going up, or damaged. */
 export const wantsWork = (w: Work): boolean => w.done < 1 || (w.hurt ?? 0) > 0;
 
+const MAX_SITES = 3;
+
+/** Whether somebody headed for column `to` is headed for this site. */
+export const onSite = (w: Work, to: number | undefined): boolean => to !== undefined && to >= w.x && to < w.x + WORKS[w.kind].wide;
+
 /** Cells before the mine mouth where the engine stands. */
 export const ENGINE_ROOM = 15;
 
@@ -117,14 +122,17 @@ export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
   const works = (store.works ??= []).filter((w) => !(cut && w.x + WORKS[w.kind].wide > cut.x - 2 && w.x < cut.x + cut.long) && !undermined(grid, w.x, w.floor, WORKS[w.kind].wide) && !homes.some((h) => w.x < h + 17 && w.x + WORKS[w.kind].wide > h));
   store.works = works;
   for (const w of works) if (w.done >= 1 && harmed(grid, w)) w.hurt = Math.min(1, (w.hurt ?? 0) + 0.12);
-  // it goes up, or is mended, only while somebody is on the site working at it
-  const site = works.find((w) => w.done < 1) ?? works.find((w) => (w.hurt ?? 0) > 0);
-  if (site) {
-    const hands = people.filter((e) => e.body!.goal === 'raise' && e.body!.act === 'work').length;
+  // each goes up, or is mended, only while somebody is on that site working at it: more hands,
+  // sooner done
+  const open = works.filter(wantsWork);
+  for (const site of open) {
+    const hands = people.filter((e) => e.body!.goal === 'raise' && e.body!.act === 'work' && onSite(site, e.body!.to)).length;
     if (site.done < 1) site.done = Math.min(1, site.done + hands / BUILD_STEPS);
     else site.hurt = Math.max(0, site.hurt! - (hands * 2) / BUILD_STEPS) || undefined;
-    return;
   }
+  // as many sites at once as there are builders to stand on them
+  const builders = people.filter((e) => e.body!.alive && e.body!.size === undefined && e.body!.job === 'builder').length;
+  if (open.length >= Math.max(1, Math.min(MAX_SITES, builders))) return;
   const centre = Math.round(homed.reduce((n, e) => n + e.body!.home!, 0) / homed.length);
   for (const w of works) busy.push([w.x - 1, w.x + WORKS[w.kind].wide + 1]);
   for (const kind of Object.keys(WORKS) as WorkKind[]) {

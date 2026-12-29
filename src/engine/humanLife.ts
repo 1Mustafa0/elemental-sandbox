@@ -1,7 +1,7 @@
 import { mendJob, mendStroke } from './humanCollapse';
 import { deposit, foot, isWild, levelPlot } from './frontier';
 import { isExpert } from './employment';
-import { onWork, wantsWork } from './humanWorks';
+import { onSite, onWork, wantsWork } from './humanWorks';
 import { buried, face, incline, inMine, mineHead, piled, porterLoad, strike } from './humanDig';
 import { orderStroke } from './humanChief';
 import { SOLVE_BEAT, canCut, cutWay, obstacle } from './humanSolve';
@@ -24,7 +24,7 @@ import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './human
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
 import { built as builtWork, RAWS, SEAM, foodRoom, has, AGES, ageOf, isSeam, known, nextTech, openSteps, record, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order' | 'renovate' | 'feast';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order' | 'renovate' | 'feast' | 'assist';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -259,6 +259,10 @@ const isQuarry = (grid: Grid, i: number): boolean => {
 const isRock = (grid: Grid, i: number): boolean => isStone(grid, i) || isQuarry(grid, i);
 
 const isEarth = (grid: Grid, i: number): boolean => grid.type[i] === MAT.SOIL || grid.type[i] === MAT.WET_SOIL;
+
+/** Whoever's half-built house stands on this left post. */
+const ownerOf = (people: Entity[], home: number): BodyState | undefined =>
+  people.find((e) => e.body?.alive && e.body.home === home && !!e.body.built && e.body.built < HOUSE_COST)?.body;
 
 /** First cell of column x, within reach of someone whose pelvis is at y, that satisfies `want`. */
 /** Only what can be got at from where people walk. */
@@ -759,13 +763,34 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       } else if (fetch()) return;
     }
   }
-  // a public building going up, or damaged, needs hands on the site
-  const site = store.works?.find(wantsWork);
-  const houseFirst = site?.done === 0 && b.job === 'builder' && built && stock > 0 && !!houseJob(grid, people);
-  if (site && !houseFirst && thirst <= 45 && hunger <= 45 && !b.night && b.size === undefined &&
-    (b.job === 'builder' || !people.some((e) => e.id !== ent.id && e.body?.job === 'builder' && e.body.alive)) &&
-    canWalk(grid, x, site.x + 5, y)) {
-    if (pick('raise', site.x + 3 + (ent.id % 5))) return;
+  // public buildings going up or damaged, and other people's half-built houses, need hands.
+  // Builders spread themselves over the sites and then double up, the fewest-manned first
+  const sites = store.works?.filter(wantsWork) ?? [];
+  const builders = people.filter((e) => e.body?.alive && e.body.size === undefined && e.body!.job === 'builder').sort((a, c) => a.id - c.id);
+  // with more than one builder, the second sees to the street while the rest put up buildings
+  const paver = builders.length > 1 && builders[1].id === ent.id && !!store.road && has(store, 'paving') && (store.road.laid ?? 0) <= store.road.x1 - store.road.x0;
+  const houseFirst = builders.length < 2 && sites[0]?.done === 0 && b.job === 'builder' && built && stock > 0 && !!houseJob(grid, people);
+  if (!houseFirst && !paver && thirst <= 45 && hunger <= 45 && !b.night && b.size === undefined && (b.job === 'builder' || builders.length === 0)) {
+    const manned = (cx: number) => people.filter((e) => e.id !== ent.id && (e.body?.goal === 'raise' || e.body?.goal === 'assist') && Math.abs((e.body.to ?? -99) - cx) <= 7).length;
+    const targets: Array<{ x: number; goal: 'raise' | 'assist'; fix?: [number, number] }> = sites.map((w) => ({ x: w.x + 3 + (ent.id % 5), goal: 'raise' as const }));
+    if (b.job === 'builder' && built) {
+      for (const e of people) {
+        const o = e.body;
+        if (e.id === ent.id || !o?.alive || o.home === undefined || o.homeY === undefined || !o.built || o.built >= HOUSE_COST) continue;
+        targets.push({ x: o.home + 9, goal: 'assist', fix: [o.home, o.homeY] });
+      }
+    }
+    // on a tie a family still without a roof comes before a public building
+    const t = targets.filter((c) => canWalk(grid, x, c.x, y)).sort((a, c) => manned(a.x) - manned(c.x) || (a.goal === 'assist' ? 0 : 1) - (c.goal === 'assist' ? 0 : 1))[0];
+    if (t) {
+      if (t.goal === 'assist') {
+        const o = ownerOf(people, t.fix![0])!;
+        if ((b[material(o, o.built ?? 0)] ?? 0) > 0) {
+          b.fix = t.fix;
+          if (pick('assist', t.x)) return;
+        } else if (fetch()) return;
+      } else if (pick('raise', t.x)) return;
+    }
   }
   // the builder looks after every house: holes are closed first, then old ones brought up to date,
   // whenever no public building is waiting on them
@@ -943,7 +968,7 @@ export function liveLife(
 
   const dx = b.to - x;
   const reach =
-    goal === 'build' || goal === 'repair' || goal === 'renovate' || goal === 'invent' || goal === 'craft' || goal === 'bridge' || goal === 'mill' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 16 : goal === 'follow' ? 6 : 4;
+    goal === 'build' || goal === 'assist' || goal === 'repair' || goal === 'renovate' || goal === 'invent' || goal === 'craft' || goal === 'bridge' || goal === 'mill' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 16 : goal === 'follow' ? 6 : 4;
   // nobody lies down in a pool: keep going until they are out of it
   const wetBed = goal === 'sleep' && b.submerged > 0;
   if (Math.abs(dx) > reach || wetBed) {
@@ -1040,7 +1065,7 @@ export function liveLife(
     return 'stay';
   }
   // stone tools make light work of building
-  const building = goal === 'build' || goal === 'repair' || goal === 'renovate' || goal === 'invent';
+  const building = goal === 'build' || goal === 'assist' || goal === 'repair' || goal === 'renovate' || goal === 'invent';
   const base = building ? [34, 24, 16][tier(b, 'axe')] : goal === 'farm' ? [28, 20, 14][tier(b, 'hoe')] : 28;
   const skilled = (building && b.job === 'builder') || (goal === 'farm' && b.job === 'farmer');
   if (beat % workBeat(b, goal === 'farm' ? 'green' : 'craft', Math.round((skilled ? base * 0.7 : base) * (b.metal === 2 ? 0.75 : 1) * (isExpert(b) ? 0.85 : 1))) !== 0) return 'stay';
@@ -1053,7 +1078,7 @@ export function liveLife(
     return 'stay';
   }
   if (goal === 'raise') {
-    if (!storeOf(grid).works?.some(wantsWork)) b.goal = undefined;
+    if (!storeOf(grid).works?.some((w) => wantsWork(w) && onSite(w, b.to))) b.goal = undefined;
     else b.act = 'work';
     return 'stay';
   }
@@ -1089,8 +1114,8 @@ export function liveLife(
       return 'stay';
     }
     b.act = 'work';
-    if (beat % workBeat(b, 'craft', 24) === 0) {
-      road.laid = (road.laid ?? 0) + 1;
+    if (beat % workBeat(b, 'craft', 10) === 0) {
+      road.laid = (road.laid ?? 0) + 3;
       b.to = road.x0 + road.laid;
       practise(b, 'craft', 0.05);
     }
@@ -1386,6 +1411,23 @@ export function liveLife(
     practise(b, 'craft', 0.5);
     b.built = n + 1;
     if (b.built >= HOUSE_COST) (storeOf(grid).look ??= {})[b.home] = AGES.indexOf(ageOf(storeOf(grid)));
+    return 'stay';
+  }
+
+  if (goal === 'assist') {
+    const o = b.fix && ownerOf(people, b.fix[0]);
+    const n = o?.built ?? 0;
+    const kind = o ? material(o, n) : 'wood';
+    if (!o || n >= HOUSE_COST || (b[kind] ?? 0) <= 0) {
+      b.goal = undefined;
+      return 'stay';
+    }
+    b.act = 'work';
+    if (!raiseRow(grid, o.home!, o.homeY!, n, houseRow, rng, kind === 'stone' ? MAT.STONE : MAT.WOOD)) return 'stay';
+    b[kind] = b[kind]! - 1;
+    practise(b, 'craft', 0.5);
+    o.built = n + 1;
+    if (o.built >= HOUSE_COST) (storeOf(grid).look ??= {})[o.home!] = AGES.indexOf(ageOf(storeOf(grid)));
     return 'stay';
   }
 

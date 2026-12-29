@@ -408,27 +408,28 @@ export function drawGraves(ctx: CanvasRenderingContext2D, store: { graves?: Arra
  */
 function paveRun(c: Ctx, from: number, to: number, floor: number, deep: boolean): void {
   const u = 1 / 3;
-  box(c, '#35343b', from, floor, to - from, deep ? 3 : 5 * u);
-  // one length of stone, cut off wherever the run begins or ends
-  const stone = (colour: string, x: number, y: number, w: number, h: number) => {
-    const x0 = Math.max(from, x);
-    const x1 = Math.min(to, x + w);
-    if (x1 - x0 >= u) box(c, colour, x0, y, x1 - x0, h);
-  };
+  // earth and sand between the stones
+  box(c, '#7a6248', from, floor, to - from, deep ? 3 : 5 * u);
+  const tones = ['#b7a48a', '#9f8b74', '#c6b59a', '#8f8276', '#ab9478'];
   for (let n = 0; n < (deep ? 2 : 1); n++) {
-    const y = floor + 1 + n;
-    const h = deep ? 2 * u : u * 2;
-    // stones keep their place in the street, however far the paving has got
-    for (let i = Math.floor(from / 3) - 1; i * 3 + n * 1.5 < to; i++) {
-      const x = i * 3 + n * 1.5;
-      stone((i + n) % 2 ? '#8a8b93' : '#74757e', x, y, 8 * u, h);
-      stone((i + n) % 2 ? '#aeb0b8' : '#97999f', x, y, 8 * u, u);
+    const y = floor + 0.55 + n * 1.15;
+    // rounded stones of uneven size, each keeping its place however far the paving has got
+    for (let i = Math.ceil((from - n) / 2); i * 2 + n + 1.7 <= to; i++) {
+      const h = (i * 7 + n * 3) & 15;
+      const x = i * 2 + n + 0.9;
+      c.fillStyle = tones[h % tones.length];
+      c.beginPath();
+      c.ellipse(x, y, 0.8 + (h % 3) * 0.08, 0.48 + (h % 2) * 0.06, 0, 0, Math.PI * 2);
+      c.fill();
+      box(c, 'rgba(255,244,220,0.35)', x - 0.45, y - 0.42, 0.8, u * 0.7);
     }
   }
-  // the kerb stands a little proud of the earth and catches the light
-  for (let i = Math.floor(from / 5); i * 5 < to; i++) {
-    stone(i % 2 ? '#bdb9ae' : '#aeaba3', i * 5, floor - u, 14 * u, 3 * u);
-    stone('#ece8dc', i * 5, floor - u, 14 * u, u);
+  // a low stone kerb
+  for (let i = Math.floor(from / 4); i * 4 < to; i++) {
+    const x0 = Math.max(from, i * 4);
+    const x1 = Math.min(to, i * 4 + 4 - u);
+    if (x1 - x0 < u) continue;
+    box(c, i % 2 ? '#cbbfa6' : '#bcae94', x0, floor - u, x1 - x0, 2 * u);
   }
 }
 
@@ -574,8 +575,10 @@ export function drawTrain(c: Ctx, grid: Grid, store: Store, tick: number, sx: nu
   c.save();
   c.scale(sx, sy);
   const start = Math.max(0, l.from - 56);
-  for (let x = start; x < l.to + 2; x += 3) if (firm(x)) box(c, '#5a3d24', x, f - 0.33, 1.67, 0.67);
-  box(c, '#b9bec9', start, f - 0.8, l.to + 2 - start, 0.4);
+  const road = store.road;
+  const cobbled = (x: number) => !!road?.laid && x >= road.x0 && x < road.x0 + road.laid;
+  for (let x = start; x < l.to + 2; x += 3) if (firm(x) && !cobbled(x)) box(c, '#5a3d24', x, f - 0.33, 1.67, 0.67);
+  box(c, 'rgba(70,62,54,0.75)', start, f - 0.45, l.to + 2 - start, 0.22);
   const at = trainAt(l, tick);
   const d = at.dir;
   // the whole train always lies on the village side of its mark, so it never runs into the rock;
