@@ -46,6 +46,14 @@ export interface Store {
   road?: { x0: number; x1: number; floor: number; laid?: number };
   /** The gallery in the mountain, where ore is searched for. */
   mine?: { x0: number; x1: number; floor: number };
+  /** the player has shaped this land by hand */
+  drawn?: boolean;
+  /** galleries driven into drawn rock */
+  bores?: import('./settle').Bore[];
+  /** the row the village ground is being levelled to, or -1 before anyone has settled on one */
+  grade?: number;
+  /** column spans of the drawn ponds, which levelling leaves alone */
+  ponds?: Array<[number, number]>;
   mill?: { x: number; floor: number; rows: number };
   need: TownNeed;
   chief?: number;
@@ -83,7 +91,7 @@ export interface Store {
   marks?: { gentle?: boolean; field?: boolean; mill?: boolean; fire?: boolean; season?: string };
 }
 export type TownNeed = 'none' | 'water' | 'food' | 'shelter' | 'mill';
-export const emptyStore = (): Store => ({ wood: 0, logs: 0, stumps: [], works: [], stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {}, mats: {}, tech: [] });
+export const emptyStore = (): Store => ({ drawn: false, bores: [], grade: -1, ponds: undefined, wood: 0, logs: 0, stumps: [], works: [], stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {}, mats: {}, tech: [] });
 export const STORE_LIMIT = { wood: 40, stone: 40, food: 20 };
 const stores = new WeakMap<Grid, Store>();
 export function storeOf(grid: Grid): Store {

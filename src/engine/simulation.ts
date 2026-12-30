@@ -1,6 +1,6 @@
 import type { Scene } from '../types/sandbox';
 import { drawWorks } from './worksDraw';
-import { drawFarm, drawRoad, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
+import { drawFarm, drawRoad, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawBores, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
 import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawCreature } from './creatureRender';
 import { drawBody, setAnimTime } from './bodyRender';
@@ -357,6 +357,8 @@ export class SandboxSimulation {
     toolId: MatId,
     isTapMode: boolean
   ): void {
+    // land shaped by hand: villagers there level it and tunnel into it themselves
+    storeOf(this.grid).drawn = true;
     const w = this.grid.width;
     if (toolId === MAT.TOOL_ERASER) {
       const r2 = radius * radius;
@@ -1515,6 +1517,7 @@ export class SandboxSimulation {
       drawGraves(ctx, storeOf(this.grid), scaleX, scaleY);
       drawMine(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawDig(ctx, this.grid, scaleX, scaleY);
+      drawBores(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawOrePile(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawLogPile(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawRoad(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);

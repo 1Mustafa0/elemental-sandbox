@@ -1,3 +1,4 @@
+import { BORE_HIGH } from './settle';
 import { isNight } from './humanTown';
 import { hallBuilt, HALL_ROWS, HALL_WIDE } from './humanPurpose';
 import { PART } from './plantShape';
@@ -76,44 +77,150 @@ const LOOKS: Record<Age, { roof: string; wall: string; seam: string }> = {
   'Steam age': { roof: '#3f3d4a', wall: 'rgba(160,72,54,0.82)', seam: 'rgba(200,190,200,0.35)' },
 };
 
-/** Floors a house of each age stands: one, two once there is bronze, three with steam. */
-export const storeys = (age: Age): number => (age === 'Steam age' ? 3 : AGES.indexOf(age) >= AGES.indexOf('Bronze age') ? 2 : 1);
-const STOREY = 8;
+/** Floors a house of each age stands: one, and a broad two of stone once there is bronze. */
+export const storeys = (age: Age): number => (AGES.indexOf(age) >= AGES.indexOf('Bronze age') ? 2 : 1);
 
-/** A floor above the ground floor: solid masonry, a cornice and a row of windows. */
-function upperFloor(c: Ctx, x: number, base: number, age: Age, level: number, lit: boolean, trim: string): void {
-  const steam = age === 'Steam age';
-  const top = base - STOREY;
-  box(c, steam ? '#9c4a39' : age === 'Iron age' ? '#a9abb8' : '#c4825c', x + 1, top, 15, STOREY);
-  for (let r = 1; r < STOREY; r += 1.33) {
-    box(c, steam ? '#7c382c' : 'rgba(60,30,20,0.28)', x + 1, base - r, 15, 0.16);
-    for (let k = x + 2 + ((r / 1.33) % 2 < 1 ? 0 : 1.2); k < x + 16; k += 2.4) box(c, steam ? '#7c382c' : 'rgba(60,30,20,0.28)', k, base - r - 1.2, 0.16, 1.2);
+
+/** Coursed blocks of dressed stone, no two quite the same shade. */
+function ashlar(c: Ctx, x: number, top: number, w: number, h: number, course: number, long: number, shades: string[], seed: number): void {
+  box(c, '#6f6a66', x, top, w, h);
+  for (let r = 0; r * course < h - 0.05; r++) {
+    const bh = Math.min(course, h - r * course) - 0.17;
+    let at = x - ((r % 2) * long) / 2;
+    for (let k = 0; at < x + w; k++) {
+      const from = Math.max(x, at);
+      const to = Math.min(x + w, at + long - 0.17);
+      if (to - from > 0.2) box(c, shades[(seed + r * 5 + k * 3 + ((r * k) % 2)) % shades.length], from, top + r * course, to - from, bh);
+      at += long;
+    }
   }
-  // the floor between shows as a band of pale stone
-  box(c, '#d8cfbc', x + 0.33, base - 0.67, 16.34, 1);
-  box(c, 'rgba(25,12,8,0.3)', x + 1, base + 0.33, 15, 0.67);
-  for (const wx of [x + 2.33, x + 7, x + 11.67]) {
-    box(c, '#efe6d0', wx - 0.33, top + 1.33, 3.67, 5);
-    box(c, lit ? '#ffd27a' : '#8fb4cf', wx, top + 1.67, 3, 4.33);
-    box(c, '#efe6d0', wx + 1.33, top + 1.67, 0.33, 4.33);
-    box(c, '#efe6d0', wx, top + 3.67, 3, 0.33);
-    if (!steam) box(c, trim, wx - 0.67, top + 1.33, 0.67, 5);
-    box(c, '#b9b2a3', wx - 0.67, top + 6.33, 4.33, 0.67);
+}
+
+/** A round-headed window in a stone surround, with its sill. */
+function arched(c: Ctx, x: number, sill: number, w: number, h: number, lit: boolean): void {
+  const pane = (grow: number, color: string): void => {
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(x - grow, sill);
+    c.lineTo(x - grow, sill - h + w / 2);
+    c.arc(x + w / 2, sill - h + w / 2, w / 2 + grow, Math.PI, 0);
+    c.lineTo(x + w + grow, sill);
+    c.fill();
+  };
+  pane(0.67, '#e6dfd0');
+  pane(0, lit ? '#ffd27a' : '#7fa8c8');
+  box(c, '#e6dfd0', x + w / 2 - 0.17, sill - h, 0.33, h);
+  box(c, '#e6dfd0', x, sill - h / 2, w, 0.33);
+  box(c, '#bdb6a6', x - 1, sill, w + 2, 0.67);
+}
+
+/** The house of the later ages: broad, two floors, built of stone under a slate or tile roof. */
+function stoneHouse(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
+  const ground = 11.67;
+  const mid = floor - ground;
+  const eaves = mid - 10;
+  const trim = SHUTTERS[Math.floor(x / 7) % SHUTTERS.length];
+  const style = Math.floor(x / 5) % 3;
+  const warm = ['#c9bda6', '#bfb29b', '#d3c8b2', '#b8ab94'];
+  const cool = ['#b9b8bc', '#a9a8ae', '#c6c5c8', '#b0afb4'];
+  const shades = style === 1 ? cool : warm;
+  const roof = age === 'Steam age' || age === 'Iron age' ? (style === 2 ? '#5a4a58' : '#465370') : '#a4483a';
+  const night = isNight(tick);
+
+  // chimneys first, so the roof sits in front of their feet
+  for (const cx of style === 2 ? [x + 1] : [x + 1, x + 14]) {
+    ashlar(c, cx, eaves - 9, 2.67, 6, 1, 1.5, cool, x);
+    box(c, '#4b474c', cx - 0.33, eaves - 9.67, 3.33, 0.67);
+    for (let k = 0; k < 3; k++) {
+      const t = ((tick + k * 40 + cx * 7) % 120) / 120;
+      dot(c, `rgba(220,220,232,${(0.45 * (1 - t)).toFixed(2)})`, cx + 1.3 + t * 2.5, eaves - 10 - t * 6, 0.6 + t * 1.1);
+    }
   }
-  if (steam && level === 1) {
-    // an iron balcony along the first floor
-    box(c, '#2b2e36', x + 1, base - 3.33, 15, 0.33);
-    for (let k = x + 1; k <= x + 16; k += 1.33) box(c, '#2b2e36', k, base - 3.33, 0.25, 2.67);
+  // ground floor in big rough blocks, the floor above in finer ones
+  ashlar(c, x - 1, mid, 19, ground, 1.67, 3.67, ['#a29a8c', '#958d80', '#ada595', '#8c857a'], x);
+  ashlar(c, x - 1, eaves, 19, 10, 1.25, 2.67, shades, x + 2);
+  // quoins turning the corners, and the stone band between the floors
+  for (let r = 0; r * 1.67 < floor - eaves - 1.6; r++) {
+    const w = r % 2 ? 1.67 : 2.67;
+    for (const px of [x - 1, x + 18 - w]) box(c, '#e2dbcb', px, floor - (r + 1) * 1.67, w, 1.4);
   }
-  box(c, 'rgba(25,12,8,0.18)', x + 14.67, top, 1.33, STOREY);
+  box(c, '#e6dfd0', x - 1.67, mid - 0.67, 20.33, 1.33);
+  box(c, 'rgba(25,12,8,0.3)', x - 1, mid + 0.67, 19, 0.67);
+  for (const [k, wx] of [x + 1.33, x + 6.83, x + 12.33].entries()) {
+    arched(c, wx, mid - 2.33, 3.33, 5.67, night && (x + k) % 3 !== 0);
+  }
+  if (age === 'Steam age' && style !== 1) {
+    box(c, '#2b2e36', x - 0.33, mid - 3, 17.67, 0.33);
+    for (let k = x - 0.33; k <= x + 17; k += 1.33) box(c, '#2b2e36', k, mid - 3, 0.25, 2.33);
+  }
+  // shade down the side away from the sun and under the eaves
+  box(c, 'rgba(25,12,8,0.16)', x + 16.33, eaves, 1.67, floor - eaves);
+  box(c, 'rgba(25,12,8,0.34)', x - 1, eaves + 0.67, 19, 1);
+
+  // the roof: broad and hipped, with a stone cornice
+  c.fillStyle = roof;
+  c.beginPath();
+  c.moveTo(x - 3, eaves + 0.33);
+  c.lineTo(x + 3, eaves - 6.33);
+  c.lineTo(x + 14, eaves - 6.33);
+  c.lineTo(x + 20, eaves + 0.33);
+  c.fill();
+  for (let r = 1; r < 6; r++) {
+    const from = x - 3 + r * 0.95;
+    const to = x + 20 - r * 0.95;
+    line(c, 'rgba(15,10,20,0.45)', 0.15, from, eaves - r - 0.05, to, eaves - r - 0.05);
+    for (let sx = from + 1 + (r % 2); sx < to; sx += 2) line(c, 'rgba(15,10,20,0.35)', 0.14, sx, eaves - r - 0.9, sx, eaves - r - 0.1);
+  }
+  box(c, '#e6dfd0', x + 3, eaves - 7, 11, 0.67);
+  box(c, '#e6dfd0', x - 3, eaves + 0.33, 23, 0.67);
+  // a dormer for some, a little gable over the middle for the rest
+  if (style === 0) {
+    ashlar(c, x + 6, eaves - 4.33, 5, 4.33, 1.1, 1.8, shades, x);
+    arched(c, x + 7.33, eaves - 0.67, 2.33, 3, night);
+    line(c, '#e6dfd0', 0.67, x + 5.3, eaves - 4.2, x + 8.5, eaves - 6.8, x + 11.7, eaves - 4.2);
+  } else {
+    dot(c, '#e6dfd0', x + 8.5, eaves - 3, 1.67);
+    dot(c, night ? '#ffd27a' : '#7fa8c8', x + 8.5, eaves - 3, 1.1);
+    line(c, '#e6dfd0', 0.25, x + 7.4, eaves - 3, x + 9.6, eaves - 3);
+    line(c, '#e6dfd0', 0.25, x + 8.5, eaves - 4.1, x + 8.5, eaves - 1.9);
+  }
+
+  // the door, in an arch of pale stones
+  arch(c, x + 3, floor, 5, 11);
+  c.strokeStyle = '#e6dfd0';
+  c.lineWidth = 0.9;
+  c.beginPath();
+  c.arc(x + 5.5, floor - 8.5, 3.1, Math.PI, 0);
+  c.stroke();
+  // the broad window beside it, with shutters and flowers
+  box(c, '#e6dfd0', x + 10, floor - 9.33, 5.67, 5.67);
+  box(c, night ? '#ffd27a' : '#7fa8c8', x + 10.5, floor - 8.83, 4.67, 4.67);
+  for (const px of [x + 12.67]) box(c, '#e6dfd0', px, floor - 8.83, 0.33, 4.67);
+  box(c, '#e6dfd0', x + 10.5, floor - 6.67, 4.67, 0.33);
+  for (const sx of [x + 8.83, x + 15.67]) {
+    box(c, trim, sx, floor - 9.33, 1.17, 5.67);
+    for (let k = 1; k < 6; k++) box(c, 'rgba(0,0,0,0.3)', sx, floor - 9.33 + k * 0.95, 1.17, 0.18);
+  }
+  box(c, '#bdb6a6', x + 9.67, floor - 3.67, 6.33, 0.67);
+  box(c, '#7a4a2a', x + 10.33, floor - 3, 5, 0.83);
+  for (let k = 0; k < 5; k++) {
+    dot(c, '#3f9b48', x + 10.8 + k, floor - 3.2, 0.45);
+    dot(c, k % 2 ? '#ffd866' : '#f0607a', x + 10.8 + k, floor - 3.6, 0.35);
+  }
+  // a lamp by the door
+  dot(c, 'rgba(255,200,90,0.25)', x + 1.33, floor - 8, night ? 2.4 : 1.2);
+  box(c, '#2b2e36', x + 0.67, floor - 9, 1.33, 1.67);
+  box(c, '#ffd166', x + 1, floor - 8.67, 0.67, 1);
 }
 
 function house(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
+  if (storeys(age) > 1) {
+    stoneHouse(c, x, floor, tick, age);
+    return;
+  }
   const look = LOOKS[age];
   const ground = floor - (HOUSE_COST - 6);
-  const floors = storeys(age);
-  // the eaves: everything from the roof up rides on top of the added floors
-  const wall = ground - (floors - 1) * STOREY;
+  const wall = ground;
   const trim = SHUTTERS[Math.floor(x / 7) % SHUTTERS.length];
 
   // the wall's finish and the roof's covering
@@ -137,7 +244,6 @@ function house(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
   }
   // depth: shade under the eaves and down the side away from the sun
   box(c, 'rgba(25,12,8,0.18)', x + 14.67, ground, 1.33, floor - ground);
-  for (let n = 1; n < floors; n++) upperFloor(c, x, ground - (n - 1) * STOREY, age, n, isNight(tick) && (x + n) % 3 !== 0, trim);
   box(c, 'rgba(25,12,8,0.34)', x + 1, wall + 0.67, 15, 1.33);
   c.fillStyle = look.roof;
   c.beginPath();
@@ -230,7 +336,7 @@ function house(c: Ctx, x: number, floor: number, tick: number, age: Age): void {
 
 /** Poles and planks round a house being done up, and how far along it is. */
 function scaffold(c: Ctx, x: number, floor: number, done: number, floors: number): void {
-  const tall = 17 + (floors - 1) * STOREY;
+  const tall = 17 + (floors - 1) * 10;
   for (const px of [x - 2.6, x + 8.5, x + 19.2]) box(c, '#c8a46a', px, floor - tall, 0.67, tall);
   for (let h = 6; h < tall; h += 6) box(c, '#a98550', x - 3, floor - h, 23.4, 0.67);
   box(c, '#2b2226', x + 3, floor - tall - 4, 11, 1.34);
@@ -746,6 +852,49 @@ export function drawMine(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
   for (let x = x0 + 10; x < x1; x += 16) {
     dot(c, 'rgba(255,200,90,0.22)', x, floor - 12, 3.4);
     dot(c, tick % 50 < 25 ? '#ffd166' : '#ffe29a', x, floor - 12, 0.8);
+  }
+  c.restore();
+}
+
+/** Galleries in drawn rock: dark behind, timber sets, lamps, and a track along the floor. */
+export function drawBores(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
+  if (!store.bores?.length) return;
+  const w = grid.width;
+  const open = (x: number, y: number): boolean => y >= 0 && y < grid.height && grid.type[y * w + x] === MAT.EMPTY;
+  c.save();
+  c.scale(sx, sy);
+  for (const bore of store.bores) {
+    bore.floors.forEach((floor, k) => {
+      const x = bore.x + bore.dir * k;
+      // the rock behind, only where there is still a roof of some sort overhead
+      let roof = Math.max(0, floor - 40);
+      while (roof < floor && open(x, roof)) roof++;
+      for (let y = roof; y < floor; y++) if (open(x, y)) box(c, (x * 5 + y * 3) % 13 === 0 ? '#3a2c30' : (x + y * 7) % 9 === 0 ? '#22181a' : '#2a1e1f', x, y, 1.05, 1.05);
+      const top = floor - BORE_HIGH;
+      if (k % 9 === 2) {
+        // a set of timber: a post against the wall and a cap under the roof
+        box(c, '#8a6239', x, top, 1.2, BORE_HIGH);
+        box(c, '#6b4a2e', x + 0.8, top, 0.4, BORE_HIGH);
+        box(c, '#a87b47', x - 2, top, 5.2, 1.2);
+        line(c, '#8a6239', 0.5, x + 1, top + 4, x + 3, top + 1.2);
+        line(c, '#8a6239', 0.5, x + 0.2, top + 4, x - 1.8, top + 1.2);
+      }
+      if (k % 18 === 11) {
+        line(c, '#4b4f5a', 0.2, x + 0.5, top, x + 0.5, top + 2.4);
+        dot(c, 'rgba(255,190,80,0.16)', x + 0.5, top + 3.4, 5.5);
+        dot(c, 'rgba(255,200,90,0.3)', x + 0.5, top + 3.4, 2.4);
+        box(c, '#2b2e36', x - 0.2, top + 2.4, 1.4, 1.9);
+        box(c, tick % 50 < 25 ? '#ffd166' : '#ffe29a', x + 0.1, top + 2.8, 0.8, 1.2);
+      }
+      if (k % 2 === 0) box(c, '#6b4a2e', x, floor - 0.25, 1, 0.55);
+      box(c, '#b9bec9', x, floor - 0.45, 1.05, 0.22);
+    });
+    // the timbered mouth
+    const mouth = bore.x - (bore.dir > 0 ? 1.4 : -1);
+    if (bore.floors.length) {
+      box(c, '#7a5533', mouth, bore.base - BORE_HIGH - 1, 1.6, BORE_HIGH + 1);
+      box(c, '#8b6a45', mouth - 2, bore.base - BORE_HIGH - 2.6, 5.6, 1.8);
+    }
   }
   c.restore();
 }

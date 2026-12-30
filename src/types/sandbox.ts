@@ -348,6 +348,8 @@ export interface BodyState {
   chief?: boolean;
   /** Material being carried home from a seam. */
   haul?: { kind: string; n: number };
+  /** cells cut in a gallery so far this trip */
+  load?: Partial<Record<string, number>>;
   /** The village's metal: 1 copper, 2 iron. */
   metal?: number;
   /** Tends the sick. */

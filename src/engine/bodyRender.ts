@@ -534,16 +534,16 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     const job = b.goal ?? '';
     // which tool's workmanship it is, and what it looks like in use
     const [made, shape]: [Tool | undefined, ToolShape] =
-      job === 'dig' ? ['shovel', 'shovel']
+      job === 'dig' || job === 'grade' ? ['shovel', 'shovel']
       : job === 'farm' || job === 'plant' || job === 'clear' || job === 'sow' ? ['hoe', 'hoe']
       : job === 'reap' || job === 'harvest' ? ['hoe', 'sickle']
-      : job === 'mine' || job === 'tunnel' ? ['pick', 'pick']
+      : job === 'mine' || job === 'tunnel' || job === 'bore' ? ['pick', 'pick']
       : job === 'wood' ? (b.quarry ? ['pick', 'pick'] : ['axe', 'axe'])
       : job === 'build' || job === 'repair' || job === 'renovate' || job === 'raise' || job === 'invent' || job === 'project' || job === 'mill' || job === 'bridge' ? ['axe', 'hammer']
       : job === 'craft' && b.making ? [b.making, b.making]
       : [undefined, 'axe'];
     // a seam can be worked with a borrowed wooden pick
-      const level = made ? (b[made] ?? (job === 'mine' || job === 'tunnel' ? 1 : 0)) : 0;
+      const level = made ? (b[made] ?? (job === 'mine' || job === 'tunnel' || job === 'bore' || job === 'grade' ? 1 : 0)) : 0;
     if (level > 0) {
       const hand = P[H_R_HAND];
       // swung while they work, carried over the shoulder on the way there

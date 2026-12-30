@@ -1,5 +1,7 @@
 import { mendJob, mendStroke } from './humanCollapse';
 import { deposit, foot, isWild, levelPlot } from './frontier';
+import { boreFor, boreStand, boreStroke, gradeColumn, gradeStroke, inBore, isSettled, ponds, type Span } from './settle';
+import type { Store } from './humanTown';
 import { isExpert } from './employment';
 import { onSite, onWork, wantsWork } from './humanWorks';
 import { buried, face, incline, inMine, mineHead, piled, porterLoad, strike } from './humanDig';
@@ -24,7 +26,7 @@ import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './human
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
 import { built as builtWork, RAWS, SEAM, foodRoom, has, AGES, ageOf, isSeam, known, nextTech, openSteps, record, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order' | 'renovate' | 'feast' | 'assist';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order' | 'renovate' | 'feast' | 'assist' | 'bore' | 'grade';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -271,14 +273,16 @@ const open = (want: (g: Grid, i: number) => boolean) => (g: Grid, i: number): bo
 function inColumn(grid: Grid, x: number, y: number, want: (g: Grid, i: number) => boolean): number {
   if (x < 0 || x >= grid.width) return -1;
   const top = Math.max(0, y - 7);
-  const bottom = Math.min(grid.height - 1, y + 9);
+  // a drawn pool sinks as it is drunk, so the arm (and the pail on its rope) goes further there
+  const bottom = Math.min(grid.height - 1, y + (isSettled(storeOf(grid)) ? 18 : 9));
   for (let cy = top; cy <= bottom; cy++) {
     const i = cy * grid.width + x;
     if (want(grid, i)) return i;
     // nothing is reached through solid ground or walls
     const id = grid.type[i];
     const st = MAT_STATE[id];
-    if (cy > y && (st === STATE_SOLID || st === STATE_POWDER) && !isPassablePlant(id)) return -1;
+    // a pail goes down between the planks of a footbridge on drawn land
+    if (cy > y && (st === STATE_SOLID || st === STATE_POWDER) && !isPassablePlant(id) && !(grid.seed[i] === PART.PLANK && isSettled(storeOf(grid)))) return -1;
   }
   return -1;
 }
@@ -287,14 +291,26 @@ export function seek(grid: Grid, x: number, y: number, skip: number | undefined,
   // look past walls that could be cut through
   through = false): number {
   const shut = [false, false];
+  // drawn land rolls: the eye follows the ground there, or a gentle rise reads as a wall
+  const rolls = isSettled(storeOf(grid));
+  const level = [y, y];
   for (let r = 0; r <= reach; r++) {
     for (let s = -1; s <= 1; s += 2) {
       const side = s < 0 ? 0 : 1;
       if (shut[side]) continue;
       const cx = x + r * s;
-      if (!(skip !== undefined && Math.abs(cx - skip) < 6) && inColumn(grid, cx, y, want) >= 0) return cx;
+      if (rolls && r > 1) {
+        const at = tread(grid, cx, level[side]);
+        if (at === undefined) {
+          if (!(skip !== undefined && Math.abs(cx - skip) < 6) && inColumn(grid, cx, level[side], want) >= 0) return cx;
+          shut[side] = true;
+          continue;
+        }
+        level[side] = at;
+      }
+      if (!(skip !== undefined && Math.abs(cx - skip) < 6) && inColumn(grid, cx, level[side], want) >= 0) return cx;
       // nothing beyond a wall can be got at
-      if (r > 1 && isWall(grid, cx, y) && !(through && canCut(grid, cx, y - 1))) shut[side] = true;
+      if (!rolls && r > 1 && isWall(grid, cx, y) && !(through && canCut(grid, cx, y - 1))) shut[side] = true;
     }
   }
   return -1;
@@ -314,8 +330,21 @@ export function canWalk(grid: Grid, from: number, to: number, y: number): boolea
   if (Math.abs(to - from) <= 2) return true;
   const cut = incline(grid);
   if (cut && (from >= cut.x - 2 || to >= cut.x - 2)) return canTread(grid, from, to, y);
+  // galleries and drawn ground rise and fall
+  if (isSettled(storeOf(grid))) return canTread(grid, from, to, y);
   for (let x = from + step * 2; (to - x) * step > 0; x += step) if (isWall(grid, x, y)) return false;
   return true;
+}
+
+/** The level a walker comes to on stepping into column x from `level`, or nothing if it is too high. */
+function tread(grid: Grid, x: number, level: number): number | undefined {
+  let up = 0;
+  while (up <= 3 && isWall(grid, x, level - up)) up++;
+  if (up > 3) return undefined;
+  level -= up;
+  // down to whatever there is to stand on
+  for (let down = 0; down < 3 && level < grid.height - 1 && !isWall(grid, x, level + 1); down++) level++;
+  return level;
 }
 
 /** The same, over ground that rises and falls a few rows at a time, as the mine incline does. */
@@ -323,12 +352,9 @@ function canTread(grid: Grid, from: number, to: number, y: number): boolean {
   const step = to > from ? 1 : -1;
   let level = y;
   for (let x = from + step; (to - x) * step > 0; x += step) {
-    let up = 0;
-    while (up <= 3 && isWall(grid, x, level - up)) up++;
-    if (up > 3) return false;
-    level -= up;
-    // down to whatever there is to stand on
-    for (let down = 0; down < 3 && level < grid.height - 1 && !isWall(grid, x, level + 1); down++) level++;
+    const at = tread(grid, x, level);
+    if (at === undefined) return false;
+    level = at;
   }
   return true;
 }
@@ -608,6 +634,9 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     const out = incline(grid)!.x - 6;
     if (canWalk(grid, x, out, y) && pick('climb', out)) return;
   }
+  // out of a gallery first
+  const gallery = isSettled(store) ? inBore(store, x, y) : undefined;
+  if (gallery && (thirst > 45 || hunger > 55 || b.night) && !b.haul && pick('climb', gallery.x - gallery.dir * 6)) return;
   // a new age: whoever is not in want comes to the square to cheer
   const square = store.x >= 0 ? store.x : door;
   if (store.feast && square >= 0 && !b.night && b.alarm === undefined && thirst <= 60 && hunger <= 60 && canWalk(grid, x, square, y) && pick('feast', square + ((ent.id * 5) % 23) - 11)) return;
@@ -616,7 +645,9 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   b.cart = b.size === undefined && has(store, 'wheel') && !has(store, 'railway');
   // ore off the face is put down at the mine mouth, and the digger goes back to digging
   if (b.haul && b.mined && pick('drop', mineHead(grid))) return;
-  const stores = store.x >= 0 ? store.x : door;
+  // with no house yet, a basket is set down as the village's first stock where they stand
+  const stores = store.x >= 0 ? store.x : door >= 0 ? door : isSettled(store) ? x : -1;
+  if (b.haul && isSettled(store) && thirst < 70 && hunger < 70 && stores >= 0 && pick('haul', stores)) return;
   if (b.cargo && stores >= 0 && thirst < 70 && hunger < 70 && pick('haul', stores)) return;
   // the porter: one at a time takes the heap at the mine down to the store
   if (b.size === undefined && !b.haul && !b.cargo && !has(store, 'railway') && stores >= 0 && thirst <= 45 && hunger <= 45 && !b.night && (piled(grid) >= porterLoad(!!b.cart) || (piled(grid) > 0 && !people.some((e) => e.body?.goal === 'tunnel'))) && !people.some((e) => e.id !== ent.id && (e.body?.goal === 'cart' || e.body?.cargo))) {
@@ -808,6 +839,29 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   if (road && b.job === 'builder' && has(store, 'paving') && (road.laid ?? 0) <= road.x1 - road.x0 && thirst <= 45 && hunger <= 45 && !b.night) {
     if (pick('pave', road.x0 + (road.laid ?? 0))) return;
   }
+  if (isSettled(store) && b.size === undefined && !b.haul && !b.cargo && thirst <= 45 && hunger <= 45 && !b.night) {
+    const others = (goal: Goal) => people.filter((e) => e.id !== ent.id && e.body?.goal === goal).length;
+    // after ore shut in rock, two at most to the galleries
+    // the gatherer at any time; others only once their own roof is up, so houses still get built
+    if ((b.job === 'gatherer' || (built && b.job !== 'builder')) && others('bore') < 2) {
+      const at = boreFor(grid, store, x, y, oresWanted(store));
+      if (at) {
+        const stand = boreStand(at.bore, at.k);
+        if (canWalk(grid, x, stand, y) && pick('bore', stand)) {
+          store.bores ??= [];
+          if (!store.bores.includes(at.bore)) store.bores.push(at.bore);
+          return;
+        }
+      }
+    }
+    // the ground of the village: bumps off, pits filled, puddles gone
+    // an unhoused hand levels too: on rolling ground there is nowhere to build until it is done
+    if (others('grade') < (built ? 2 : 3)) {
+      const plan = grading(grid, store, people, x, y);
+      const cx = plan ? gradeColumn(grid, x, plan.ground, plan.keep) : -1;
+      if (cx >= 0 && canWalk(grid, x, cx + (cx > x ? -3 : 3), y) && pick('grade', cx)) return;
+    }
+  }
   // digging: the step wanted next needs ore, and none lies open, so it has to be cut for
   if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 2) {
     const ore = openSteps(store).some((t) => ORES.some((r) => short(store, t, r) > (store.pile?.[r] ?? 0) && seek(grid, x, y, skip, open(isSeam(r)), grid.width) < 0));
@@ -833,6 +887,8 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
         const sought = raw === 'wood' ? isTimber : open(raw === 'stone' ? isRock : isSeam(raw));
         // everyone knows where the mine is, however far
         let found = seek(grid, x, y, skip, sought, grid.width);
+        // in drawn rock ore is tunnelled for, never picked off the face
+        if (isSettled(store) && raw !== 'wood' && raw !== 'stone' && boreFor(grid, store, x, y, new Set([raw]))) return (at[raw] = -1);
         // ore shut inside a drawn hill is tunnelled for from its foot
         if (found < 0 && raw !== 'wood' && isWild(store)) found = foot(grid, x, y, sought, (from, to) => canWalk(grid, from, to, y));
         // no clay seam drawn: it is puddled from earth dug where they stand
@@ -968,7 +1024,7 @@ export function liveLife(
 
   const dx = b.to - x;
   const reach =
-    goal === 'build' || goal === 'assist' || goal === 'repair' || goal === 'renovate' || goal === 'invent' || goal === 'craft' || goal === 'bridge' || goal === 'mill' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 16 : goal === 'follow' ? 6 : 4;
+    goal === 'build' || goal === 'assist' || goal === 'repair' || goal === 'renovate' || goal === 'invent' || goal === 'craft' || goal === 'bridge' || goal === 'mill' || goal === 'sleep' || goal === 'shelter' ? 2 : goal === 'douse' ? 16 : goal === 'follow' ? 6 : goal === 'bore' ? 2 : 4;
   // nobody lies down in a pool: keep going until they are out of it
   const wetBed = goal === 'sleep' && b.submerged > 0;
   if (Math.abs(dx) > reach || wetBed) {
@@ -1179,6 +1235,49 @@ export function liveLife(
       h.lit = LOG_BURNS;
       b.goal = undefined;
     } else if (!h || h.lit <= 0 || (b.cold ?? 0) < 8 || (b.thirst ?? 0) > 75 || (b.hunger ?? 0) > 75) b.goal = undefined;
+    return 'stay';
+  }
+  if (goal === 'grade') {
+    const store = storeOf(grid);
+    const plan = grading(grid, store, people, x, y);
+    if (!plan) {
+      b.goal = undefined;
+      return 'stay';
+    }
+    b.act = 'work';
+    if (beat % workBeat(b, 'craft', 8) === 0 && !gradeStroke(grid, rng, b.to, plan.ground, plan.keep)) b.goal = undefined;
+    return 'stay';
+  }
+  if (goal === 'bore') {
+    const store = storeOf(grid);
+    const want = oresWanted(store);
+    const at = boreFor(grid, store, x, y, want);
+    let done = !at || Math.abs(boreStand(at.bore, at.k) - x) > 8;
+    if (!done) {
+      b.act = 'work';
+      if (beat % workBeat(b, 'craft', 12) === 0) {
+        practise(b, 'craft', 0.1);
+        done = boreStroke(grid, rng, store, at!.bore, b, want);
+        if (!done) b.to = boreStand(at!.bore, at!.bore.floors.length);
+      }
+    }
+    if (done || b.night || (b.thirst ?? 0) > 60 || (b.hunger ?? 0) > 65) {
+      // the basket is made up: ore for the most part, and the good stone off the face with it
+      const load = b.load ?? {};
+      const cargo: Partial<Record<string, number>> = {};
+      for (const [raw, cells] of Object.entries(load)) {
+        const n = raw === 'stone' ? Math.min(10, Math.ceil(cells! / 16)) : Math.ceil(cells! / 4);
+        if (n > 0) cargo[raw] = n;
+      }
+      const main = Object.keys(cargo).filter((r) => r !== 'stone').sort((p, q) => cargo[q]! - cargo[p]!)[0] ?? (cargo.stone ? 'stone' : undefined);
+      if (main) {
+        b.haul = { kind: main, n: cargo[main]! };
+        delete cargo[main];
+        b.cargo = Object.keys(cargo).length ? cargo : undefined;
+      }
+      b.load = undefined;
+      b.goal = undefined;
+    }
     return 'stay';
   }
   if (goal === 'mine') {
@@ -1554,6 +1653,43 @@ function houseJob(grid: Grid, people: Entity[]): { x: number; floor: number; wha
   const now = AGES.indexOf(ageOf(store));
   for (const [x, floor] of homes) if ((store.look?.[x] ?? now) < now) return { x, floor, what: 'renovate' };
   return undefined;
+}
+
+/** Which ores are worth driving after: those the store is not yet heaped with. */
+function oresWanted(store: Store): Set<Raw> {
+  return new Set(ORES.filter((r) => (store.mats?.[r] ?? 0) < 30));
+}
+
+/** The ground the village levels on drawn land, and the floors it must meet on the way. */
+function grading(grid: Grid, store: Store, people: Entity[], x: number, y: number): { ground: Span; keep: Span[] } | undefined {
+  const homes: Array<[number, number]> = people.flatMap((e): Array<[number, number]> => {
+    const o = e.body;
+    return o?.home !== undefined && o.homeY !== undefined ? [[o.home, o.homeY]] : [];
+  });
+  if ((store.grade ?? -1) < 0) {
+    // the floors already built on, or else the middle height of the ground about them
+    const tops = homes.map((h) => h[1]);
+    for (let cx = x - 45; !homes.length && cx <= x + 45; cx++) {
+      for (let cy = Math.max(0, y - 14); cy < Math.min(grid.height, y + 20); cy++) {
+        const id = grid.type[cy * grid.width + cx];
+        if (id !== MAT.SOIL && id !== MAT.WET_SOIL && id !== MAT.SAND) continue;
+        tops.push(cy);
+        break;
+      }
+    }
+    if (tops.length < (homes.length ? 1 : 30)) return undefined;
+    store.grade = tops.sort((a, c) => a - c)[tops.length >> 1];
+  }
+  const xs = [x, ...homes.map((h) => h[0]), ...(store.bores ?? []).map((o) => o.x)];
+  const ground: Span = { from: Math.max(0, Math.min(...xs) - 30), to: Math.min(grid.width - 1, Math.max(...xs) + 45), level: store.grade! };
+  const keep: Span[] = homes.map(([h, floor]) => ({ from: h - 2, to: h + WIDE + 1, level: floor }));
+  for (const [from, to] of (store.ponds ??= ponds(grid))) keep.push({ from, to, level: store.grade! });
+  for (const w of store.works ?? []) keep.push({ from: w.x - 1, to: w.x + 18, level: floorOf(grid, w.x, y - 8) });
+  for (const g of store.graves ?? []) keep.push({ from: g.x - 2, to: g.x + 2, level: floorOf(grid, g.x, y - 8) });
+  if (store.field) keep.push({ from: store.field.x - 1, to: store.field.x + 30, level: floorOf(grid, store.field.x, y - 8) });
+  // a gallery mouth opens on the ground as it was found
+  for (const o of store.bores ?? []) keep.push({ from: Math.min(o.x, o.x + o.dir * o.floors.length), to: Math.max(o.x, o.x + o.dir * o.floors.length), level: o.base });
+  return { ground, keep: keep.filter((k) => k.level >= 0) };
 }
 
 function homesOf(people: Entity[]): Array<[number, number]> {
