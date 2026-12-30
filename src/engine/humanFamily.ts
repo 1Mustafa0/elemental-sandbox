@@ -128,6 +128,7 @@ export function villageStep(
   for (const e of entities) if (e.body) e.body.winter = sky === 'snow';
   const people = entities.filter((e) => e.body?.kind === 'human' && e.body.alive);
   if (people.length === 0) return;
+  storeOf(grid).roofed = people.every((e) => e.body!.size !== undefined || (e.body!.built ?? 0) >= HOUSE_COST);
 
   const threats: Threat[] = [];
   for (const e of people) {

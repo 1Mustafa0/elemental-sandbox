@@ -11,7 +11,11 @@ Read this first. React + Vite + TypeScript falling-sand game with a village of p
 ## Where things are (`src/engine`)
 | To change | File |
 |---|---|
-| What a person decides to do / what each goal does | `humanLife.ts`: `decide()` / `liveLife()` |
+| What a person decides to do (priority order) | `humanDecide.ts`: `decide()` |
+| Running the goal in hand | `humanLife.ts`: `liveLife()` |
+| Goals: building; digging and hauling; care and crafts | `humanWorkGoals.ts`; `humanMineGoals.ts`; `humanCareGoals.ts` |
+| Finding things, walking to them, trees, water | `humanGround.ts` |
+| House shape and plots; shared types | `humanHouse.ts`; `humanBasics.ts` |
 | Walking and standing; sensing, falling, harm | `humanPose.ts`; `humanMind.ts` |
 | Levelling drawn land, ore galleries | `settle.ts` |
 | House plots on drawn land, walking to ore | `frontier.ts` |
@@ -27,9 +31,9 @@ Read this first. React + Vite + TypeScript falling-sand game with a village of p
 | UI | `../App.tsx`, `../components/`; preset maps `../data/` |
 
 ## Adding a goal for people
-1. Add the name to `Goal` in `humanLife.ts`.
-2. Choose it in `decide()` with `pick(goal, column)`; order there is priority.
-3. Handle it in `liveLife()`; set `reach` if 4 cells is wrong.
+1. Add the name to `Goal` in `humanBasics.ts`.
+2. Choose it in `decide()` (`humanDecide.ts`) with `pick(goal, column)`; order there is priority.
+3. Handle it in a `human*Goals.ts` file; set `reach` if 4 cells is wrong.
 4. Its tool in the hand: `bodyRender.ts`.
 
 ## Rules that bite

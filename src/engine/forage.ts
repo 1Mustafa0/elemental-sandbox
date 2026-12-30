@@ -39,6 +39,18 @@ function orchard(grid: Grid): Fruit[] {
   return list;
 }
 
+/** How many patches of trees are left standing for their fruit, while there is timber to spare. */
+const KEPT = 2;
+
+/** Whether the tree at column x is one of the last few, to be picked and not felled. */
+export function spared(grid: Grid, x: number): boolean {
+  const store = storeOf(grid);
+  // a village short of timber takes what there is
+  if (!store.roofed || (store.wood ?? 0) + (store.logs ?? 0) < 12) return false;
+  const trees = orchard(grid);
+  return trees.length <= KEPT && trees.some((t) => Math.abs(t.x - x) <= PATCH);
+}
+
 /** Crowns with fruit on them now. */
 export function ripe(grid: Grid): Fruit[] {
   const store = storeOf(grid);
