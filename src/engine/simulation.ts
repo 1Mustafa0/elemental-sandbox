@@ -1,6 +1,6 @@
 import type { Scene } from '../types/sandbox';
 import { drawWorks } from './worksDraw';
-import { drawFarm, drawRoad, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawBores, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
+import { drawFarm, drawRoad, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawBores, drawFruit, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
 import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawCreature } from './creatureRender';
 import { drawBody, setAnimTime } from './bodyRender';
@@ -1519,6 +1519,7 @@ export class SandboxSimulation {
       drawDig(ctx, this.grid, scaleX, scaleY);
       drawBores(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawOrePile(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
+      if (this.entities.some((e) => e.body)) drawFruit(ctx, this.grid, scaleX, scaleY);
       drawLogPile(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawRoad(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawEngine(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);

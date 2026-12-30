@@ -552,6 +552,24 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
       drawTool(ctx, shape, (b.metal ? b.metal + 2 : level) as 1 | 2 | 3 | 4, hand.x, hand.y, s, dir, tilt);
     }
   }
+  // a rod held out over the water, the line hanging from its tip
+  if (!dead && !b.panic && b.goal === 'fish' && b.act === 'work') {
+    const hand = P[H_R_HAND];
+    const tipX = hand.x + dir * s * 7;
+    const tipY = hand.y - s * 4;
+    ctx.lineWidth = s * 0.45;
+    ctx.strokeStyle = '#8a5a30';
+    ctx.beginPath();
+    ctx.moveTo(hand.x, hand.y);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+    ctx.lineWidth = s * 0.15;
+    ctx.strokeStyle = '#e8e8f0';
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(tipX + dir * s, hand.y + s * 7 + Math.sin(animMs / 250) * s * 0.6);
+    ctx.stroke();
+  }
   // flames licking a burning person
   if (b.onFire && !dead) {
     const t = animMs / 90;
@@ -567,7 +585,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   }
   // what this person is up to
   // danger shows before anything else, so there is time to help
-  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.expecting !== undefined && !b.goal ? '🤰' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', feast: '🎉', repair: '🔨', renovate: '🏗️', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', pave: '🧱', raise: '🏗️', mend: '🕳️', drop: '⛏️', cart: '🛒', order: '👑', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', tunnel: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.expecting !== undefined && !b.goal ? '🤰' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', forage: '🍊', fish: '🎣', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', feast: '🎉', repair: '🔨', renovate: '🏗️', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', pave: '🧱', raise: '🏗️', mend: '🕳️', drop: '⛏️', cart: '🛒', order: '👑', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', tunnel: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

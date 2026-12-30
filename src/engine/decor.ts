@@ -1,3 +1,4 @@
+import { ripe } from './forage';
 import { BORE_HIGH } from './settle';
 import { isNight } from './humanTown';
 import { hallBuilt, HALL_ROWS, HALL_WIDE } from './humanPurpose';
@@ -894,6 +895,22 @@ export function drawBores(c: Ctx, grid: Grid, store: Store, tick: number, sx: nu
     if (bore.floors.length) {
       box(c, '#7a5533', mouth, bore.base - BORE_HIGH - 1, 1.6, BORE_HIGH + 1);
       box(c, '#8b6a45', mouth - 2, bore.base - BORE_HIGH - 2.6, 5.6, 1.8);
+    }
+  }
+  c.restore();
+}
+
+/** Ripe fruit hanging in the crowns: what is there to be picked. */
+export function drawFruit(c: Ctx, grid: Grid, sx: number, sy: number): void {
+  c.save();
+  c.scale(sx, sy);
+  for (const f of ripe(grid)) {
+    for (const [dx, dy] of [[-2, 3], [1, 2], [2, 5], [-1, 6], [0, 4]]) {
+      const x = f.x + dx;
+      const y = f.y + dy;
+      if (x < 0 || x >= grid.width || y >= grid.height || grid.type[y * grid.width + x] !== MAT.TREE) continue;
+      dot(c, '#f2792b', x + 0.5, y + 0.5, 0.75);
+      dot(c, '#ffc46b', x + 0.3, y + 0.3, 0.25);
     }
   }
   c.restore();

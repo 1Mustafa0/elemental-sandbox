@@ -16,6 +16,7 @@ Read this first. React + Vite + TypeScript falling-sand game with a village of p
 | Levelling drawn land, ore galleries | `settle.ts` |
 | House plots on drawn land, walking to ore | `frontier.ts` |
 | The preset mine | `humanDig.ts` |
+| Fruit picking and fishing | `forage.ts` |
 | Technology and ages | `techTree.ts` |
 | Village store and saved state | `humanTown.ts` (`Store`, `emptyStore`) |
 | Jobs; public buildings | `employment.ts`; `humanWorks.ts` |

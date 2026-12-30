@@ -2,6 +2,7 @@ import { mendJob, mendStroke } from './humanCollapse';
 import { deposit, foot, isWild, levelPlot } from './frontier';
 import { boreFor, boreStand, boreStroke, gradeColumn, gradeStroke, inBore, isSettled, ponds, type Span } from './settle';
 import type { Store } from './humanTown';
+import { fishable, fruitTree, pickFruit } from './forage';
 import { isExpert } from './employment';
 import { onSite, onWork, wantsWork } from './humanWorks';
 import { buried, face, incline, inMine, mineHead, piled, porterLoad, strike } from './humanDig';
@@ -26,7 +27,7 @@ import { FIREBREAK, TOOLS, WELL, WELL_ROWS, WELL_SPRING, wellRow } from './human
 import { COST, earthLoad, nextTool, stoneLoad, tier, woodLoad } from './humanTools';
 import { REGROW_WAIT, STORE_LIMIT, layPlank, nextPlank, storeOf } from './humanTown';
 import { built as builtWork, RAWS, SEAM, foodRoom, has, AGES, ageOf, isSeam, known, nextTech, openSteps, record, short, type Raw } from './techTree';
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order' | 'renovate' | 'feast' | 'assist' | 'bore' | 'grade';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order' | 'renovate' | 'feast' | 'assist' | 'bore' | 'grade' | 'forage' | 'fish';
 
 /**
  * A house: two posts, a boarded back wall with a door and a window, and a pitched roof.
@@ -565,6 +566,12 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     b.to = to;
     return true;
   };
+  // fruit off a tree, or else fish from a pond
+  const gather = (): boolean => {
+    if (pick('forage', fruitTree(grid, x, (to) => canWalk(grid, x, to, y)))) return true;
+    const water = seek(grid, x, y, skip, isDrink);
+    return water >= 0 && fishable(grid, water) && pick('fish', water);
+  };
   const built = (b.built ?? 0) >= HOUSE_COST;
   const thirst = b.thirst ?? 0;
   const hunger = b.hunger ?? 0;
@@ -582,7 +589,7 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
     }
     if (b.alarm !== undefined && pick('flee', fleeFrom(grid, b.alarm, x))) return;
     if (thirst > 55 && pick('drink', seek(grid, x, y, skip, isDrink))) return;
-    if (hunger > 65 && pick('eat', seek(grid, x, y, skip, isFood))) return;
+    if (hunger > 65 && (pick('eat', seek(grid, x, y, skip, isFood)) || gather())) return;
     const parent = people.find((e) => e.id === b.parent)?.body;
     if (parent && parent.alive) {
       pick('follow', Math.round(parent.ax ?? parent.pts[2].x) + (ent.id % 2 ? 4 : -4));
@@ -708,7 +715,7 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
   // nothing within reach: what about the other side of that wall?
   if (thirst > 75 && pick('drink', seek(grid, x, y, skip, reachable(isDrink), SIGHT, true))) return;
   if (hunger > 85 && seek(grid, x, y, skip, reachable(isFood)) < 0 && pick('eat', seek(grid, x, y, skip, reachable(isFood), SIGHT, true))) return;
-  if (hunger > 85 && pick('eat', seek(grid, x, y, skip, reachable(isFood)))) return;
+  if (hunger > 85 && (pick('eat', seek(grid, x, y, skip, reachable(isFood))) || gather())) return;
   // the healer goes to whoever is worst off
   if (b.healer && thirst < 75 && hunger < 75) {
     const patient = patientOf(people, ent);
@@ -738,7 +745,7 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       if (pick('store', store.x)) return;
     } else if (millDone(store) && pick('bread', store.mill!.x + 5)) return;
   }
-  if (hunger > 45 && pick('eat', seek(grid, x, y, skip, reachable(isFood)))) return;
+  if (hunger > 45 && (pick('eat', seek(grid, x, y, skip, reachable(isFood))) || gather())) return;
   if (thirst > 45 && pick('drink', seek(grid, x, y, skip, reachable(isDrink)))) return;
   // no pavilion store yet: the bread is at the mill
   const town = storeOf(grid);
@@ -986,6 +993,8 @@ function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: number, peo
       if (stock >= 4 && store.wood + store.stone < STORE_LIMIT.wood + (builtWork(store, 'market') ? 20 : 0) && pick('store', store.x)) return;
       if (b.job === 'farmer' && store.food < foodRoom(store, STORE_LIMIT.food) && (b.food ?? 0) < 2 && pick('harvest', seek(grid, x, y, skip, isFood))) return;
       if (b.job === 'gatherer' && store.wood < 20 && stock < 4 && fetch()) return;
+      // gatherers fill the store from the trees and the pond while there is room
+      if (b.job === 'gatherer' && store.food < foodRoom(store, STORE_LIMIT.food) / 2 && (b.food ?? 0) < 2 && gather()) return;
     }
     if (b.home !== undefined && !isPurpose(b.goal) && pick('farm', garden(grid, b.home, x, y, skip))) return;
     // everything needed is there: now for what makes a life
@@ -1552,6 +1561,22 @@ export function liveLife(
   if (goal === 'wood') for (let r = -5; r <= 5 && !stony; r++) stony = inColumn(grid, b.to + r, y, isStone) >= 0;
   if (goal === 'wood' && Math.abs(x - (storeOf(grid).logAt ?? -99)) <= 5 && takeLogs(grid, b)) {
     b.goal = undefined;
+    return 'stay';
+  }
+  if (goal === 'forage' || goal === 'fish') {
+    let got = 0;
+    if (goal === 'forage') {
+      if (pickFruit(grid, b.to)) got = 2;
+      else b.goal = undefined;
+    } else if (!fishable(grid, b.to)) b.goal = undefined;
+    else if (rng.nextFloat() < 0.35) got = 1;
+    b.act = 'work';
+    if (got) {
+      // eaten on the spot by the hungry; put by otherwise
+      if ((b.hunger ?? 0) > 20) b.hunger = Math.max(0, (b.hunger ?? 0) - 22 * got);
+      else b.food = (b.food ?? 0) + got;
+    }
+    if (goal === 'forage' || (got && ((b.hunger ?? 0) <= 20 || (b.food ?? 0) >= 4))) b.goal = undefined;
     return 'stay';
   }
   const want = goal === 'drink' ? isDrink : goal === 'eat' || goal === 'harvest' ? isFood : stony ? isStone : isTimber;

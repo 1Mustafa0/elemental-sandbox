@@ -181,7 +181,7 @@ function inAHurry(b: BodyState): boolean {
   if ((b.tired ?? 0) > 80) return false;
   // parched, starving, or frozen and making for a roof
   if (goal === 'drink' && (b.thirst ?? 0) > 80) return true;
-  if ((goal === 'eat' || goal === 'bread' || goal === 'store') && (b.hunger ?? 0) > 85) return true;
+  if ((goal === 'eat' || goal === 'forage' || goal === 'fish' || goal === 'bread' || goal === 'store') && (b.hunger ?? 0) > 85) return true;
   return goal === 'shelter' && b.chilled === true;
 }
 
