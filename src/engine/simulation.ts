@@ -1,7 +1,8 @@
 import type { Scene } from '../types/sandbox';
 import { drawWorks } from './worksDraw';
 import { drawFarm, drawRoad, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawBores, drawFruit, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
-import { Sky, WeatherMode, setWeatherMode, skyAt, weatherMode } from './weather';
+import { Sky, WeatherMode, climate, setWeatherMode, skyAt, weatherMode } from './weather';
+import { drawSky } from './weatherDraw';
 import { drawCreature } from './creatureRender';
 import { drawBody, setAnimTime } from './bodyRender';
 import { darkness, emptyStore, storeOf, type Store } from './humanTown';
@@ -1457,51 +1458,7 @@ export class SandboxSimulation {
   }
 
   public set weather(mode: WeatherMode) {
-    setWeatherMode(this.grid, mode);
-  }
-
-  /** Falling streaks or flakes, stopping at the first roof or ground, and snow lying on top. */
-  private drawSky(ctx: CanvasRenderingContext2D, sx: number, sy: number): void {
-    const sky = this.sky();
-    if (sky === 'clear') return;
-    const { type, width: w, height: h } = this.grid;
-    const tops = new Int16Array(w).fill(h);
-    for (let x = 0; x < w; x++) {
-      for (let y = 0; y < h; y++) {
-        const id = type[y * w + x];
-        if (id === MAT.EMPTY || id === MAT.SMOKE || id === MAT.STEAM || id === MAT.FIRE) continue;
-        tops[x] = y;
-        break;
-      }
-    }
-    // simulation time, so rain and snow keep pace with the speed button
-    const now = this.tickCount / 60;
-    ctx.save();
-    ctx.fillStyle = sky === 'rain' ? 'rgba(90,110,160,0.12)' : 'rgba(210,225,255,0.10)';
-    ctx.fillRect(0, 0, w * sx, h * sy);
-    if (sky === 'snow') {
-      ctx.fillStyle = 'rgba(244,248,255,0.92)';
-      for (let x = 0; x < w; x++) {
-        const y = tops[x];
-        if (y >= h || type[y * w + x] === MAT.WATER) continue;
-        ctx.fillRect(x * sx, y * sy - sy * 0.35, sx + 0.5, sy * 0.8);
-      }
-    }
-    ctx.fillStyle = sky === 'rain' ? 'rgba(150,195,255,0.75)' : 'rgba(255,255,255,0.9)';
-    const count = Math.round(w * (sky === 'rain' ? 0.9 : 0.6));
-    for (let k = 0; k < count; k++) {
-      // two unrelated hashes per drop, so nothing lines up into slanted rows
-      const seed = (Math.imul(k + 1, 0x9e3779b1) >>> 7) % 997;
-      const place = (Math.imul(k + 7, 0x85ebca6b) >>> 5) % 65521;
-      const speed = sky === 'rain' ? 120 + (seed % 40) : 12 + (seed % 9);
-      const y = (now * speed + seed * 3.7) % h;
-      const sway = sky === 'snow' ? Math.sin(now + seed) * 2 : 0;
-      const x = (((place + sway) % w) + w) % w;
-      if (y >= tops[Math.floor(x)]) continue;
-      if (sky === 'rain') ctx.fillRect(x * sx, y * sy, Math.max(1, sx * 0.22), sy * 2.6);
-      else ctx.fillRect(x * sx, y * sy, sx * 0.7, sy * 0.7);
-    }
-    ctx.restore();
+    setWeatherMode(this.grid, mode, this.tickCount);
   }
 
   public renderEntities(ctx: CanvasRenderingContext2D, scaleX: number, scaleY: number): void {
@@ -1533,7 +1490,7 @@ export class SandboxSimulation {
       ctx.fillStyle = `rgba(8,8,40,${(dark * 0.5).toFixed(3)})`;
       ctx.fillRect(0, 0, this.width * scaleX, this.height * scaleY);
     }
-    this.drawSky(ctx, scaleX, scaleY);
+    drawSky(ctx, this.grid, climate(this.grid, this.tickCount, people), this.tickCount, scaleX, scaleY);
     if (people) {
       drawFeast(ctx, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawStore(ctx, storeOf(this.grid), scaleX, scaleY);

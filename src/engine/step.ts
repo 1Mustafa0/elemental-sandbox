@@ -1,5 +1,5 @@
 import { settleTrees } from './plantShape';
-import { precipitate, skyAt, weatherMode } from './weather';
+import { climate, lightningStrike, precipitate, strikeAt, weatherMode } from './weather';
 import { Entity, MAT, MatId } from '../types/sandbox';
 import { ElectronicHooks, ElectronicsSolver } from './electronics';
 import { Grid } from './grid';
@@ -1843,8 +1843,13 @@ export function executeSimulationTick(
   stepEntities(grid, rng, gravityAngle, hooks);
   // 6. Weather
   const lived = hooks.entities.some((e) => e.body?.kind === 'human' && e.body.alive);
-  const sky = skyAt(weatherMode(grid), tickCount, lived);
-  if (sky !== 'clear') precipitate(grid, rng);
+  const air = climate(grid, tickCount, lived);
+  if (air.sky !== 'clear') precipitate(grid, rng, air.power);
+  // a passing autumn storm only flashes; one the player calls up can set a tree alight
+  if (air.storm && weatherMode(grid) === 'storm') {
+    const strike = strikeAt(tickCount, grid.width);
+    if (strike && strike.age === 0) lightningStrike(grid, rng, strike.x);
+  }
   if (tickCount % 4 === 0) settleTrees(grid, rng);
   villageStep(hooks.entities, grid, rng, tickCount, hooks.spawnEntity);
 }

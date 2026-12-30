@@ -1,7 +1,7 @@
 import { SLOW_BURN_LIFE } from './materialsTable';
 import { civicStep } from './humanCivic';
 import { townNeed } from './humanFarm';
-import { skyAt, weatherMode } from './weather';
+import { climate } from './weather';
 import { socialStep } from './humanBonds';
 import { Entity, MAT } from '../types/sandbox';
 import type { Grid } from './grid';
@@ -121,11 +121,17 @@ export function villageStep(
   spawn?: (kind: Entity['kind'], x: number, y: number) => Entity | null
 ): void {
   // rain fills wells and the pool much faster
-  const sky = skyAt(weatherMode(grid), tick, entities.length > 0);
+  const air = climate(grid, tick, entities.length > 0);
+  const sky = air.sky;
   if (tick % (sky === 'rain' ? 10 : 30) === 0) welling(grid, rng, tick % (sky === 'rain' ? 20 : 90) === 0);
   if (tick % 30 !== 0 || entities.length === 0) return;
   socialStep(entities);
-  for (const e of entities) if (e.body) e.body.winter = sky === 'snow';
+  for (const e of entities) {
+    if (!e.body) continue;
+    e.body.winter = sky === 'snow';
+    e.body.storm = air.storm;
+    e.body.hot = air.hot;
+  }
   const people = entities.filter((e) => e.body?.kind === 'human' && e.body.alive);
   if (people.length === 0) return;
   storeOf(grid).roofed = people.every((e) => e.body!.size !== undefined || (e.body!.built ?? 0) >= HOUSE_COST);

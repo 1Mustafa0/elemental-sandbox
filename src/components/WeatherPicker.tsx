@@ -14,6 +14,7 @@ const MODES: Array<{ id: WeatherMode; icon: string; label: string }> = [
   { id: 'auto', icon: '🗓️', label: 'Seasons' },
   { id: 'clear', icon: '☀️', label: 'Sunny' },
   { id: 'rain', icon: '🌧️', label: 'Rain' },
+  { id: 'storm', icon: '⛈️', label: 'Storm' },
   { id: 'winter', icon: '❄️', label: 'Winter' },
 ];
 
@@ -108,7 +109,7 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
         !people ? null : p && p.need === need && p.grain === grain && p.food === food && p.people === people && p.chief === chief ? p : { need, grain, food, people, chief }
       );
       const sky = s.sky();
-      const icon = sky === 'rain' ? '🌧️' : sky === 'snow' ? '❄️' : isNight(s.tickCount) && s.entities.some((e) => e.body?.kind === 'human' && e.body.alive) ? '🌙' : '☀️';
+      const icon = mode === 'storm' ? '⛈️' : sky === 'rain' ? '🌧️' : sky === 'snow' ? '❄️' : isNight(s.tickCount) && s.entities.some((e) => e.body?.kind === 'human' && e.body.alive) ? '🌙' : '☀️';
       const label = mode === 'auto' ? seasonOf(s.tickCount) : MODES.find((m) => m.id === mode)!.label;
       setNow((p) => (p.mode === mode && p.icon === icon && p.label === label ? p : { mode, icon, label }));
     };

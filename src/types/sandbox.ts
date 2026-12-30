@@ -269,6 +269,9 @@ export interface BodyState {
   fireWell?: boolean;
   /** whether it is winter, and how chilled to the bone they are, 0..100 */
   winter?: boolean;
+  /** a storm is overhead, or the summer sun */
+  storm?: boolean;
+  hot?: boolean;
   cold?: number;
   pts: BodyPoint[];
   links: BodyLink[];
@@ -454,7 +457,7 @@ export interface SaveSlot {
   partB64?: string;
   scene?: Scene;
   /** The village store and bridge planks; absent in older saves. */
-  weather?: 'auto' | 'clear' | 'rain' | 'winter';
+  weather?: 'auto' | 'clear' | 'rain' | 'storm' | 'winter';
   store?: { wood: number; stone: number; food: number; grain?: number; field?: { x: number; floor: number; wide: number }; mill?: { x: number; floor: number; rows: number }; chief?: number; log?: Array<{ day: number; text: string }>; vacant?: Array<{ x: number; floor: number }>; ideas?: number; marks?: { field?: boolean; mill?: boolean; fire?: boolean; season?: string } };
   entities: Entity[];
 }
