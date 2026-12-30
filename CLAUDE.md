@@ -29,7 +29,7 @@ Read this first. React + Vite + TypeScript falling-sand game with a village of p
 | Houses, farm, road, mine drawings | `decor.ts`; public buildings `worksDraw.ts`; people `bodyRender.ts` |
 | Materials, physics, chemistry | `materialsTable.ts`, `step.ts`, `reactions.ts` |
 | Game loop, brush, save/load, render order | `simulation.ts` |
-| Sounds: materials and machines; village, voices, weather | `audio.ts`; `villageAudio.ts` |
+| Sounds: materials and machines; village and weather (CC0 recordings) | `audio.ts`; `villageAudio.ts`, `soundSamples.ts` (generated, never read) |
 | UI | `../App.tsx`, `../components/`; preset maps `../data/` |
 
 ## Adding a goal for people
