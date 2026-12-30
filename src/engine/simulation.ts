@@ -10,6 +10,7 @@ import { HOUSE_COST } from './humanLife';
 import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
 import { MATERIAL_BY_ID } from '../data/materials';
 import { Entity, MAT, MatId, PresetLabel, SaveSlot, ViewMode, WorldSize } from '../types/sandbox';
+import { villageSounds } from './villageAudio';
 import { sandboxAudio, soundEvents } from './audio';
 import { findPressureBreaks } from './gasPressure';
 import { armNuke, advanceNuke, burnWreckage, raiseCloud, type NukeBlast } from './nuke';
@@ -991,6 +992,7 @@ export class SandboxSimulation {
     if (bubbles > 0 && Math.random() < Math.min(0.8, bubbles * 0.25)) sandboxAudio.playBubble();
     if (hiss > 0 && Math.random() < 0.15) sandboxAudio.playHiss();
     this.flowSounds();
+    villageSounds(g, this.entities, storeOf(g), this.tickCount);
   }
 
   /**

@@ -54,6 +54,12 @@ class SandboxAudio {
     return this.ctx;
   }
 
+  /** Where the village's own sounds are played into, or null while muted. */
+  public voice(): { ctx: AudioContext; out: (pan: number) => AudioNode } | null {
+    const ctx = this.ensureCtx();
+    return ctx ? { ctx, out: (pan) => this.pannerFor(ctx, pan) } : null;
+  }
+
   public playTap(freq = 520, duration = 0.045, volume = 0.04) {
     const ctx = this.ensureCtx();
     if (!ctx) return;
