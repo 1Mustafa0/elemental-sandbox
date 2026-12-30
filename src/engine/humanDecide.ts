@@ -13,7 +13,7 @@ import { type Span, boreFor, boreStand, gradeColumn, inBore, isSettled, ponds } 
 import { choosePurpose, isPurpose } from './humanPurpose';
 import { face, inMine, incline, mineHead, piled, porterLoad } from './humanDig';
 import { farmWork, millDone } from './humanFarm';
-import { fishable, fruitTree } from './forage';
+import { fishBank, fishable, fruitTree } from './forage';
 import { foot, isWild, levelPlot } from './frontier';
 import { mendJob } from './humanCollapse';
 import { onWork, wantsWork } from './humanWorks';
@@ -34,6 +34,7 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   };
   // fruit off a tree, or else fish from a pond
   const gather = (): boolean => {
+    if (pick('fish', fishBank(grid, people, x, (to) => canWalk(grid, x, to, y)))) return true;
     if (pick('forage', fruitTree(grid, x, (to) => canWalk(grid, x, to, y)))) return true;
     const water = seek(grid, x, y, skip, isDrink);
     return water >= 0 && fishable(grid, water) && pick('fish', water);
@@ -189,6 +190,8 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
     const patient = patientOf(people, ent);
     if (patient && pick('heal', Math.round(patient.body!.pts[2].x))) return;
   }
+  // fish in the water are there to be caught, before anyone is starving
+  if (b.size === undefined && !b.night && hunger > 25 && thirst < 70 && (b.food ?? 0) < 2 && pick('fish', fishBank(grid, people, x, (to) => canWalk(grid, x, to, y)))) return;
   // the village hearth: warm up at it, and feed it when it has gone out
   const hearth = store.hearth;
   if (hearth && b.winter && thirst < 75 && hunger < 75) {

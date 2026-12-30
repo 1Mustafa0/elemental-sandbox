@@ -103,6 +103,12 @@ export function storeOf(grid: Grid): Store {
   if (!s) stores.set(grid, (s = emptyStore()));
   return s;
 }
+/** A new world starts with a new village: nothing from the last one carries over. */
+export function resetStore(grid: Grid): void {
+  const s = storeOf(grid);
+  for (const key of Object.keys(s) as Array<keyof Store>) delete s[key];
+  Object.assign(s, emptyStore());
+}
 
 /** Village steps before a stump shoots again (about ten minutes), and cells grown per step. */
 export const REGROW_WAIT = 1200;

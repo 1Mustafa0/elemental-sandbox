@@ -7,7 +7,7 @@ import { type Outcome, type Task, give, practise } from './humanBasics';
 import { STORE_LIMIT, storeOf } from './humanTown';
 import { WELL_ROWS, wellRow } from './humanInvent';
 import { built as builtWork, foodRoom } from './techTree';
-import { fishable, pickFruit } from './forage';
+import { fishable, pickFruit, catchFish, fishNear } from './forage';
 
 export function careGoals(task: Task): Outcome | undefined {
   const { ent, b, grid, rng, people, x, y, goal } = task;
@@ -103,6 +103,9 @@ export function careGoals(task: Task): Outcome | undefined {
     if (goal === 'forage') {
       if (pickFruit(grid, b.to)) got = 2;
       else b.goal = undefined;
+    } else if (fishNear(grid, people, b.to)) {
+      // a fish that can be seen is a better catch than feeling about in the pond
+      if (rng.nextFloat() < 0.35 && catchFish(grid, people, b.to)) got = 3;
     } else if (!fishable(grid, b.to)) b.goal = undefined;
     else if (rng.nextFloat() < 0.35) got = 1;
     b.act = 'work';

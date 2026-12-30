@@ -526,8 +526,9 @@ export default function App() {
           sim.step();
           accumulatorMs -= FIXED_DT_MS;
           steps++;
-          // when the world is heavy, run it slower rather than let the picture stutter
-          if (performance.now() - began > STEP_BUDGET_MS) {
+          // when the world is heavy, run it slower rather than let the picture stutter; the speed
+          // button gives the world more of each frame, or it could never go faster on a phone
+          if (performance.now() - began > STEP_BUDGET_MS * rate) {
             accumulatorMs = 0;
             break;
           }

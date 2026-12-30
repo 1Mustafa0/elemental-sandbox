@@ -8,6 +8,40 @@ type Ctx = CanvasRenderingContext2D;
 const through = new Set<number>([MAT.EMPTY, MAT.SMOKE, MAT.STEAM, MAT.FIRE]);
 const hash = (n: number, m: number): number => (Math.imul(n, m) >>> 7) % 65521;
 
+/**
+ * How far the air has carried things. Added up frame by frame in real seconds, so a change of wind
+ * only changes the pace from then on, and the speed button never sends the clouds racing.
+ */
+let drifted = 0;
+let flurry = 0;
+let drawnAt = 0;
+function carry(wind: number): void {
+  const t = performance.now() / 1000;
+  const dt = Math.min(0.1, Math.max(0, t - drawnAt));
+  drawnAt = t;
+  drifted += dt * (0.5 + Math.abs(wind) * 2) * (wind < 0 ? -1 : 1);
+  flurry += dt * wind * 9;
+}
+
+const puffs = new Map<string, HTMLCanvasElement>();
+/** One soft ball of vapour, thick in the middle and fading to nothing, made once for each colour. */
+function vapour(shade: string): HTMLCanvasElement {
+  let c = puffs.get(shade);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const fill = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fill.addColorStop(0, `rgba(${shade},0.85)`);
+    fill.addColorStop(0.55, `rgba(${shade},0.45)`);
+    fill.addColorStop(1, `rgba(${shade},0)`);
+    g.fillStyle = fill;
+    g.fillRect(0, 0, 64, 64);
+    puffs.set(shade, c);
+  }
+  return c;
+}
+
 export function drawSky(ctx: Ctx, grid: Grid, air: Climate, tick: number, sx: number, sy: number): void {
   const { sky, cloud, snow, wet, power, wind, storm, bow } = air;
   if (sky === 'clear' && cloud <= 0 && snow <= 0 && wet <= 0 && bow <= 0) return;
@@ -22,6 +56,7 @@ export function drawSky(ctx: Ctx, grid: Grid, air: Climate, tick: number, sx: nu
   }
   // simulation time, so the weather keeps pace with the speed button
   const now = tick / 60;
+  carry(wind);
   ctx.save();
   ctx.scale(sx, sy);
 
@@ -34,28 +69,38 @@ export function drawSky(ctx: Ctx, grid: Grid, air: Climate, tick: number, sx: nu
     const colors = ['#ff5a5a', '#ffa23a', '#ffe45a', '#5ad26a', '#4aa8ff', '#6a6aff', '#b56aff'];
     ctx.globalAlpha = 0.32 * bow;
     ctx.lineWidth = 1.6;
+    // it stands far off in the sky: rock, trees and rooftops are all in front of it
+    ctx.save();
+    ctx.beginPath();
+    for (let x = 0; x < w; x++) ctx.rect(x, 0, 1.02, Math.max(0, Math.min(tops[x] - 3, h * 0.45)));
+    ctx.clip();
     colors.forEach((color, k) => {
-      ctx.strokeStyle = color;
+      // it thins away towards the ground
+      const fade = ctx.createLinearGradient(0, h * 0.22, 0, h * 0.45);
+      fade.addColorStop(0, color);
+      fade.addColorStop(1, color + '00');
+      ctx.strokeStyle = fade;
       ctx.beginPath();
       ctx.arc(w * 0.5, h * 1.05, h * 0.92 - k * 1.6, Math.PI, 0);
       ctx.stroke();
     });
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
   // banks of cloud drifting with the wind, never drawn through a mountain
   if (cloud > 0) {
     const shade = storm ? '70,74,96' : sky === 'snow' ? '214,220,236' : '150,158,182';
     for (let k = 0; k < Math.ceil((w / 36) * (0.4 + cloud)); k++) {
-      const x = ((((hash(k + 3, 0x85ebca6b) % w) + now * (3 + wind * 14) * (1 + (k % 3) * 0.3)) % (w + 50)) + w + 50) % (w + 50) - 25;
+      const x = ((((hash(k + 3, 0x85ebca6b) % w) + drifted * (1 + (k % 3) * 0.25)) % (w + 50)) + w + 50) % (w + 50) - 25;
       const y = 3 + (k % 4) * 3.5;
       if (tops[Math.max(0, Math.min(w - 1, Math.round(x)))] < y + 8) continue;
-      ctx.fillStyle = `rgba(${shade},${(0.55 * cloud).toFixed(3)})`;
-      ctx.beginPath();
-      for (const [dx, dy, r] of [[-11, 1, 5], [-4, -1.5, 7.5], [5, -0.5, 6.5], [12, 1.5, 4.5]]) {
-        ctx.moveTo(x + dx + r, y + dy);
-        ctx.ellipse(x + dx, y + dy, r, r * 0.55, 0, 0, Math.PI * 2);
-      }
-      ctx.fill();
+      const puff = vapour(shade);
+      ctx.globalAlpha = 0.75 * cloud;
+      // several balls of vapour to a cloud, each slowly swelling and settling
+      [[-11, 1, 6], [-4, -1.5, 9], [5, -0.5, 8], [12, 1.5, 5.5], [1, 1.5, 7]].forEach(([dx, dy, r], n) => {
+        const swell = r * (1 + 0.08 * Math.sin(drawnAt * 0.6 + k * 2 + n));
+        ctx.drawImage(puff, x + dx - swell, y + dy - swell * 0.62, swell * 2, swell * 1.24);
+      });
+      ctx.globalAlpha = 1;
     }
   }
   // water standing in the hollows
@@ -102,7 +147,7 @@ export function drawSky(ctx: Ctx, grid: Grid, air: Climate, tick: number, sx: nu
       const seed = hash(k + 1, 0x9e3779b1) % 997;
       const speed = rain ? (storm ? 170 : 120) + (seed % 40) : 11 + (seed % 9);
       const y = (now * speed + seed * 3.7) % h;
-      const drift = rain ? y * slant : now * wind * 14 + Math.sin(now * 1.7 + seed) * 2.5;
+      const drift = rain ? y * slant : flurry + Math.sin(now * 1.7 + seed) * 2.5;
       const x = (((hash(k + 7, 0x85ebca6b) + drift) % w) + w) % w;
       if (y >= tops[Math.floor(x)]) continue;
       if (rain) {

@@ -2,7 +2,7 @@
  * Gathering before farming: fruit picked from grown trees, which are left standing, and fish
  * taken from ponds. Both are found by looking at the land, so they work on any map.
  */
-import { MAT } from '../types/sandbox';
+import { MAT, type Entity } from '../types/sandbox';
 import type { Grid } from './grid';
 import { storeOf } from './humanTown';
 import { DAY_TICKS } from './dayTicks';
@@ -87,4 +87,40 @@ export function fishable(grid: Grid, x: number): boolean {
     if (water >= 60) return true;
   }
   return false;
+}
+
+/** Fish anyone can see: the ones swimming in the world, put there or not. */
+const fishes = (grid: Grid, things: readonly Entity[]): Entity[] =>
+  things.filter((e) => {
+    if (e.kind !== 'fish') return false;
+    const x = Math.round(e.x);
+    const y = Math.round(e.y);
+    return x >= 0 && y >= 0 && x < grid.width && y < grid.height && grid.type[y * grid.width + x] === MAT.WATER;
+  });
+
+/** A dry column at the edge of the water holding the nearest fish that can be walked to, or -1. */
+export function fishBank(grid: Grid, things: readonly Entity[], x: number, walk: (to: number) => boolean): number {
+  for (const f of fishes(grid, things).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))) {
+    const row = Math.round(f.y) * grid.width;
+    for (const dir of x < f.x ? [-1, 1] : [1, -1]) {
+      let cx = Math.round(f.x);
+      while (cx > 0 && cx < grid.width - 1 && grid.type[row + cx] === MAT.WATER) cx += dir;
+      const at = cx + dir;
+      if (at >= 0 && at < grid.width && walk(at)) return at;
+    }
+  }
+  return -1;
+}
+
+/** How far out from the bank a line can be cast. */
+const CAST = 30;
+
+export const fishNear = (grid: Grid, things: readonly Entity[], x: number): boolean => fishes(grid, things).some((f) => Math.abs(f.x - x) <= CAST);
+
+/** Take one fish within a cast of column x out of the water. */
+export function catchFish(grid: Grid, things: Entity[], x: number): boolean {
+  const fish = fishes(grid, things).find((f) => Math.abs(f.x - x) <= CAST);
+  if (!fish) return false;
+  things.splice(things.indexOf(fish), 1);
+  return true;
 }

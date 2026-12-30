@@ -5,7 +5,7 @@ import { Sky, WeatherMode, climate, setWeatherMode, skyAt, weatherMode } from '.
 import { drawSky } from './weatherDraw';
 import { drawCreature } from './creatureRender';
 import { drawBody, setAnimTime } from './bodyRender';
-import { darkness, emptyStore, storeOf, type Store } from './humanTown';
+import { darkness, resetStore, storeOf, type Store } from './humanTown';
 import { HOUSE_COST } from './humanLife';
 import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
 import { MATERIAL_BY_ID } from '../data/materials';
@@ -231,6 +231,7 @@ export class SandboxSimulation {
 
   public resize(worldSize: WorldSize): void {
     this.grid.resize(worldSize, this.rng);
+    resetStore(this.grid);
     this.electronics.resize(this.grid.size);
     this.renderPackBuffer = new Uint8Array(this.grid.size * 4);
     this.imgData = null;
@@ -260,7 +261,7 @@ export class SandboxSimulation {
     this.scene = undefined;
     if (this.restAmbient !== null) this.ambientTemp = this.restAmbient;
     this.grid.clear(this.rng);
-    Object.assign(storeOf(this.grid), emptyStore());
+    resetStore(this.grid);
     setWeatherMode(this.grid, 'auto');
     this.grid.mayHavePortals = false;
     this.entities.length = 0;
@@ -1470,6 +1471,7 @@ export class SandboxSimulation {
     setAnimTime(this.tickCount);
     // trimmings go on first, so that night falls over them too
     if (people) {
+      if (this.entities.some((e) => e.body)) drawFruit(ctx, this.grid, scaleX, scaleY);
       drawStation(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawWorks(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawHouses(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
@@ -1478,7 +1480,6 @@ export class SandboxSimulation {
       drawDig(ctx, this.grid, scaleX, scaleY);
       drawBores(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawOrePile(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
-      if (this.entities.some((e) => e.body)) drawFruit(ctx, this.grid, scaleX, scaleY);
       drawLogPile(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawRoad(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawEngine(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
