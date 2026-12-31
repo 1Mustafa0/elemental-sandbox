@@ -287,13 +287,15 @@ export default function App() {
   };
 
   // Helper to load a built-in preset
-  const loadPreset = useCallback((presetId: string) => {
+  const loadPreset = useCallback((presetId: string, dims?: { w: number; h: number }) => {
     const sim = simRef.current;
     if (!sim) return;
     const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
-    if (preset.size) sim.resizeDims(preset.size.w, preset.size.h);
+    const size = dims ?? preset.size;
+    if (size) sim.resizeDims(size.w, size.h);
     else restoreSize(sim);
     sim.clear();
+    setFrozen(false);
     clearUndo();
     const view = preset.build(sim.width, sim.height, sim.setCell, sim.spawnEntity, sim.setCellData);
     sim.labels = (view && view.labels) || [];
@@ -319,13 +321,17 @@ export default function App() {
   }, []);
 
   const handleStartFromTitle = useCallback(
-    (presetId?: string) => {
+    (presetId?: string, dims?: { w: number; h: number }) => {
+      setFrozen(false);
       if (presetId) {
-        loadPreset(presetId);
+        loadPreset(presetId, dims);
       } else {
         // Start with clean open canvas or keep backdrop? Give user a clean canvas when clicking Start Sandbox!
         const sim = simRef.current;
-        if (sim) restoreSize(sim);
+        if (sim) {
+          if (dims) sim.resizeDims(dims.w, dims.h);
+          else restoreSize(sim);
+        }
         sim?.clear();
       }
       setGameState('PLAYING');
@@ -342,6 +348,12 @@ export default function App() {
       return next;
     });
   }, []);
+
+  // the pause button holds the world still; drawing, moving about and the tools carry on
+  const [frozen, setFrozen] = useState(false);
+  const frozenRef = useRef(false);
+  frozenRef.current = frozen;
+  const toggleFreeze = useCallback(() => setFrozen((f) => !f), []);
 
   const togglePause = useCallback(() => {
     setGameState((prev) => {
@@ -413,7 +425,7 @@ export default function App() {
 
       if (e.key === ' ') {
         e.preventDefault();
-        togglePause();
+        toggleFreeze();
       } else if (e.key.toLowerCase() === 'v') {
         cycleViewMode();
       } else if (e.key.toLowerCase() === 'e') {
@@ -429,7 +441,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeModal, cycleViewMode, handleSelectMaterial, handleStartFromTitle, togglePause]);
+  }, [activeModal, cycleViewMode, handleSelectMaterial, handleStartFromTitle, togglePause, toggleFreeze]);
 
   // Main isolated 60fps simulation & WebGL2 render loop
   useEffect(() => {
@@ -521,6 +533,10 @@ export default function App() {
           }
         };
         const began = performance.now();
+        if (frozenRef.current) {
+          pour();
+          accumulatorMs = 0;
+        }
         while (accumulatorMs >= FIXED_DT_MS && steps < maxSteps) {
           pour();
           sim.step();
@@ -1041,6 +1057,11 @@ export default function App() {
     <div className="h-screen w-screen flex flex-col bg-[#1b1738] overflow-hidden select-none">
       {/* Main Interactive Sandbox Viewport */}
       <div ref={containerRef} className="relative flex-1 w-full overflow-hidden">
+        {frozen && gameState === 'PLAYING' && (
+          <div className="pointer-events-none absolute bottom-2 left-2 z-20 rounded-lg bg-[#14112b]/90 border border-emerald-400/40 px-3 py-1.5 text-xs text-emerald-200">
+            ⏸ الحركة متوقفة، وتقدر ترسم عادي
+          </div>
+        )}
         {tiltNote && (
           <div className="pointer-events-none absolute bottom-3 inset-x-3 z-20 rounded-lg bg-[#14112b]/90 border border-white/10 px-3 py-2 text-xs text-slate-100 text-center">
             {tiltNote}
@@ -1314,12 +1335,12 @@ export default function App() {
           selectedId={selectedId}
           isTapMode={isTapMode}
           viewMode={viewMode}
-          isPaused={gameState === 'PAUSED'}
+          isPaused={frozen}
           onSelectMaterial={handleSelectMaterial}
           onNewWorld={handleNewWorld}
           onOpenSaveLoad={openSaveModal}
           onCycleViewMode={cycleViewMode}
-          onTogglePause={togglePause}
+          onTogglePause={toggleFreeze}
           speed={speed}
           onCycleSpeed={() => setSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))}
           onOpenSettings={openSettingsModal}
