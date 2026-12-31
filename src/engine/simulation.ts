@@ -1,3 +1,4 @@
+import { remarkHouses } from './humanHouse';
 import type { Scene } from '../types/sandbox';
 import { drawWorks } from './worksDraw';
 import { drawFarm, drawRoad, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawBores, drawFruit, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
@@ -73,6 +74,10 @@ export interface WorldSnapshot {
   type: Uint8Array;
   heat: Uint8Array;
   data: Uint8Array;
+  /** what each cell is part of: without it a house is only loose timber */
+  seed: Uint8Array;
+  /** the village's memory, which undoing a stroke must not wipe */
+  store: Store;
   slots: number[];
   entities: Entity[];
 }
@@ -993,7 +998,7 @@ export class SandboxSimulation {
     if (bubbles > 0 && Math.random() < Math.min(0.8, bubbles * 0.25)) sandboxAudio.playBubble();
     if (hiss > 0 && Math.random() < 0.15) sandboxAudio.playHiss();
     this.flowSounds();
-    villageSounds(g, this.entities, storeOf(g), this.tickCount);
+    villageSounds(g, this.entities);
   }
 
   /**
@@ -1676,6 +1681,8 @@ export class SandboxSimulation {
       type: g.type.slice(),
       heat: g.heat.slice(),
       data: g.data.slice(),
+      seed: g.seed.slice(),
+      store: structuredClone(storeOf(g)),
       slots,
       entities: this.entities.map(cloneEntity),
     };
@@ -1692,6 +1699,8 @@ export class SandboxSimulation {
     g.type.set(sn.type);
     g.heat.set(sn.heat);
     g.data.set(sn.data);
+    g.seed.set(sn.seed);
+    Object.assign(storeOf(g), structuredClone(sn.store));
     for (let i = 0; i < sn.type.length; i++) {
       const id = sn.type[i];
       if (id === MAT.PORTAL_A || id === MAT.PORTAL_B) {
@@ -1707,6 +1716,7 @@ export class SandboxSimulation {
     }
     g.wakeAllChunks();
     for (const e of sn.entities) this.entities.push(cloneEntity(e));
+    remarkHouses(g, this.entities);
     return true;
   }
 
@@ -1808,5 +1818,6 @@ export class SandboxSimulation {
     for (const e of slot.entities) {
       this.entities.push(cloneEntity(e));
     }
+    remarkHouses(this.grid, this.entities);
   }
 }

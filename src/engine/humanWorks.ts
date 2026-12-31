@@ -120,11 +120,13 @@ export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
   const cut = incline(grid);
   if (cut) busy.push([store.mine!.x0 - ENGINE_ROOM, cut.x + cut.long + 2]);
   const works = (store.works ??= []).filter((w) => !(cut && w.x + WORKS[w.kind].wide > cut.x - 2 && w.x < cut.x + cut.long) && !undermined(grid, w.x, w.floor, WORKS[w.kind].wide) && !homes.some((h) => w.x < h + 17 && w.x + WORKS[w.kind].wide > h));
-  store.works = works;
-  for (const w of works) if (w.done >= 1 && harmed(grid, w)) w.hurt = Math.min(1, (w.hurt ?? 0) + 0.12);
+  // hides over poles are for people without a roof: once everyone has a house it comes down
+  if (store.roofed) store.tentDown = true;
+  store.works = store.tentDown ? works.filter((w) => w.kind !== 'tent') : works;
+  for (const w of store.works) if (w.done >= 1 && harmed(grid, w)) w.hurt = Math.min(1, (w.hurt ?? 0) + 0.12);
   // each goes up, or is mended, only while somebody is on that site working at it: more hands,
   // sooner done
-  const open = works.filter(wantsWork);
+  const open = store.works.filter(wantsWork);
   for (const site of open) {
     const hands = people.filter((e) => e.body!.goal === 'raise' && e.body!.act === 'work' && onSite(site, e.body!.to)).length;
     if (site.done < 1) site.done = Math.min(1, site.done + hands / BUILD_STEPS);
@@ -134,14 +136,14 @@ export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
   const builders = people.filter((e) => e.body!.alive && e.body!.size === undefined && e.body!.job === 'builder').length;
   if (open.length >= Math.max(1, Math.min(MAX_SITES, builders))) return;
   const centre = Math.round(homed.reduce((n, e) => n + e.body!.home!, 0) / homed.length);
-  for (const w of works) busy.push([w.x - 1, w.x + WORKS[w.kind].wide + 1]);
+  for (const w of store.works) busy.push([w.x - 1, w.x + WORKS[w.kind].wide + 1]);
   for (const kind of Object.keys(WORKS) as WorkKind[]) {
     const spec = WORKS[kind];
-    if (!has(store, spec.tech) || works.some((w) => w.kind === kind)) continue;
+    if (!has(store, spec.tech) || works.some((w) => w.kind === kind) || (kind === 'tent' && store.tentDown)) continue;
     // each on ground of its own: where there is none left, it waits
     const x = plot(grid, busy, centre, floor, spec.wide, spec.tall);
     if (x >= 0) {
-      works.push({ kind, x, floor, done: 0 });
+      store.works.push({ kind, x, floor, done: 0 });
       return;
     }
   }

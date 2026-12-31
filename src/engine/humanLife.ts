@@ -271,8 +271,10 @@ export function feelNeeds(ent: Entity, b: BodyState, grid: Grid): void {
   feelWants(ent, b);
   // people do not all get thirsty at the same moment
   const own = 0.8 + ((ent.id * 37) % 40) / 100;
-  b.thirst = Math.min(100, (b.thirst ?? 20 + ((ent.id * 29) % 30)) + 0.008 * own * (b.hot ? 1.25 : 1));
-  b.hunger = Math.min(100, (b.hunger ?? 15 + ((ent.id * 53) % 30)) + 0.006 * own);
+  // thirst comes on faster than hunger; a sleeper uses up little of either
+  const spent = b.act === 'sleep' ? 0.35 : 1;
+  b.thirst = Math.min(100, (b.thirst ?? 20 + ((ent.id * 29) % 30)) + 0.008 * own * spent * (b.hot ? 1.25 : 1));
+  b.hunger = Math.min(100, (b.hunger ?? 15 + ((ent.id * 53) % 30)) + 0.006 * own * spent);
   if (b.act !== 'sleep') b.tired = Math.min(100, (b.tired ?? (ent.id * 17) % 25) + 0.0045 * own);
   if (b.size !== undefined) {
     b.size += GROWTH_PER_TICK;

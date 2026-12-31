@@ -35,7 +35,8 @@ export interface Bore {
 const ORE_OF = new Map<number, Raw>((Object.entries(SEAM) as Array<[Raw, number]>).map(([raw, id]) => [id, raw]));
 const ROCK = new Set<number>([MAT.STONE, ...(Object.values(SEAM) as number[])]);
 const CLEARABLE = new Set<number>([MAT.EMPTY, MAT.GRASS, MAT.SEED, MAT.FLOWER, MAT.MOSS, MAT.VINE]);
-const LOOSE = new Set<number>([MAT.SOIL, MAT.WET_SOIL, MAT.SAND, MAT.GRAVEL, MAT.ASH, MAT.SAWDUST, MAT.SNOW]);
+const WATERY = new Set<number>([MAT.WATER, MAT.SALT_WATER]);
+const LOOSE = new Set<number>([MAT.SALT, MAT.SOIL, MAT.WET_SOIL, MAT.SAND, MAT.GRAVEL, MAT.ASH, MAT.SAWDUST, MAT.SNOW]);
 
 const firm = (id: number): boolean => (MAT_STATE[id] === STATE_SOLID || MAT_STATE[id] === STATE_POWDER) && !CLEARABLE.has(id) && id !== MAT.TREE;
 
@@ -228,7 +229,7 @@ function levelAt(x: number, level: number, keep: Span[]): number {
  * The columns under each body of water big enough to drink from. Taken once, when levelling
  * starts: a pond drunk low is still a pond, and is not to be filled in.
  */
-export function ponds(grid: Grid): Array<[number, number]> {
+export function ponds(grid: Grid, below = 0, least = 70): Array<[number, number]> {
   const w = grid.width;
   const seen = new Uint8Array(grid.type.length);
   const found: Array<[number, number]> = [];
@@ -239,9 +240,11 @@ export function ponds(grid: Grid): Array<[number, number]> {
     let cells = 0;
     let from = w;
     let to = 0;
+    let deep = false;
     while (queue.length) {
       const i = queue.pop()!;
       cells++;
+      deep ||= i >= below * w;
       from = Math.min(from, i % w);
       to = Math.max(to, i % w);
       for (const n of [i - 1, i + 1, i - w, i + w]) {
@@ -252,7 +255,7 @@ export function ponds(grid: Grid): Array<[number, number]> {
       }
     }
     // a few cells short of this is a puddle
-    if (cells >= 70) found.push([from - 2, to + 2]);
+    if (cells >= least && deep) found.push([from - 2, to + 2]);
   }
   return found;
 }
@@ -268,7 +271,7 @@ function columnWork(grid: Grid, x: number, to: number): 'fill' | 'cut' | 'drain'
     if (top - to > 16) return undefined;
     return 'fill';
   }
-  for (let cy = Math.max(0, to - 8); cy < top; cy++) if (grid.type[cy * w + x] === MAT.WATER) return 'drain';
+  for (let cy = Math.max(0, to - 8); cy < top; cy++) if (WATERY.has(grid.type[cy * w + x])) return 'drain';
   if (top === to) return undefined;
   // only loose ground is shovelled; a hill of rock is not a bump
   for (let cy = top; cy < to; cy++) {
@@ -304,7 +307,7 @@ export function gradeStroke(grid: Grid, rng: XorShift32, x: number, ground: Span
       grid.wakeCell(cx, cy);
       moved = true;
     };
-    for (let cy = Math.max(0, to - 8); cy < to; cy++) if (grid.type[cy * w + cx] === MAT.WATER) set(cy, MAT.EMPTY);
+    for (let cy = Math.max(0, to - 8); cy < to; cy++) if (WATERY.has(grid.type[cy * w + cx])) set(cy, MAT.EMPTY);
     const top = groundRow(grid, cx, to - 14, to + 18);
     if (work === 'fill') {
       // from the bottom up, so nothing is left hanging

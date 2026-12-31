@@ -258,3 +258,20 @@ export function homesOf(people: Entity[]): Array<[number, number]> {
     return o?.home !== undefined && o.homeY !== undefined && (o.built ?? 0) >= HOUSE_COST ? [[o.home, o.homeY]] : [];
   });
 }
+
+/** Give a lived-in house back the marks that tell it apart from loose timber and rock. */
+export function remarkHouses(grid: Grid, people: readonly Entity[]): void {
+  for (const e of people) {
+    const b = e.body;
+    if (b?.home === undefined || b.homeY === undefined) continue;
+    for (let n = 0; n < Math.min(HOUSE_COST, b.built ?? 0); n++) {
+      for (const [dx, part] of houseRow(n)) {
+        const x: number = b.home + dx;
+        const y: number = b.homeY - 1 - n;
+        if (!grid.inBounds(x, y)) continue;
+        const i = y * grid.width + x;
+        if ((grid.type[i] === MAT.WOOD || grid.type[i] === MAT.STONE) && grid.seed[i] < PART_MIN) grid.seed[i] = part;
+      }
+    }
+  }
+}

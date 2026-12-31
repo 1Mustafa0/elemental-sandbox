@@ -25,7 +25,8 @@ export const byHearth = (grid: Grid, x: number): boolean => {
 /** Parched or starving: health runs down slowly, leaving plenty of time to help. */
 export function goWithout(b: BodyState, grid: Grid): void {
   if ((b.thirst ?? 0) < 100 && (b.hunger ?? 0) < 100) return;
-  if (b.health > (mortal(storeOf(grid)) ? 0 : 30)) b.health -= 0.008;
+  // thirst kills in a day or so; an empty belly takes several
+  if (b.health > (mortal(storeOf(grid)) ? 0 : 30)) b.health -= (b.thirst ?? 0) >= 100 ? 0.008 : 0.003;
   if (b.health <= 0) b.alive = false;
 }
 

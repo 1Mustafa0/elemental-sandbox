@@ -63,6 +63,8 @@ export interface Store {
   picked?: Record<number, number>;
   /** everyone grown has a house */
   roofed?: boolean;
+  /** the first days' tent has been struck for good */
+  tentDown?: boolean;
   graves?: Array<{ x: number; floor: number; name: string; id: number }>;
   log?: Array<{ day: number; text: string }>;
   /** Finished houses left empty by a couple who moved in together. */
@@ -95,7 +97,7 @@ export interface Store {
   marks?: { gentle?: boolean; field?: boolean; mill?: boolean; fire?: boolean; season?: string };
 }
 export type TownNeed = 'none' | 'water' | 'food' | 'shelter' | 'mill';
-export const emptyStore = (): Store => ({ drawn: false, bores: [], grade: -1, ponds: undefined, picked: {}, roofed: false, wood: 0, logs: 0, stumps: [], works: [], stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {}, mats: {}, tech: [] });
+export const emptyStore = (): Store => ({ drawn: false, bores: [], grade: -1, ponds: undefined, picked: {}, roofed: false, tentDown: false, wood: 0, logs: 0, stumps: [], works: [], stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {}, mats: {}, tech: [] });
 export const STORE_LIMIT = { wood: 40, stone: 40, food: 20 };
 const stores = new WeakMap<Grid, Store>();
 export function storeOf(grid: Grid): Store {

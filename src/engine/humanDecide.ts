@@ -312,6 +312,12 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
       } else if (fetch()) return;
     }
   }
+  // sand heaped or water lying on the street is shovelled off and drained
+  if (store.road && b.size === undefined && !b.haul && !b.cargo && thirst <= 65 && hunger <= 65 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'grade').length < 3) {
+    const plan = grading(grid, store, people, x, y)!;
+    const cx = gradeColumn(grid, x, plan.ground, plan.keep);
+    if (cx >= 0 && canWalk(grid, x, cx + (cx > x ? -3 : 3), y) && pick('grade', cx)) return;
+  }
   // cobbling the street, once the village knows how
   const road = store.road;
   if (road && b.job === 'builder' && has(store, 'paving') && (road.laid ?? 0) <= road.x1 - road.x0 && thirst <= 45 && hunger <= 45 && !b.night) {
@@ -486,6 +492,17 @@ export function grading(grid: Grid, store: Store, people: Entity[], x: number, y
     const o = e.body;
     return o?.home !== undefined && o.homeY !== undefined ? [[o.home, o.homeY]] : [];
   });
+  // a village laid out beforehand has its street to keep flat and dry
+  const road = store.road;
+  if (road) {
+    // water lying below the street is a stream or a pool and is left be; above it, it is a flood
+    const keep: Span[] = (store.ponds ??= ponds(grid, road.floor + 1, 12)).map(([from, to]) => ({ from, to, level: road.floor }));
+    for (const [h, floor] of homes) keep.push({ from: h - 2, to: h + WIDE + 1, level: floor });
+    for (const w of store.works ?? []) keep.push({ from: w.x - 1, to: w.x + 18, level: w.floor });
+    for (const g of store.graves ?? []) keep.push({ from: g.x - 2, to: g.x + 2, level: g.floor });
+    if (store.field) keep.push({ from: store.field.x - 1, to: store.field.x + 30, level: store.field.floor });
+    return { ground: { from: road.x0, to: road.x1, level: road.floor }, keep };
+  }
   if ((store.grade ?? -1) < 0) {
     // the floors already built on, or else the middle height of the ground about them
     const tops = homes.map((h) => h[1]);
