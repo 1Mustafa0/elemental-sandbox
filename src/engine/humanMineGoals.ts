@@ -4,6 +4,7 @@ import { type Outcome, type Task, practise, workBeat } from './humanBasics';
 import { type Raw, isSeam, known, record } from './techTree';
 import { boreFor, boreStand, boreStroke, gradeStroke } from './settle';
 import { deposit, isWild } from './frontier';
+import { canRig, cartTake, rigStroke } from './mineCart';
 import { face, incline, porterLoad, strike } from './humanDig';
 import { fellTree, inColumn, isEarth, isRock, isTimber, open } from './humanGround';
 import { grading, oresWanted } from './humanDecide';
@@ -39,6 +40,16 @@ export function miningGoals(task: Task): Outcome | undefined {
     b.goal = undefined;
     return 'stay';
   }
+  if (goal === 'rig') {
+    const store = storeOf(grid);
+    b.act = 'work';
+    if (!canRig(store)) b.goal = undefined;
+    else if (beat % workBeat(b, 'craft', 16) === 0) {
+      practise(b, 'craft', 0.2);
+      if (rigStroke(store)) b.goal = undefined;
+    }
+    return 'stay';
+  }
   if (goal === 'tunnel') {
     const k = face(grid);
     // the face has moved on, or there is nothing left to cut
@@ -49,7 +60,13 @@ export function miningGoals(task: Task): Outcome | undefined {
     b.act = 'work';
     if (beat % workBeat(b, 'craft', 16) === 0) {
       practise(b, 'craft', 0.1);
-      if (strike(grid, rng, b, k)) b.goal = undefined;
+      if (strike(grid, rng, b, k)) {
+        // with a cart waiting the basket goes in it and the digging goes on
+        if (b.haul && cartTake(grid, storeOf(grid), -1, { [b.haul.kind]: b.haul.n })) {
+          b.haul = undefined;
+          b.mined = undefined;
+        } else b.goal = undefined;
+      }
     }
     return 'stay';
   }
@@ -84,6 +101,12 @@ export function miningGoals(task: Task): Outcome | undefined {
       for (const [raw, cells] of Object.entries(load)) {
         const n = raw === 'stone' ? Math.min(10, Math.ceil(cells! / 16)) : Math.ceil(cells! / 4);
         if (n > 0) cargo[raw] = n;
+      }
+      // only full, and nothing calling them home: tip it into the cart and carry on
+      const fit = !!at && !b.night && (b.thirst ?? 0) <= 60 && (b.hunger ?? 0) <= 65;
+      if (fit && Object.keys(cargo).length && cartTake(grid, store, store.bores!.indexOf(at!.bore), cargo)) {
+        b.load = undefined;
+        return 'stay';
       }
       const main = Object.keys(cargo).filter((r) => r !== 'stone').sort((p, q) => cargo[q]! - cargo[p]!)[0] ?? (cargo.stone ? 'stone' : undefined);
       if (main) {

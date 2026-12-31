@@ -11,6 +11,7 @@ import { RAWS, type Raw, built as builtWork, foodRoom, has, isSeam, nextTech, op
 import { STORE_LIMIT, Store, nextPlank, storeOf } from './humanTown';
 import { type Span, boreFor, boreStand, gradeColumn, inBore, isSettled, ponds } from './settle';
 import { choosePurpose, isPurpose } from './humanPurpose';
+import { canRig } from './mineCart';
 import { face, inMine, incline, mineHead, piled, porterLoad } from './humanDig';
 import { farmWork, millDone } from './humanFarm';
 import { fishBank, fishable, fruitTree } from './forage';
@@ -345,6 +346,12 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
       const cx = plan ? gradeColumn(grid, x, plan.ground, plan.keep) : -1;
       if (cx >= 0 && canWalk(grid, x, cx + (cx > x ? -3 : 3), y) && pick('grade', cx)) return;
     }
+  }
+  // iron in the store: a miner puts together a cart to run the ore out on rails
+  if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && canRig(store) && !people.some((e) => e.id !== ent.id && e.body?.goal === 'rig')) {
+    const gallery = store.bores?.find((o) => o.floors.length);
+    const stand = store.mine && has(store, 'mining') ? store.mine.x0 + 7 : gallery ? gallery.x - gallery.dir * 4 : -1;
+    if (stand >= 0 && canWalk(grid, x, stand, y) && pick('rig', stand)) return;
   }
   // digging: the step wanted next needs ore, and none lies open, so it has to be cut for
   if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 2) {

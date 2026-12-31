@@ -20,6 +20,7 @@ Read this first. React + Vite + TypeScript falling-sand game with a village of p
 | Levelling drawn land, ore galleries | `settle.ts` |
 | House plots on drawn land, walking to ore | `frontier.ts` |
 | The preset mine | `humanDig.ts` |
+| Mine cart (iron age) | `mineCart.ts` |
 | Fruit picking and fishing | `forage.ts` |
 | Weather rules; how it looks | `weather.ts`; `weatherDraw.ts` |
 | Night and firelight | `nightDraw.ts` (`addLight`) |

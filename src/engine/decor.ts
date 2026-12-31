@@ -821,11 +821,6 @@ export function drawMine(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
   // the portal
   for (const x of [x0 - 1.6, x0 + 3]) box(c, '#7a5533', x, floor - 17, 1.4, 17);
   box(c, '#8b6a45', x0 - 3, floor - 18.6, 9, 1.8);
-  // a tub of ore rolling to and fro
-  const span = Math.max(1, x1 - x0 - 14);
-  const t = (tick % 1200) / 600;
-  const at = x0 + 4 + span * (t < 1 ? t : 2 - t);
-  oreTub(c, at, floor);
   for (let x = x0 + 16; x < x1; x += 18) lantern(c, x, floor - 15.4, tick);
   c.restore();
 }
@@ -850,14 +845,6 @@ function lantern(c: Ctx, x: number, top: number, tick: number): void {
   box(c, tick % 50 < 25 ? '#ffd166' : '#ffe29a', x + 0.1, top + 2.8, 0.8, 1.2);
 }
 
-/** A tub of ore on the rails. */
-function oreTub(c: Ctx, x: number, floor: number): void {
-  box(c, '#4b4f5a', x, floor - 3.2, 4.4, 2.2);
-  box(c, '#8d8891', x + 0.5, floor - 3.9, 3.4, 0.8);
-  dot(c, '#22252c', x + 1, floor - 0.8, 0.6);
-  dot(c, '#22252c', x + 3.4, floor - 0.8, 0.6);
-}
-
 /** Galleries in drawn rock: dark behind, timber sets, lamps, and a track along the floor. */
 export function drawBores(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
   if (!store.bores?.length) return;
@@ -878,12 +865,6 @@ export function drawBores(c: Ctx, grid: Grid, store: Store, tick: number, sx: nu
       if (k % 2 === 0) box(c, '#6b4a2e', x, floor - 0.25, 1, 0.55);
       box(c, '#b9bec9', x, floor - 0.45, 1.05, 0.22);
     });
-    // a tub runs to and fro along a gallery long enough to need one
-    if (bore.floors.length > 14) {
-      const t = (tick % 1200) / 600;
-      const k = Math.round(2 + (bore.floors.length - 8) * (t < 1 ? t : 2 - t));
-      oreTub(c, bore.x + bore.dir * k - 2, bore.floors[k]);
-    }
     // the timbered mouth
     const mouth = bore.x - (bore.dir > 0 ? 1.4 : -1);
     if (bore.floors.length) {

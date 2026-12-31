@@ -4,6 +4,7 @@ import { drawWorks } from './worksDraw';
 import { drawFarm, drawWheat } from './farmDraw';
 import { drawRopes } from './ropeDraw';
 import { addLight, drawNight } from './nightDraw';
+import { cartStep, drawMineCarts } from './mineCart';
 import { drawRoad, drawLamps, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawBores, drawFruit, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
 import { Sky, WeatherMode, climate, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawSky } from './weatherDraw';
@@ -1045,6 +1046,7 @@ export class SandboxSimulation {
     if (hiss > 0 && Math.random() < 0.15) sandboxAudio.playHiss();
     this.flowSounds();
     villageSounds(g, this.entities);
+    if (storeOf(this.grid).carts?.length) cartStep(this.grid, storeOf(this.grid));
     if (this.tickCount % 60 === 0) this.breedFish();
   }
 
@@ -1531,6 +1533,7 @@ export class SandboxSimulation {
       drawMine(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawDig(ctx, this.grid, this.tickCount, scaleX, scaleY);
       drawBores(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
+      drawMineCarts(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawOrePile(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawLogPile(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawRoad(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
