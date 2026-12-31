@@ -39,12 +39,45 @@ function fit(grid: Grid, x: number, floor: number): boolean {
   return true;
 }
 
-/** The next free place: graves lie together, a little apart from the houses. */
+/** A level, dry stretch of ground set apart for the dead, out past the houses. */
+function cemetery(grid: Grid, store: Store, homes: number[], floor: number, near: number): Store['cemetery'] {
+  const centre = homes.length ? Math.round(homes.reduce((n, h) => n + h, 0) / homes.length) : Math.round(near);
+  const surface = (x: number): number => {
+    for (let y = floor - 20; y <= floor + 20; y++) if (fit(grid, x, y)) return y;
+    return -1;
+  };
+  const other = (x: number, wide: number): boolean =>
+    homes.some((h) => x < h + 24 && x + wide > h - 8) ||
+    (store.works ?? []).some((w) => x < w.x + 22 && x + wide > w.x - 4) ||
+    [store.field, store.mill].some((f) => !!f && x < f.x + 30 && x + wide > f.x - 6) ||
+    (!!store.mine && x + wide > store.mine.x0 - 20);
+  for (const wide of [34, 18]) {
+    for (let r = 24; r < grid.width; r++) {
+      for (const x of [centre - r - wide, centre + r]) {
+        if (x < 4 || x + wide >= grid.width - 4 || other(x, wide)) continue;
+        const level = surface(x + 2);
+        if (level < 0) continue;
+        let flat = true;
+        for (let cx = x + 2; flat && cx <= x + wide - 2; cx += 2) flat = fit(grid, cx, level);
+        if (flat) return { x, floor: level, wide };
+      }
+    }
+  }
+  return undefined;
+}
+
+/** The next free place: graves lie together, in the cemetery where there is room for one. */
 function plot(grid: Grid, store: Store, homes: number[], floor: number, near: number, taken: number[]): number {
   const clear = (x: number) =>
     fit(grid, x, floor) &&
     !homes.some((h) => x > h - 6 && x < h + 22) &&
     ![...(store.graves ?? []).map((g) => g.x), ...taken].some((t) => Math.abs(t - x) < GRAVE_GAP);
+  const ground = (store.cemetery ??= cemetery(grid, store, homes, floor, near));
+  if (ground) {
+    for (let x = ground.x + 8; x <= ground.x + ground.wide - 6; x += GRAVE_GAP) {
+      if (fit(grid, x, ground.floor) && ![...(store.graves ?? []).map((g) => g.x), ...taken].some((t) => Math.abs(t - x) < GRAVE_GAP)) return x;
+    }
+  }
   const from = store.graves?.[0]?.x ?? (homes.length ? Math.max(...homes) + 30 : near);
   for (let r = 0; r < grid.width; r++) {
     for (const x of [from + r, from - r]) if (clear(x)) return x;
@@ -117,7 +150,8 @@ export function funeralStep(entities: Entity[], grid: Grid, tick: number): void 
     const taken = people.map((e) => e.body!.funeral?.x).filter((t): t is number => t !== undefined);
     const x = plot(grid, store, homes, floor, px(gone), taken);
     if (x < 0) continue;
-    b.funeral = { dead: gone.id, x, floor, carrying: false, dug: 0 };
+    const inside = store.cemetery && x >= store.cemetery.x && x <= store.cemetery.x + store.cemetery.wide;
+    b.funeral = { dead: gone.id, x, floor: inside ? store.cemetery!.floor : floor, carrying: false, dug: 0 };
     b.goal = 'bury';
     b.to = px(gone);
     b.best = undefined;

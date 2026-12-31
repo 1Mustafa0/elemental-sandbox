@@ -462,8 +462,32 @@ export function drawHearth(c: Ctx, store: Store, tick: number, sx: number, sy: n
 }
 
 /** A headstone over a mound of fresh earth, with a flower left on it. */
-export function drawGraves(ctx: CanvasRenderingContext2D, store: { graves?: Array<{ x: number; floor: number }> }, sx: number, sy: number): void {
+export function drawGraves(ctx: CanvasRenderingContext2D, grid: Grid, store: Pick<Store, 'graves' | 'cemetery'>, sx: number, sy: number): void {
+  const c = store.cemetery;
+  if (c) {
+    ctx.save();
+    ctx.scale(sx, sy);
+    ctx.textAlign = 'center';
+    for (let x = c.x; x <= c.x + c.wide; x += 3) box(ctx, '#565b66', x, c.floor - 4, 0.45, 4);
+    box(ctx, '#565b66', c.x, c.floor - 3.3, c.wide, 0.4);
+    // the gate, its arch, and a dark cypress at the far end
+    for (const x of [c.x - 0.8, c.x + 3.4]) box(ctx, '#8d8891', x, c.floor - 9, 1.2, 9);
+    line(ctx, '#8d8891', 0.6, c.x - 0.2, c.floor - 9, c.x + 1.8, c.floor - 11);
+    line(ctx, '#8d8891', 0.6, c.x + 1.8, c.floor - 11, c.x + 4, c.floor - 9);
+    box(ctx, '#5a3a1e', c.x + c.wide - 2, c.floor - 3, 0.9, 3);
+    ctx.fillStyle = '#2f5d46';
+    ctx.beginPath();
+    ctx.ellipse(c.x + c.wide - 1.55, c.floor - 9, 2, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = 'bold 2.6px sans-serif';
+    ctx.fillStyle = 'rgba(255,244,214,0.92)';
+    ctx.fillText('المقابر', c.x + c.wide / 2, c.floor + 4);
+    ctx.restore();
+  }
   for (const g of store.graves ?? []) {
+    // a stone whose ground has been dug or washed from under it is not left hanging in the air
+    const under = grid.type[g.floor * grid.width + g.x];
+    if (under === MAT.EMPTY || under === MAT.WATER || under === MAT.SALT_WATER) continue;
     const cell = (dx: number, up: number, w: number, h: number, colour: string) => {
       ctx.fillStyle = colour;
       ctx.fillRect((g.x + dx) * sx, (g.floor - up - h + 1) * sy, w * sx, h * sy);
@@ -816,8 +840,6 @@ export function drawMine(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
     for (let y = roof + 1; y < floor; y++) box(c, (x * 5 + y * 3) % 13 === 0 ? '#3a2c30' : (x + y * 7) % 9 === 0 ? '#22181a' : '#2a1e1f', x, y, 1.05, 1.05);
     if ((x - x0) % 9 === 2 && x > x0 + 6) timberSet(c, x, roof + 1, floor - roof - 1);
   }
-  for (let x = x0; x < x1; x += 2) box(c, '#6b4a2e', x, floor - 0.2, 0.9, 0.5);
-  line(c, '#b9bec9', 0.25, x0, floor - 0.35, x1, floor - 0.35);
   // the portal
   for (const x of [x0 - 1.6, x0 + 3]) box(c, '#7a5533', x, floor - 17, 1.4, 17);
   box(c, '#8b6a45', x0 - 3, floor - 18.6, 9, 1.8);
@@ -862,8 +884,6 @@ export function drawBores(c: Ctx, grid: Grid, store: Store, tick: number, sx: nu
       const top = floor - BORE_HIGH;
       if (k % 9 === 2) timberSet(c, x, top, BORE_HIGH);
       if (k % 18 === 11) lantern(c, x, top, tick);
-      if (k % 2 === 0) box(c, '#6b4a2e', x, floor - 0.25, 1, 0.55);
-      box(c, '#b9bec9', x, floor - 0.45, 1.05, 0.22);
     });
     // the timbered mouth
     const mouth = bore.x - (bore.dir > 0 ? 1.4 : -1);
@@ -913,8 +933,6 @@ export function drawDig(c: Ctx, grid: Grid, tick: number, sx: number, sy: number
     if (!open(x, floor - 1)) continue;
     if (deep >= 6 && k % 9 === 2) timberSet(c, x, cut.floor, deep);
     if (deep >= 9 && k % 18 === 11) lantern(c, x, cut.floor, tick);
-    if (k % 2 === 0) box(c, '#6b4a2e', x, floor - 0.25, 1, 0.55);
-    box(c, '#b9bec9', x, floor - 0.45, 1.05, 0.22);
   }
   c.restore();
 }

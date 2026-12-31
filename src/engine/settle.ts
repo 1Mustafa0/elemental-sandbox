@@ -16,6 +16,9 @@ export const isSettled = (store: Store): boolean => !!store.drawn && isWild(stor
 export const BORE_HIGH = 15;
 /** How high above the gallery floor ore is still got down. */
 const STOPE = 30;
+/** How far up a raise, or down a winze, ore is still gone after from a gallery. */
+const RAISE = 120;
+const WINZE = 40;
 /** How far the gallery floor may climb above, or sink below, the ground at its mouth. */
 const RISE = 40;
 const SINK = 24;
@@ -69,7 +72,7 @@ function lodeAhead(grid: Grid, b: Bore, want: ReadonlySet<Raw>): { x: number; y:
   for (let k = 0; k < 90; k++) {
     const cx = from + b.dir * k;
     if (cx < 0 || cx >= grid.width) return undefined;
-    for (let cy = b.base + SINK; cy >= Math.max(0, b.base - RISE - STOPE); cy--) {
+    for (let cy = b.base + WINZE; cy >= Math.max(0, b.base - RAISE); cy--) {
       if (cy >= grid.height) continue;
       const ore = ORE_OF.get(grid.type[cy * grid.width + cx]);
       if (ore && want.has(ore) && inRock(grid, cx, cy)) return { x: cx, y: cy };
@@ -83,7 +86,7 @@ function leftBehind(grid: Grid, b: Bore, want: ReadonlySet<Raw>): { k: number; i
   for (let k = 0; k < b.floors.length; k++) {
     const cx = b.x + b.dir * k;
     const floor = b.floors[k];
-    for (let cy = Math.max(0, floor - STOPE); cy < Math.min(grid.height, floor + 6); cy++) {
+    for (let cy = Math.max(0, floor - RAISE); cy < Math.min(grid.height, floor + WINZE); cy++) {
       const i = cy * grid.width + cx;
       const ore = ORE_OF.get(grid.type[i]);
       if (ore && want.has(ore) && inRock(grid, cx, cy)) return { k, i };
@@ -163,12 +166,17 @@ export function boreStroke(
       const under = ((left.i / w) | 0) >= bore.floors[left.k];
       // what comes out of the floor is packed with waste rock, so no one falls in
       clear(left.i, under);
+      // the way up to it: a narrow raise cut from the gallery roof
+      if (!under) {
+        const x = left.i % w;
+        for (let cy = bore.floors[left.k] - BORE_HIGH - 1; cy > ((left.i / w) | 0); cy--) if (ROCK.has(grid.type[cy * w + x])) clear(cy * w + x);
+      }
     }
     return blows === 6 || full();
   }
   const k = bore.floors.length;
   const cx = bore.x + bore.dir * k;
-  if (cx < 2 || cx >= w - 2) return true;
+  if (cx < 2 || cx >= w - 2) return (bore.done = true);
   const last = k ? bore.floors[k - 1] : bore.base;
   const aim = Math.max(bore.base - RISE, Math.min(bore.base + SINK, lode.y + 6));
   // one row every other column: a slope anyone can walk

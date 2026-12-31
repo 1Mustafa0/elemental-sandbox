@@ -11,7 +11,7 @@ import { RAWS, type Raw, built as builtWork, foodRoom, has, isSeam, nextTech, op
 import { STORE_LIMIT, Store, nextPlank, storeOf } from './humanTown';
 import { type Span, boreFor, boreStand, gradeColumn, inBore, isSettled, ponds } from './settle';
 import { choosePurpose, isPurpose } from './humanPurpose';
-import { canRig } from './mineCart';
+import { CART_COST, canRig, cartReady, railSite } from './mineCart';
 import { face, inMine, incline, mineHead, piled, porterLoad } from './humanDig';
 import { farmWork, millDone } from './humanFarm';
 import { fishBank, fishable, fruitTree } from './forage';
@@ -347,17 +347,44 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
       if (cx >= 0 && canWalk(grid, x, cx + (cx > x ? -3 : 3), y) && pick('grade', cx)) return;
     }
   }
-  // iron in the store: a miner puts together a cart to run the ore out on rails
+  // once iron is known a miner puts together a cart to run the ore out on rails
   if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && canRig(store) && !people.some((e) => e.id !== ent.id && e.body?.goal === 'rig')) {
     const gallery = store.bores?.find((o) => o.floors.length);
     const stand = store.mine && has(store, 'mining') ? store.mine.x0 + 7 : gallery ? gallery.x - gallery.dir * 4 : -1;
     if (stand >= 0 && canWalk(grid, x, stand, y) && pick('rig', stand)) return;
   }
+  // no timber for the cart itself: a miner goes for it
+  if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && has(store, 'iron') && !cartReady(store) && (store.mats?.wood ?? 0) < CART_COST.wood && !people.some((e) => e.id !== ent.id && e.body?.supplying)) {
+    const tree = (store.logs ?? 0) >= 2 ? store.logAt ?? x : seek(grid, x, y, skip, isTimber, grid.width);
+    b.seeking = 'wood';
+    if (tree >= 0 && pick('mine', tree)) {
+      b.supplying = true;
+      return;
+    }
+  }
+  // with more than one miner, one sees to the cart's road: lays the rails, and fetches the timber
+  // for them when the store has none
+  if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && cartReady(store) && !people.some((e) => e.id !== ent.id && (e.body?.goal === 'lay' || e.body?.supplying))) {
+    const site = railSite(grid, store);
+    if (site) {
+      if ((store.mats?.wood ?? 0) >= 1) {
+        if (canWalk(grid, x, site.x, y) && pick('lay', site.x)) return;
+      } else {
+        const tree = (store.logs ?? 0) >= 2 ? store.logAt ?? x : seek(grid, x, y, skip, isTimber, grid.width);
+        b.seeking = 'wood';
+        if (tree >= 0 && pick('mine', tree)) {
+          b.supplying = true;
+          return;
+        }
+      }
+    }
+  }
+  b.supplying = undefined;
   // digging: the step wanted next needs ore, and none lies open, so it has to be cut for
   if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 2) {
     const ore = openSteps(store).some((t) => ORES.some((r) => short(store, t, r) > (store.pile?.[r] ?? 0) && seek(grid, x, y, skip, open(isSeam(r)), grid.width) < 0));
     // once there is an engine to feed and a train to fill, the mine is worked on to its end
-    const k = ore || has(store, 'steam') ? face(grid) : -1;
+    const k = ore || cartReady(store) || has(store, 'steam') ? face(grid) : -1;
     if (k >= 0) {
       // two at most, and the second keeps a pace behind so they are not on top of each other
       const stand = incline(grid)!.x + k - 2 - (people.some((e) => e.id !== ent.id && e.body?.goal === 'tunnel') ? 3 : 0);
@@ -490,7 +517,9 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
 
 /** Which ores are worth driving after: those the store is not yet heaped with. */
 export function oresWanted(store: Store): Set<Raw> {
-  return new Set(ORES.filter((r) => (store.mats?.[r] ?? 0) < 30));
+  // with a cart to run it out, the mine is worked far past what is needed today
+  const enough = cartReady(store) ? 300 : 90;
+  return new Set(ORES.filter((r) => (store.mats?.[r] ?? 0) < enough));
 }
 
 /** The ground the village levels on drawn land, and the floors it must meet on the way. */
@@ -507,6 +536,7 @@ export function grading(grid: Grid, store: Store, people: Entity[], x: number, y
     for (const [h, floor] of homes) keep.push({ from: h - 2, to: h + WIDE + 1, level: floor });
     for (const w of store.works ?? []) keep.push({ from: w.x - 1, to: w.x + 18, level: w.floor });
     for (const g of store.graves ?? []) keep.push({ from: g.x - 2, to: g.x + 2, level: g.floor });
+    if (store.cemetery) keep.push({ from: store.cemetery.x - 1, to: store.cemetery.x + store.cemetery.wide, level: store.cemetery.floor });
     if (store.field) keep.push({ from: store.field.x - 1, to: store.field.x + 30, level: store.field.floor });
     return { ground: { from: road.x0, to: road.x1, level: road.floor }, keep };
   }
@@ -530,6 +560,7 @@ export function grading(grid: Grid, store: Store, people: Entity[], x: number, y
   for (const [from, to] of (store.ponds ??= ponds(grid))) keep.push({ from, to, level: store.grade! });
   for (const w of store.works ?? []) keep.push({ from: w.x - 1, to: w.x + 18, level: floorOf(grid, w.x, y - 8) });
   for (const g of store.graves ?? []) keep.push({ from: g.x - 2, to: g.x + 2, level: floorOf(grid, g.x, y - 8) });
+  if (store.cemetery) keep.push({ from: store.cemetery.x - 1, to: store.cemetery.x + store.cemetery.wide, level: store.cemetery.floor });
   if (store.field) keep.push({ from: store.field.x - 1, to: store.field.x + 30, level: floorOf(grid, store.field.x, y - 8) });
   // a gallery mouth opens on the ground as it was found
   for (const o of store.bores ?? []) keep.push({ from: Math.min(o.x, o.x + o.dir * o.floors.length), to: Math.max(o.x, o.x + o.dir * o.floors.length), level: o.base });

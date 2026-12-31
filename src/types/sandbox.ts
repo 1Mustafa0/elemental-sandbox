@@ -375,6 +375,8 @@ export interface BodyState {
   cargo?: Partial<Record<string, number>>;
   /** Pushes a handcart: the village knows the wheel. */
   cart?: boolean;
+  /** Off to fetch timber for the mine's rails. */
+  supplying?: boolean;
   /** Ticks left standing still for the healer. */
   treated?: number;
   /** Bouts of searching done at the rock face. */

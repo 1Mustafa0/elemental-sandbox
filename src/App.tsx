@@ -248,7 +248,9 @@ export default function App() {
         // storage full or blocked: skip silently
       }
     };
-    const timer = window.setInterval(save, 15000);
+    // saving the whole world takes a moment: not often, and when the browser has nothing better to do
+    const later = () => (window.requestIdleCallback ? window.requestIdleCallback(save, { timeout: 4000 }) : save());
+    const timer = window.setInterval(later, 45000);
     const onHide = () => {
       if (document.visibilityState === 'hidden') save();
     };
@@ -310,7 +312,7 @@ export default function App() {
         applyView(1, 0, 0);
         return;
       }
-      const px = (rect.width * spanOf(sim)) / sim.width;
+      const px = (rect.width * spanOf(sim, rect)) / sim.width;
       const py = rect.height / sim.height;
       const s = Math.max(1, Math.min(8, Math.min(rect.width / (f.w * px), rect.height / (f.h * py))));
       const cx = (f.x + f.w / 2) * px;
@@ -459,6 +461,7 @@ export default function App() {
     let frameAvg = 16;
     let lowRes = false;
     let lowResAt = 0;
+    let drawTick = 0;
 
     const frame = (now: number) => {
       rafId = requestAnimationFrame(frame);
@@ -473,11 +476,13 @@ export default function App() {
       if (!sim || !glCanvas || !overlayCanvas || !container) return;
 
       const rect = container.getBoundingClientRect();
-      const span = spanOf(sim);
-      if (worldRef.current && worldRef.current.style.width !== `${span * 100}%`) {
+      const span = spanOf(sim, rect);
+      const layout = `${sim.width}x${sim.height}:${Math.round(rect.width)}x${Math.round(rect.height)}`;
+      if (worldRef.current && worldRef.current.dataset.layout !== layout) {
+        worldRef.current.dataset.layout = layout;
         worldRef.current.style.width = `${span * 100}%`;
         setWide(span > 1);
-        if (span === 1) applyViewRef.current(1, 0, 0);
+        applyViewRef.current(1, 0, 0);
       }
       const targetW = Math.max(1, Math.floor(rect.width * span));
       const targetH = Math.max(1, Math.floor(rect.height));
@@ -486,7 +491,8 @@ export default function App() {
       if (!lowRes && frameAvg > 30) lowRes = true;
       else if (lowRes && frameAvg < 18 && now - lowResAt > 8000) lowRes = false;
       if (lowRes && frameAvg > 30) lowResAt = now;
-      const dpr = Math.min(window.devicePixelRatio || 1, lowRes ? 1 : 2);
+      // beyond about two million dots there is nothing more to see in cells this size, only lag
+      const dpr = Math.min(window.devicePixelRatio || 1, lowRes ? 1 : 2, Math.max(0.75, Math.sqrt(2_000_000 / (targetW * targetH))));
       const glW = Math.max(1, Math.floor(targetW * dpr));
       const glH = Math.max(1, Math.floor(targetH * dpr));
 
@@ -555,6 +561,10 @@ export default function App() {
       } else {
         accumulatorMs = 0;
       }
+
+      // still struggling: the world keeps full pace and the picture is drawn every other frame
+      drawTick ^= 1;
+      if (lowRes && frameAvg > 24 && drawTick && !forceFullUpload) return;
 
       // Primary path: WebGL2 dual-texture + multi-mode shader + additive FX overlays
       if (!glFailedRef.current) {
@@ -782,15 +792,17 @@ export default function App() {
   });
 
   /** A wide map can be zoomed out until the whole of it fits across the screen. */
-  const clampZoom = (s: number) => Math.max(1 / (simRef.current ? spanOf(simRef.current) : 1), Math.min(8, s));
+  const clampZoom = (s: number) =>
+    Math.max(Math.min(1, 1 / (simRef.current ? spanOf(simRef.current, containerRef.current?.getBoundingClientRect()) : 1)), Math.min(8, s));
 
   const applyView = (s: number, tx: number, ty: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
     const W = rect?.width ?? 0;
     const H = rect?.height ?? 0;
     const ns = clampZoom(s);
-    const span = simRef.current ? spanOf(simRef.current) : 1;
-    const nx = Math.max(W * (1 - ns * span), Math.min(0, tx));
+    const span = simRef.current ? spanOf(simRef.current, rect) : 1;
+    // a map narrower than the screen stands in the middle of it
+    const nx = ns * span <= 1 ? (W * (1 - ns * span)) / 2 : Math.max(W * (1 - ns * span), Math.min(0, tx));
     // zoomed out past the screen's height, the map sits in the middle
     const ny = ns < 1 ? (H * (1 - ns)) / 2 : Math.max(H * (1 - ns), Math.min(0, ty));
     viewRef.current = { s: ns, tx: nx, ty: ny };

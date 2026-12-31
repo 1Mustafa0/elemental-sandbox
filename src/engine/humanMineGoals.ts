@@ -4,7 +4,7 @@ import { type Outcome, type Task, practise, workBeat } from './humanBasics';
 import { type Raw, isSeam, known, record } from './techTree';
 import { boreFor, boreStand, boreStroke, gradeStroke } from './settle';
 import { deposit, isWild } from './frontier';
-import { canRig, cartTake, rigStroke } from './mineCart';
+import { canRig, cartTake, layRail, railSite, rigStroke } from './mineCart';
 import { face, incline, porterLoad, strike } from './humanDig';
 import { fellTree, inColumn, isEarth, isRock, isTimber, open } from './humanGround';
 import { grading, oresWanted } from './humanDecide';
@@ -47,6 +47,17 @@ export function miningGoals(task: Task): Outcome | undefined {
     else if (beat % workBeat(b, 'craft', 16) === 0) {
       practise(b, 'craft', 0.2);
       if (rigStroke(store)) b.goal = undefined;
+    }
+    return 'stay';
+  }
+  if (goal === 'lay') {
+    const store = storeOf(grid);
+    b.act = 'work';
+    if ((store.mats?.wood ?? 0) < 1 || !railSite(grid, store)) b.goal = undefined;
+    else if (beat % workBeat(b, 'craft', 48) === 0) {
+      practise(b, 'craft', 0.2);
+      layRail(grid, store);
+      b.goal = undefined;
     }
     return 'stay';
   }

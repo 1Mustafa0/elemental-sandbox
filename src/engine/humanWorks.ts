@@ -85,6 +85,7 @@ function taken(store: Store, people: Entity[]): Array<[number, number]> {
   if (store.mill) out.push([store.mill.x - 3, store.mill.x + MILL_WIDE + 3]);
   if (store.hearth) out.push([store.hearth.x - 4, store.hearth.x + 4]);
   for (const g of store.graves ?? []) out.push([g.x - 2, g.x + 3]);
+  if (store.cemetery) out.push([store.cemetery.x - 2, store.cemetery.x + store.cemetery.wide + 2]);
   return out;
 }
 

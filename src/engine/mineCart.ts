@@ -5,8 +5,10 @@ import { type Raw, has, record } from './techTree';
 import type { Store } from './humanTown';
 
 /** What the wheels and axles cost. */
-export const CART_COST = { iron: 2, wood: 4 } as const;
+export const CART_COST = { wood: 6 } as const;
 const SPEED = 0.45;
+/** A length of rail, and the wood that goes into its sleepers. */
+const LENGTH = 8;
 
 export interface MineCart {
   /** The gallery it runs in, or -1 for the village mine. */
@@ -50,13 +52,36 @@ export function track(grid: Grid, store: Store, bore: number): { end: number; at
   return { end, at: (d) => ({ x: from + d, floor: cut.floor + (from + d >= cut.x ? depthAt(Math.round(from + d - cut.x)) : 0) }) };
 }
 
+/** The nearest stretch of working that the rails have not reached. */
+export function railSite(grid: Grid, store: Store): { bore: number; x: number } | undefined {
+  const sites = [...(store.mine && has(store, 'mining') ? [-1] : []), ...(store.bores ?? []).map((_, i) => i)];
+  for (const bore of sites) {
+    const line = track(grid, store, bore);
+    const laid = store.rails?.[bore] ?? 0;
+    if (line && line.end - laid >= 4) return { bore, x: Math.round(line.at(Math.min(line.end, laid)).x) };
+  }
+  return undefined;
+}
+
+/** One more length goes down. */
+export function layRail(grid: Grid, store: Store): void {
+  const site = railSite(grid, store);
+  if (!site || (store.mats?.wood ?? 0) < 1) return;
+  store.mats!.wood = store.mats!.wood! - 1;
+  record(store, 'wood', -1, 'سكة المنجم');
+  (store.rails ??= {})[site.bore] = (store.rails[site.bore] ?? 0) + LENGTH;
+}
+
+/** How far the cart can run: as far as there are rails. */
+const reachOf = (store: Store, bore: number, end: number): number => Math.min(end, store.rails?.[bore] ?? 0);
+
 /** A miner tips a basket into the cart, if it is standing at the face to take it. */
 export function cartTake(grid: Grid, store: Store, bore: number, load: Partial<Record<string, number>>): boolean {
   if (!cartReady(store)) return false;
   const line = track(grid, store, bore);
-  if (!line) return false;
+  if (!line || !(store.rails?.[bore] ?? 0)) return false;
   let cart = (store.carts ??= []).find((c) => c.bore === bore);
-  if (!cart) store.carts.push((cart = { bore, d: line.end, state: 'wait', load: {} }));
+  if (!cart) store.carts.push((cart = { bore, d: reachOf(store, bore, line.end), state: 'wait', load: {} }));
   if (cart.state !== 'wait') return false;
   for (const [raw, n] of Object.entries(load)) cart.load[raw] = (cart.load[raw] ?? 0) + n!;
   cart.state = 'out';
@@ -81,8 +106,9 @@ export function cartStep(grid: Grid, store: Store): void {
       cart.load = {};
       cart.state = 'back';
     } else {
-      cart.d = cart.d < line.end ? Math.min(line.end, cart.d + SPEED) : line.end;
-      if (cart.d >= line.end) cart.state = 'wait';
+      const end = reachOf(store, cart.bore, line.end);
+      cart.d = cart.d < end ? Math.min(end, cart.d + SPEED) : end;
+      if (cart.d >= end) cart.state = 'wait';
     }
   }
 }
@@ -101,6 +127,18 @@ export function drawMineCarts(c: CanvasRenderingContext2D, grid: Grid, store: St
     c.arc(x, y, r, 0, Math.PI * 2);
     c.fill();
   };
+  // the rails, as far as they have been laid
+  for (const [bore, laid] of Object.entries(store.rails ?? {})) {
+    const line = track(grid, store, Number(bore));
+    if (!line) continue;
+    for (let d = 0; d <= Math.min(line.end + 3, laid); d++) {
+      const { x, floor } = line.at(d);
+      c.fillStyle = '#6b4a2e';
+      if (d % 2 === 0) c.fillRect(x, floor - 0.25, 0.9, 0.55);
+      c.fillStyle = '#b9bec9';
+      c.fillRect(x, floor - 0.45, 1.05, 0.22);
+    }
+  }
   for (const cart of carts) {
     const line = track(grid, store, cart.bore);
     if (!line) continue;

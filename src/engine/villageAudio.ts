@@ -59,7 +59,7 @@ const mining: [Name, number, number] = ['pick', 0.22, 0.7];
 
 /** For each goal: what is heard while at it, how loud, and how often. */
 const JOBS: Partial<Record<string, [Name, number, number]>> = {
-  build: hammering, repair: hammering, renovate: hammering, project: hammering, raise: hammering, rig: hammering, bridge: hammering, pave: hammering,
+  build: hammering, repair: hammering, renovate: hammering, project: hammering, raise: hammering, rig: hammering, lay: hammering, bridge: hammering, pave: hammering,
   mine: mining, tunnel: mining, bore: mining,
 };
 

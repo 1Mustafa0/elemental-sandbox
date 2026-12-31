@@ -43,6 +43,7 @@ function flames(grid: Grid, tick: number): Light[] {
 }
 
 let shade: HTMLCanvasElement | undefined;
+let tint: HTMLCanvasElement | undefined;
 
 export function drawNight(c: CanvasRenderingContext2D, grid: Grid, tick: number, dark: number, sx: number, sy: number): void {
   if (dark <= 0 || typeof document === 'undefined') {
@@ -77,20 +78,29 @@ export function drawNight(c: CanvasRenderingContext2D, grid: Grid, tick: number,
     s.fillStyle = g;
     s.fillRect((l.x - l.r) / 2, (l.y - l.r) / 2, l.r, l.r);
   }
+  tint ??= document.createElement('canvas');
+  if (tint.width !== sw || tint.height !== sh) {
+    tint.width = sw;
+    tint.height = sh;
+  }
+  const t = tint.getContext('2d')!;
+  t.clearRect(0, 0, sw, sh);
+  t.globalCompositeOperation = 'lighter';
+  // the colour of the flame on everything near it
+  for (const l of lights) {
+    const g = t.createRadialGradient(l.x / 2, l.y / 2, 0, l.x / 2, l.y / 2, (l.r * 0.75) / 2);
+    g.addColorStop(0, `rgba(${l.colour},${(l.glow * dark).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${l.colour},0)`);
+    t.fillStyle = g;
+    t.fillRect((l.x - l.r) / 2, (l.y - l.r) / 2, l.r, l.r);
+  }
   c.save();
   c.imageSmoothingEnabled = true;
   c.drawImage(shade, 0, 0, sw * 2 * sx, sh * 2 * sy);
-  c.scale(sx, sy);
-  // the colour of the flame on everything near it
   c.globalCompositeOperation = 'lighter';
-  for (const l of lights) {
-    const g = c.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r * 0.75);
-    g.addColorStop(0, `rgba(${l.colour},${(l.glow * dark).toFixed(3)})`);
-    g.addColorStop(1, `rgba(${l.colour},0)`);
-    c.fillStyle = g;
-    c.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2);
-  }
+  c.drawImage(tint, 0, 0, sw * 2 * sx, sh * 2 * sy);
   c.globalCompositeOperation = 'source-over';
+  c.scale(sx, sy);
   // stars in the open sky, and a crescent moon
   const open = (x: number, y: number) => grid.type[Math.floor(y) * w + Math.floor(x)] === MAT.EMPTY;
   for (let k = 0; k < 90; k++) {
