@@ -76,6 +76,7 @@ const LOOKS: Record<Age, { roof: string; wall: string; seam: string }> = {
   'Bronze age': { roof: '#a8433a', wall: 'rgba(196,112,78,0.6)', seam: 'rgba(60,20,16,0.55)' },
   'Iron age': { roof: '#4f5d78', wall: 'rgba(178,180,192,0.65)', seam: 'rgba(20,26,44,0.55)' },
   'Steam age': { roof: '#3f3d4a', wall: 'rgba(160,72,54,0.82)', seam: 'rgba(200,190,200,0.35)' },
+  'Electric age': { roof: '#2f4a52', wall: 'rgba(214,208,196,0.82)', seam: 'rgba(60,80,90,0.35)' },
 };
 
 /** Floors a house of each age stands: one, and a broad two of stone once there is bronze. */
@@ -125,7 +126,7 @@ function stoneHouse(c: Ctx, x: number, floor: number, tick: number, age: Age): v
   const warm = ['#c9bda6', '#bfb29b', '#d3c8b2', '#b8ab94'];
   const cool = ['#b9b8bc', '#a9a8ae', '#c6c5c8', '#b0afb4'];
   const shades = style === 1 ? cool : warm;
-  const roof = age === 'Steam age' || age === 'Iron age' ? (style === 2 ? '#5a4a58' : '#465370') : '#a4483a';
+  const roof = age === 'Electric age' || age === 'Steam age' || age === 'Iron age' ? (style === 2 ? '#5a4a58' : '#465370') : '#a4483a';
   const night = isNight(tick);
 
   // chimneys first, so the roof sits in front of their feet
@@ -150,7 +151,7 @@ function stoneHouse(c: Ctx, x: number, floor: number, tick: number, age: Age): v
   for (const [k, wx] of [x + 1.33, x + 6.83, x + 12.33].entries()) {
     arched(c, wx, mid - 2.33, 3.33, 5.67, night && (x + k) % 3 !== 0);
   }
-  if (age === 'Steam age' && style !== 1) {
+  if ((age === 'Steam age' || age === 'Electric age') && style !== 1) {
     box(c, '#2b2e36', x - 0.33, mid - 3, 17.67, 0.33);
     for (let k = x - 0.33; k <= x + 17; k += 1.33) box(c, '#2b2e36', k, mid - 3, 0.25, 2.33);
   }
@@ -1011,6 +1012,23 @@ export function drawCarpentry(c: Ctx, grid: Grid, people: Entity[], tick: number
     box(c, '#4a3a24', mid - 0.1, top + 2, 0.2, 1.4);
     if (night) box(c, 'rgba(255,190,90,0.2)', mid - 2.4, top + 2, 4.8, 4.6);
     box(c, night ? '#ffd27a' : '#8a6f4a', mid - 0.6, top + 3.4, 1.2, 1.4);
+  }
+  c.restore();
+}
+
+/** Once there is electricity, lamps light the street from end to end. */
+export function drawLamps(c: Ctx, grid: Grid, store: Store, sx: number, sy: number): void {
+  const r = store.road;
+  if (!has(store, 'electricity') || !r) return;
+  c.save();
+  c.scale(sx, sy);
+  for (let x = r.x0 + 12; x < Math.min(r.x1, grid.width - 4); x += 46) {
+    const under = grid.type[r.floor * grid.width + x];
+    if (under === MAT.EMPTY || under === MAT.WATER) continue;
+    box(c, '#2b2e36', x, r.floor - 15, 0.8, 15);
+    box(c, '#2b2e36', x - 0.6, r.floor - 16.2, 2, 1.2);
+    dot(c, 'rgba(255,226,140,0.18)', x + 0.4, r.floor - 14.4, 6);
+    dot(c, '#ffe9a0', x + 0.4, r.floor - 14.4, 1);
   }
   c.restore();
 }

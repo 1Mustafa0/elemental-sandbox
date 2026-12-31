@@ -15,7 +15,7 @@ import { doPurpose, feelWants, isPurpose } from './humanPurpose';
 import { earthLoad, stoneLoad, tier, woodLoad } from './humanTools';
 import { goWithout, patientOf } from './humanSurvival';
 import { isExpert } from './employment';
-import { known } from './techTree';
+import { known , has } from './techTree';
 import { miningGoals } from './humanMineGoals';
 import { storeOf } from './humanTown';
 
@@ -275,7 +275,7 @@ export function feelNeeds(ent: Entity, b: BodyState, grid: Grid): void {
   const spent = b.act === 'sleep' ? 0.35 : 1;
   b.thirst = Math.min(100, (b.thirst ?? 20 + ((ent.id * 29) % 30)) + 0.008 * own * spent * (b.hot ? 1.25 : 1));
   b.hunger = Math.min(100, (b.hunger ?? 15 + ((ent.id * 53) % 30)) + 0.006 * own * spent);
-  if (b.act !== 'sleep') b.tired = Math.min(100, (b.tired ?? (ent.id * 17) % 25) + 0.0045 * own);
+  if (b.act !== 'sleep') b.tired = Math.min(100, (b.tired ?? (ent.id * 17) % 25) + 0.0045 * own * (has(storeOf(grid), 'electricity') ? 0.8 : 1));
   if (b.size !== undefined) {
     b.size += GROWTH_PER_TICK;
     // grown up: still part of the family household, and now does a share of the work

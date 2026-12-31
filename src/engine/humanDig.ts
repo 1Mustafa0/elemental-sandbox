@@ -63,8 +63,9 @@ export function strike(grid: Grid, rng: XorShift32, b: BodyState, k: number): bo
   const x = cut.x + k;
   // the engine pumps and winds: far more comes up on each trip
   const steam = storeOf(grid).tech?.includes('steam') ? 1 : 0;
-  const basket = 8 + 2 * (b.metal ?? 0) + 8 * steam;
-  let blows = 5 + 2 * (b.metal ?? 0) + 4 * steam;
+  const drill = storeOf(grid).tech?.includes('drill') ? 1 : 0;
+  const basket = 8 + 2 * (b.metal ?? 0) + 8 * steam + 10 * drill;
+  let blows = 5 + 2 * (b.metal ?? 0) + 4 * steam + 6 * drill;
   for (let y = cut.floor; y < Math.min(grid.height, cut.floor + depthAt(k)) && blows > 0; y++) {
     const i = y * grid.width + x;
     if (!solidCell(grid, i) || grid.type[i] === MAT.WALL) continue;

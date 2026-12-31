@@ -17,8 +17,10 @@ export const BORE_HIGH = 15;
 /** How high above the gallery floor ore is still got down. */
 const STOPE = 30;
 /** How far the gallery floor may climb above, or sink below, the ground at its mouth. */
-const RISE = 12;
-const SINK = 9;
+const RISE = 40;
+const SINK = 24;
+/** Only so that drawing and searching stay quick on a phone. */
+const MOST_GALLERIES = 16;
 
 export interface Bore {
   /** first column inside the rock */
@@ -103,16 +105,14 @@ export function boreFor(grid: Grid, store: Store, x: number, y: number, want: Re
     const left = leftBehind(grid, bore, want);
     if (left) return { bore, k: left.k };
   }
-  if ((store.bores?.length ?? 0) >= 3) return undefined;
+  if ((store.bores?.length ?? 0) >= MOST_GALLERIES) return undefined;
   // the long walk along the rock is only worth it when there is such ore to be had at all
   const ids = new Set<number>([...want].map((r) => SEAM[r]!));
   if (!grid.type.some((id) => ids.has(id))) return undefined;
-  const tried = new Set<number>();
   // a new mouth: walk out from here both ways to the first wall of rock
   for (let r = 4; r < grid.width; r++) {
     for (const dir of [-1, 1] as const) {
       const cx = x + r * dir;
-      if (tried.has(dir)) continue;
       if (cx < 4 || cx >= grid.width - 4) continue;
       const base = groundRow(grid, cx - dir * 3, y - 16, y + 20);
       if (base < BORE_HIGH + 2) continue;
@@ -122,11 +122,9 @@ export function boreFor(grid: Grid, store: Store, x: number, y: number, want: Re
       if (!sky) continue;
       let rock = 0;
       for (let cy = base - 10; cy < base; cy++) if (ROCK.has(grid.type[cy * grid.width + cx])) rock++;
-      if (rock < 8 || (store.bores ?? []).some((o) => o.dir === dir && Math.abs(o.x - cx) < 20)) continue;
+      if (rock < 8 || (store.bores ?? []).some((o) => o.dir === dir && Math.abs(o.x - cx) < 8)) continue;
       const bore: Bore = { x: cx, dir, base, floors: [] };
       if (lodeAhead(grid, bore, want)) return { bore, k: 0 };
-      // one face of the rock tried each way is enough
-      tried.add(dir);
     }
   }
   return undefined;

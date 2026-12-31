@@ -29,7 +29,7 @@ const ORDERS_EVERY = 600;
 /** How long a new age is celebrated. */
 export const FEAST_TICKS = 1800;
 /** A life: grown, then an elder, then a few more days; herbs and a healer add one. */
-export const lifespan = (id: number, store: Store): number => ELDER_AGE + DAY * (2 + ((id * 7) % 3) + (has(store, 'herbs') ? 1 : 0));
+export const lifespan = (id: number, store: Store): number => ELDER_AGE + DAY * (2 + ((id * 7) % 3) + (has(store, 'herbs') ? 1 : 0) + (has(store, 'medicine') ? 2 : 0));
 const LOG_LIMIT = 40;
 
 export type Trait = 'curious' | 'friendly' | 'hardy' | 'diligent';

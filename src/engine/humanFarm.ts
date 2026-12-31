@@ -214,7 +214,7 @@ export function doFarm(grid: Grid, b: BodyState, rng: XorShift32, water: () => b
         }
       }
     }
-    if (cut > 2) b.sheaf = (b.sheaf ?? 0) + (b.job === 'farmer' ? 2 : 1) + ((b.knows ?? 0) & 16 ? 1 : 0) + known(s, 'baskets', 'farming', 'plough', 'ironplough');
+    if (cut > 2) b.sheaf = (b.sheaf ?? 0) + (b.job === 'farmer' ? 2 : 1) + ((b.knows ?? 0) & 16 ? 1 : 0) + known(s, 'baskets', 'farming', 'plough', 'ironplough', 'tractor', 'tractor');
     return done();
   }
   if (b.goal === 'deliver') {
