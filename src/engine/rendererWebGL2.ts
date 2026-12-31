@@ -217,6 +217,8 @@ void main() {
   int dataByte = int(floor(cell.g * 255.0 + 0.5));
   float tempC = heatQToC(cell.b);
   int elecByte = int(floor(cell.a * 255.0 + 0.5));
+  // growing wheat is drawn over the grid as stalks (farmDraw.ts), so its cells stay open air
+  if (uMode == 0 && id == ${MAT.WHEAT} && elecByte >= ${PART_MIN}) { id = 0; elecByte = 0; }
   float cellVolt = float(elecByte >> 3) * 0.5;
   int cellBus = elecByte & 7;
 

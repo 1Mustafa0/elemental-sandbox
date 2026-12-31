@@ -5,7 +5,7 @@ import { DOOR_X, EAVE, HOUSE_COST, WIDE, beside, brokenRow, brush, buildingPlot,
 import { FIREBREAK, TOOLS, WELL, WELL_ROWS } from './humanInvent';
 import { type Goal } from './humanBasics';
 import { Grid } from './grid';
-import { ORES, SIGHT, WATER_RUN, canWalk, fellTree, fleeFrom, floorOf, isDrink, isEarth, isFood, isRock, isStone, isTimber, open, seek, takeLogs } from './humanGround';
+import { ORES, ROPE, SIGHT, WATER_RUN, canWalk, fellTree, fleeFrom, floorOf, isDrink, isEarth, isFood, isRock, isStone, isTimber, open, seek, takeLogs } from './humanGround';
 import { PART } from './plantShape';
 import { RAWS, type Raw, built as builtWork, foodRoom, has, isSeam, nextTech, openSteps, short } from './techTree';
 import { STORE_LIMIT, Store, nextPlank, storeOf } from './humanTown';
@@ -98,7 +98,7 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   // someone parched who has set off for water keeps to it: choosing afresh on every rise of the
   // ground had them turning to and fro between two pools until they died
   if (b.goal === 'drink' && b.to !== undefined && (b.thirst ?? 0) > 60 && b.alarm === undefined && !b.chilled && Math.abs(b.to - x) > 4 && b.to !== skip) {
-    for (let cy = Math.max(0, y - 7); cy < Math.min(grid.height, y + 20); cy++) if (isDrink(grid, cy * grid.width + b.to)) return;
+    for (let cy = Math.max(0, y - 7); cy <= Math.min(grid.height - 1, y + ROPE); cy++) if (isDrink(grid, cy * grid.width + b.to)) return;
   }
   // the order that keeps someone alive: warmth first, then water, food and only then rest
   if (b.chilled && door >= 0 && pick('shelter', door)) return;

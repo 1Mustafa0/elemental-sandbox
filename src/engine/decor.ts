@@ -416,39 +416,6 @@ export function drawMill(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
   c.restore();
 }
 
-/** Furrows, a fence at each end, bales for the grain in hand and sacks of flour. */
-export function drawFarm(c: Ctx, store: Store, sx: number, sy: number): void {
-  const f = store.field;
-  if (!f || !has(store, 'farming')) return;
-  c.save();
-  c.scale(sx, sy);
-  box(c, '#5a3a1e', f.x, f.floor, f.wide, 0.9);
-  for (let x = f.x; x < f.x + f.wide; x += 1.5) box(c, '#8a5e30', x, f.floor, 0.7, 0.45);
-  for (const x of [f.x - 1, f.x + f.wide]) {
-    line(c, '#a9793f', 0.6, x + 0.5, f.floor, x + 0.5, f.floor - 4.5);
-    dot(c, '#c9975a', x + 0.5, f.floor - 4.6, 0.45);
-  }
-  line(c, 'rgba(169,121,63,0.8)', 0.35, f.x - 0.5, f.floor - 3.4, f.x + f.wide + 0.5, f.floor - 3.4);
-  const bales = Math.min(3, Math.floor(store.grain / 8));
-  for (let k = 0; k < bales; k++) {
-    const x = f.x + f.wide + 2 + (k % 2) * 4 + (k === 2 ? -2 : 0);
-    const y = f.floor - 3 - (k === 2 ? 3 : 0);
-    box(c, '#e2b84e', x, y, 3.8, 3);
-    for (let l = 0.6; l < 3; l += 0.8) box(c, '#b98d2c', x, y + l, 3.8, 0.15);
-    box(c, '#7a4a2a', x + 1.1, y, 0.3, 3);
-    box(c, '#7a4a2a', x + 2.5, y, 0.3, 3);
-  }
-  const m = store.mill;
-  if (m && millDone(store)) {
-    for (let k = 0; k < Math.min(3, Math.ceil(store.food / 7)); k++) {
-      const x = m.x + MILL_WIDE + 0.2 + k * 0.9;
-      dot(c, '#d8c8a0', x, m.floor - 1.1, 1);
-      box(c, '#8b6a45', x - 0.4, m.floor - 2.4, 0.8, 0.45);
-    }
-  }
-  c.restore();
-}
-
 /** The village hearth: a ring of stones, crossed logs, and flames while it is lit. */
 export function drawHearth(c: Ctx, store: Store, tick: number, sx: number, sy: number): void {
   const h = store.hearth;

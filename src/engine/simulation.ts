@@ -1,7 +1,9 @@
 import { remarkHouses } from './humanHouse';
 import type { Scene } from '../types/sandbox';
 import { drawWorks } from './worksDraw';
-import { drawFarm, drawRoad, drawLamps, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawBores, drawFruit, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
+import { drawFarm, drawWheat } from './farmDraw';
+import { drawRopes } from './ropeDraw';
+import { drawRoad, drawLamps, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawBores, drawFruit, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
 import { Sky, WeatherMode, climate, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawSky } from './weatherDraw';
 import { drawCreature } from './creatureRender';
@@ -1535,10 +1537,12 @@ export class SandboxSimulation {
       drawEngine(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawTrain(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawCarpentry(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
-      drawFarm(ctx, storeOf(this.grid), scaleX, scaleY);
+      drawFarm(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawMill(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawHearth(ctx, storeOf(this.grid), this.tickCount, scaleX, scaleY);
     }
+    drawWheat(ctx, this.grid, this.tickCount, scaleX, scaleY);
+    drawRopes(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
     if (dark > 0) {
       ctx.fillStyle = `rgba(8,8,40,${(dark * 0.5).toFixed(3)})`;
       ctx.fillRect(0, 0, this.width * scaleX, this.height * scaleY);

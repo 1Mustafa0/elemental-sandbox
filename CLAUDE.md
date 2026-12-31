@@ -25,7 +25,7 @@ Read this first. React + Vite + TypeScript falling-sand game with a village of p
 | Technology and ages | `techTree.ts` |
 | Village store and saved state | `humanTown.ts` (`Store`, `emptyStore`) |
 | Jobs; public buildings | `employment.ts`; `humanWorks.ts` |
-| Farm and mill; train | `humanFarm.ts`; `humanRail.ts` |
+| Farm and mill; train | `humanFarm.ts` (drawing: `farmDraw.ts`); `humanRail.ts` |
 | Houses, farm, road, mine drawings | `decor.ts`; public buildings `worksDraw.ts`; people `bodyRender.ts` |
 | Materials, physics, chemistry | `materialsTable.ts`, `step.ts`, `reactions.ts` |
 | Game loop, brush, save/load, render order | `simulation.ts` |

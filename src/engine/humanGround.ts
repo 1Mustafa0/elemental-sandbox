@@ -108,6 +108,9 @@ export const isStone = (grid: Grid, i: number): boolean => {
 
 const HEAP_REACH = 48;
 
+/** How far below the pelvis a bucket can be let down for water. */
+export const ROPE = 36;
+
 export const isDrink = (grid: Grid, i: number): boolean => grid.type[i] === MAT.WATER && grid.data[i] < 10;
 
 /** A stone seam in a mine: rock with coal or ore bedded in the same row, not just any wall. */
@@ -141,10 +144,12 @@ export function inColumn(grid: Grid, x: number, y: number, want: (g: Grid, i: nu
   if (x < 0 || x >= grid.width) return -1;
   const top = Math.max(0, y - 7);
   // a drawn pool sinks as it is drunk, so the arm (and the pail on its rope) goes further there
-  const bottom = Math.min(grid.height - 1, y + (isSettled(storeOf(grid)) ? 18 : 9));
+  const arm = y + (isSettled(storeOf(grid)) ? 18 : 9);
+  // water lying deeper still, under open air, is fetched up with a bucket on a rope
+  const bottom = Math.min(grid.height - 1, y + ROPE);
   for (let cy = top; cy <= bottom; cy++) {
     const i = cy * grid.width + x;
-    if (want(grid, i)) return i;
+    if ((cy <= arm || isDrink(grid, i)) && want(grid, i)) return i;
     // nothing is reached through solid ground or walls
     const id = grid.type[i];
     const st = MAT_STATE[id];
