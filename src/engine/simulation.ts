@@ -3,6 +3,7 @@ import type { Scene } from '../types/sandbox';
 import { drawWorks } from './worksDraw';
 import { drawFarm, drawWheat } from './farmDraw';
 import { drawRopes } from './ropeDraw';
+import { addLight, drawNight } from './nightDraw';
 import { drawRoad, drawLamps, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawBores, drawFruit, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
 import { Sky, WeatherMode, climate, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawSky } from './weatherDraw';
@@ -1543,10 +1544,6 @@ export class SandboxSimulation {
     }
     drawWheat(ctx, this.grid, this.tickCount, scaleX, scaleY);
     drawRopes(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
-    if (dark > 0) {
-      ctx.fillStyle = `rgba(8,8,40,${(dark * 0.5).toFixed(3)})`;
-      ctx.fillRect(0, 0, this.width * scaleX, this.height * scaleY);
-    }
     drawSky(ctx, this.grid, climate(this.grid, this.tickCount, people), this.tickCount, scaleX, scaleY);
     if (people) {
       drawFeast(ctx, storeOf(this.grid), this.tickCount, scaleX, scaleY);
@@ -1563,6 +1560,7 @@ export class SandboxSimulation {
         ctx.fillRect((b.home + 11.85) * scaleX, (b.homeY - 9) * scaleY, 0.3 * scaleX, 4 * scaleY);
         ctx.fillRect((b.home + 10) * scaleX, (b.homeY - 7.15) * scaleY, 4 * scaleX, 0.3 * scaleY);
         ctx.fillStyle = 'rgba(255,205,100,0.75)';
+        addLight(b.home + 12, b.homeY - 7, 12, 0.14);
       }
     }
     for (let i = 0; i < this.entities.length; i++) {
@@ -1715,6 +1713,7 @@ export class SandboxSimulation {
 
       ctx.restore();
     }
+    drawNight(ctx, this.grid, this.tickCount, dark, scaleX, scaleY);
   }
 
   /** Fast in-memory copy of the world, used by Undo */

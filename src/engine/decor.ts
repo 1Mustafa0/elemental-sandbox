@@ -1,6 +1,7 @@
 import { ripe } from './forage';
 import { BORE_HIGH } from './settle';
 import { isNight } from './humanTown';
+import { addLight } from './nightDraw';
 import { hallBuilt, HALL_ROWS, HALL_WIDE } from './humanPurpose';
 import { PART } from './plantShape';
 import { depthAt, incline } from './humanDig';
@@ -424,6 +425,7 @@ export function drawHearth(c: Ctx, store: Store, tick: number, sx: number, sy: n
   const y = h.floor * sy;
   c.save();
   if (h.lit > 0) {
+    addLight(h.x + 0.5, h.floor - 2, 26, 0.24);
     const glow = c.createRadialGradient(x, y - 2 * sy, 0, x, y - 2 * sy, 14 * sx);
     glow.addColorStop(0, 'rgba(255,160,60,0.45)');
     glow.addColorStop(1, 'rgba(255,160,60,0)');
@@ -546,6 +548,7 @@ export function drawRoad(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
     if ((x - r.x0) % 34 === 12 && !onWork(store, x - 1, x + 2) && !homes.some((h) => x > h - 3 && x < h + 20) && grid.type[(r.floor - 9) * grid.width + x] === MAT.EMPTY) {
       const night = isNight(tick);
       if (night) {
+        addLight(x + 0.5, r.floor - 9, 17, 0.16);
         c.fillStyle = 'rgba(255,196,100,0.16)';
         c.beginPath();
         c.arc(x + 0.5, r.floor - 10.5, 6, 0, Math.PI * 2);
@@ -839,6 +842,7 @@ function timberSet(c: Ctx, x: number, top: number, high: number): void {
 
 /** A lamp hung from the roof, with its glow. */
 function lantern(c: Ctx, x: number, top: number, tick: number): void {
+  addLight(x + 0.5, top + 3.4, 14, 0.14);
   line(c, '#4b4f5a', 0.2, x + 0.5, top, x + 0.5, top + 2.4);
   dot(c, 'rgba(255,190,80,0.16)', x + 0.5, top + 3.4, 5.5);
   dot(c, 'rgba(255,200,90,0.3)', x + 0.5, top + 3.4, 2.4);
@@ -1030,6 +1034,7 @@ export function drawLamps(c: Ctx, grid: Grid, store: Store, sx: number, sy: numb
     box(c, '#2b2e36', x - 0.6, r.floor - 16.2, 2, 1.2);
     dot(c, 'rgba(255,226,140,0.18)', x + 0.4, r.floor - 14.4, 6);
     dot(c, '#ffe9a0', x + 0.4, r.floor - 14.4, 1);
+    addLight(x + 0.4, r.floor - 12, 28, 0.14, '255,226,140');
   }
   c.restore();
 }

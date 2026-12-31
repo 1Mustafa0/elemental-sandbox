@@ -3,6 +3,7 @@ import { MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 import { AGES, ageOf } from './techTree';
 import { isNight, type Store } from './humanTown';
+import { addLight } from './nightDraw';
 import { WORKS, type Work, type WorkKind } from './humanWorks';
 
 type Ctx = CanvasRenderingContext2D;
@@ -444,6 +445,7 @@ export function drawWorks(c: Ctx, grid: Grid, store: Store, tick: number, sx: nu
   const age = AGES.indexOf(ageOf(store));
   const iron = AGES.indexOf('Iron age');
   for (const w of store.works) {
+    if (w.done >= 1) addLight(w.x + WORKS[w.kind].wide / 2, w.floor - 4, 12, w.kind === 'smithy' || w.kind === 'potter' || w.kind === 'bakery' ? 0.2 : 0.06);
     if (age >= iron && w.done >= 1 && !w.hurt && GRAND[w.kind]) GRAND[w.kind]!(c, w.x, w.floor, WORKS[w.kind].wide, tick, age > iron);
     else one(c, grid, w, tick);
   }
