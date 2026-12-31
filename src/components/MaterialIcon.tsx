@@ -839,7 +839,14 @@ export const MaterialIcon: React.FC<MaterialIconProps> = ({
       // ======================== SPECIAL & EXOTIC ========================
       case MAT.LIGHTNING:
         return (
-          <path d="M27 7L13 26h10l-4 15 16-21H25z" fill="#fde047" stroke="#181a24" strokeWidth="2.2" strokeLinejoin="round" />
+          <g strokeLinejoin="round">
+            {/* a storm cloud letting go of a forked bolt */}
+            <path d="M12 22c-5 0-7-7-1-9 0-6 8-9 12-5 4-5 13-2 13 4 7 0 7 10 0 10z" fill="#64748b" stroke="#181a24" strokeWidth="2.2" />
+            <path d="M14 13c2-3 6-4 9-2M27 11c3-1 6 0 7 3" fill="none" stroke="#cbd5e1" strokeWidth="1.8" strokeLinecap="round" />
+            <path d="M24 19l-9 13h7l-5 13 17-18h-8l6-8z" fill="#fde047" stroke="#181a24" strokeWidth="2.2" />
+            <path d="M23 22l-5 8h6l-2 6" fill="none" stroke="#fffbea" strokeWidth="1.6" strokeLinecap="round" />
+            <path d="M31 29l5 5h-3l3 7" fill="none" stroke="#7dd3fc" strokeWidth="2" strokeLinecap="round" />
+          </g>
         );
       case MAT.MIMIC:
         return (

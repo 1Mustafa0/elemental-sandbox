@@ -82,6 +82,9 @@ export interface WorldSnapshot {
   entities: Entity[];
 }
 
+/** As many fish as one world keeps. */
+const MAX_FISH = 30;
+
 /** Air temperature right after a nuclear blast. */
 const FALLOUT_AIR_C = 250;
 
@@ -789,6 +792,31 @@ export class SandboxSimulation {
   private lastBoltTick = -99;
 
   /**
+   * Fish breed: two grown ones close together in open water now and then leave a fry, which grows
+   * up in half a minute. Crowded water, or a world already full of them, has no more.
+   */
+  private breedFish(): void {
+    const g = this.grid;
+    const wet = (x: number, y: number) => g.inBounds(x, y) && g.type[y * g.width + x] === MAT.WATER;
+    const fish = this.entities.filter((e) => e.kind === 'fish' && wet(Math.round(e.x), Math.round(e.y)));
+    for (const f of fish) if (f.radius < 2.4) f.radius = Math.min(2.4, f.radius + 0.035);
+    let count = this.entities.filter((e) => e.kind === 'fish').length;
+    for (const f of fish) {
+      if (count >= MAX_FISH) return;
+      if (f.radius < 2.4) continue;
+      const near = fish.filter((o) => o !== f && Math.hypot(o.x - f.x, o.y - f.y) < 16);
+      if (!near.some((o) => o.radius >= 2.4) || near.length > 6 || !this.rng.chance(0.02)) continue;
+      // room to swim: most of the water round about has to be open
+      let water = 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -4; dx <= 4; dx++) if (wet(Math.round(f.x) + dx, Math.round(f.y) + dy)) water++;
+      if (water < 20) continue;
+      this.spawnEntity('fish', f.x, f.y);
+      this.entities[this.entities.length - 1].radius = 1.1;
+      count++;
+    }
+  }
+
+  /**
    * Visible lightning strike: a forked, jagged bolt from the top of the sky down to the strike point,
    * drawn as fading tracers (blue glow + white core) plus a flash, sparks, shake and thunder.
    * Purely cosmetic (Math.random); the physical bolt is still spawned by the electronics solver.
@@ -816,6 +844,7 @@ export class SandboxSimulation {
     }
     const draw = (p: number[][], life: number, glowW: number, coreW: number) => {
       for (let i = 0; i < p.length - 1; i++) {
+        fx.spawnTracer(p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], life + 10, 0.16, 0.1, 0.34, glowW * 2.6);
         fx.spawnTracer(p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], life + 6, 0.35, 0.65, 1.0, glowW);
         fx.spawnTracer(p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], life, 0.95, 0.98, 1.0, coreW);
       }
@@ -836,8 +865,22 @@ export class SandboxSimulation {
         branch.push([bx, by]);
       }
       draw(branch, 13, 1.8, 0.6);
+      // and a twig off the branch
+      const from = branch[branch.length >> 1];
+      let tx = from[0];
+      let ty = from[1];
+      const twig: number[][] = [[tx, ty]];
+      for (let k = 0; k < 4; k++) {
+        tx -= dir * (0.5 + Math.random() * 2.5);
+        ty += 1 + Math.random() * 2.5;
+        if (ty >= cy) break;
+        twig.push([tx, ty]);
+      }
+      draw(twig, 9, 0.9, 0.35);
     }
     fx.spawnFlash(cx, cy, 20, 12, 0.6, 0.8, 1.0);
+    fx.spawnFlash(sx, sy, 34, 14, 0.45, 0.4, 0.85); // the cloud it leaps from
+    fx.spawnFlash(cx, cy, 7, 8, 1.0, 1.0, 1.0); // white heat where it lands
     for (let k = 0; k < 14; k++) {
       const a = Math.random() * Math.PI;
       const s = 0.8 + Math.random() * 2;
@@ -999,6 +1042,7 @@ export class SandboxSimulation {
     if (hiss > 0 && Math.random() < 0.15) sandboxAudio.playHiss();
     this.flowSounds();
     villageSounds(g, this.entities);
+    if (this.tickCount % 60 === 0) this.breedFish();
   }
 
   /**
