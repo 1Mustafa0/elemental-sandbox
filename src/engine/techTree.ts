@@ -15,7 +15,7 @@ export const RAWS: Raw[] = ['wood', 'stone', 'clay', 'coal', 'copper', 'iron'];
 export type TechId =
   | 'fire' | 'stonework' | 'baskets' | 'pottery' | 'charcoal'
   | 'farming' | 'herbs' | 'oven' | 'wheel' | 'props' | 'plough' | 'kiln' | 'bricks'
-  | 'copper' | 'iron' | 'ironplough' | 'steel' | 'bronze' | 'writing' | 'mining' | 'paving' | 'steam' | 'railway' | 'factory' | 'electricity' | 'drill' | 'medicine' | 'tractor';
+  | 'copper' | 'iron' | 'ironplough' | 'steel' | 'bronze' | 'writing' | 'mining' | 'forestry' | 'paving' | 'steam' | 'railway' | 'factory' | 'electricity' | 'drill' | 'medicine' | 'tractor';
 
 export type Age = 'Paleolithic' | 'Mesolithic' | 'Neolithic' | 'Copper age' | 'Bronze age' | 'Iron age' | 'Steam age' | 'Electric age';
 export const AGES: Age[] = ['Paleolithic', 'Mesolithic', 'Neolithic', 'Copper age', 'Bronze age', 'Iron age', 'Steam age', 'Electric age'];
@@ -63,6 +63,7 @@ export const TREE: Tech[] = [
   { id: 'bronze', ar: 'صب البرونز', age: 'Bronze age', name: 'Bronze casting', needs: ['copper'], cost: { copper: 4, coal: 4 }, gives: 'harder tools: bigger loads' },
   { id: 'writing', ar: 'الكتابة', age: 'Bronze age', name: 'Writing', needs: ['bronze'], cost: { clay: 4 }, gives: 'ideas come twice as fast' },
   { id: 'iron', ar: 'صهر الحديد', age: 'Iron age', name: 'Iron smelting', needs: ['bronze'], cost: { iron: 8, coal: 6 }, gives: 'iron tools: faster work' },
+  { id: 'forestry', ar: 'مزارع الأشجار', age: 'Iron age', name: 'Tree farming', needs: ['iron'], cost: { wood: 8 }, gives: 'wild trees are cleared; timber is grown on a farm' },
   { id: 'ironplough', ar: 'المحراث الحديدي', age: 'Iron age', name: 'Iron plough', needs: ['iron', 'plough'], cost: { iron: 4, wood: 4 }, gives: 'the richest harvests' },
   { id: 'steel', ar: 'الفولاذ', age: 'Iron age', name: 'Steel', needs: ['iron'], cost: { iron: 6, coal: 8 }, gives: 'the strongest tools' },
   { id: 'steam', ar: 'المحرك البخاري', age: 'Steam age', name: 'Steam engine', needs: ['steel'], cost: { iron: 8, coal: 10 }, gives: 'an engine at the mine: far bigger baskets' },
@@ -96,7 +97,7 @@ export const has = (store: Store, id: TechId): boolean => !!store.tech?.includes
 export const known = (store: Store, ...ids: TechId[]): number => ids.filter((id) => has(store, id)).length;
 export const openSteps = (store: Store): Tech[] => open(store);
 /** Side branches: worth having, but no age waits on them. */
-const SIDE_BRANCHES: ReadonlySet<TechId> = new Set(['herbs', 'oven', 'paving', 'plough', 'props', 'bricks', 'ironplough']);
+const SIDE_BRANCHES: ReadonlySet<TechId> = new Set(['herbs', 'oven', 'paving', 'plough', 'props', 'bricks', 'ironplough', 'forestry']);
 /** The step that opens a new age waits until the ages before it are finished. */
 const ready = (store: Store, t: Tech): boolean =>
   !Object.values(AGE_INFO).some((a) => a.opens === t.id) ||

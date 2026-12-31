@@ -10,6 +10,8 @@ const MILL_WIDE = 11;
 import { undermined } from './humanCollapse';
 import type { Store } from './humanTown';
 import { has, type TechId } from './techTree';
+import { findGrove } from './forestry';
+import { canWalk } from './humanGround';
 
 export type WorkKind = 'tent' | 'rack' | 'healer' | 'granary' | 'potter' | 'bakery' | 'market' | 'smithy' | 'school' | 'tower' | 'factory';
 
@@ -86,7 +88,28 @@ function taken(store: Store, people: Entity[]): Array<[number, number]> {
   if (store.hearth) out.push([store.hearth.x - 4, store.hearth.x + 4]);
   for (const g of store.graves ?? []) out.push([g.x - 2, g.x + 3]);
   if (store.cemetery) out.push([store.cemetery.x - 2, store.cemetery.x + store.cemetery.wide + 2]);
+  if (store.grove) out.push([store.grove.x - 2, store.grove.x + store.grove.wide + 2]);
   return out;
+}
+
+/** Once tree farming is known, ground is set apart for it and the old stumps are let die. */
+export function claimGrove(store: Store, grid: Grid, people: Entity[]): void {
+  if (store.grove || !has(store, 'forestry') || !people.length) return;
+  // the land is searched now and then, not every half second
+  if ((store.groveBeat = ((store.groveBeat ?? 0) + 1) % 40) !== 1) return;
+  const busy = taken(store, people);
+  for (const w of store.works ?? []) busy.push([w.x - 2, w.x + WORKS[w.kind].wide + 2]);
+  if (store.mine) busy.push([store.mine.x0 - 14, store.mine.x1 + 2]);
+  for (const o of store.bores ?? []) busy.push([Math.min(o.x, o.x + o.dir * o.floors.length) - 8, Math.max(o.x, o.x + o.dir * o.floors.length) + 8]);
+  for (const [from, to] of store.ponds ?? []) busy.push([from - 2, to + 2]);
+  const at = people.map((e) => e.body!.home ?? Math.round(e.body!.pts[2].x));
+  const centre = Math.round(at.reduce((n, v) => n + v, 0) / at.length);
+  const floor = Math.round(people.reduce((n, e) => n + e.body!.pts[2].y + 6, 0) / people.length);
+  const walker = people.find((e) => e.body!.size === undefined) ?? people[0];
+  const from = Math.round(walker.body!.pts[2].x);
+  const y = Math.round(walker.body!.pts[2].y);
+  store.grove = findGrove(grid, busy, centre, floor, (to) => canWalk(grid, from, to, y));
+  if (store.grove) store.stumps = [];
 }
 
 /** Open, level, solid ground of this width, nearest the middle of the village. */

@@ -15,6 +15,7 @@ import { CART_COST, canRig, cartReady, railSite } from './mineCart';
 import { face, inMine, incline, mineHead, piled, porterLoad } from './humanDig';
 import { farmWork, millDone } from './humanFarm';
 import { fishBank, fishable, fruitTree } from './forage';
+import { grown, heightAt, wildTree } from './forestry';
 import { foot, isWild, levelPlot } from './frontier';
 import { mendJob } from './humanCollapse';
 import { onWork, wantsWork } from './humanWorks';
@@ -380,6 +381,22 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
     }
   }
   b.supplying = undefined;
+  // the tree farm: empty places are planted, the wild woods cleared and the grown trees felled
+  const farm = store.grove;
+  if (farm && (b.job === 'gatherer' || b.job === 'builder') && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && (b.tired ?? 0) <= 60) {
+    const bare = farm.spots.find((s) => !heightAt(grid, farm, s));
+    if (bare !== undefined && !people.some((e) => e.id !== ent.id && e.body?.goal === 'forest') && canWalk(grid, x, bare - 2, y) && pick('forest', bare - 2)) return;
+    // one person at a time goes felling
+    if (built && !people.some((e) => e.id !== ent.id && e.body?.goal === 'mine' && e.body.seeking === 'wood')) {
+      let tree = wildTree(grid, store, x, (i) => isTimber(grid, i) && canWalk(grid, x, i % grid.width, y));
+      const ripeOne = farm.spots.find((s) => grown(grid, farm, s));
+      if (tree < 0 && ripeOne !== undefined && (store.logs ?? 0) < 8) tree = ripeOne;
+      if (tree >= 0 && canWalk(grid, x, tree, y)) {
+        b.seeking = 'wood';
+        if (pick('mine', tree)) return;
+      }
+    }
+  }
   // digging: the step wanted next needs ore, and none lies open, so it has to be cut for
   if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 2) {
     const ore = openSteps(store).some((t) => ORES.some((r) => short(store, t, r) > (store.pile?.[r] ?? 0) && seek(grid, x, y, skip, open(isSeam(r)), grid.width) < 0));
@@ -537,6 +554,7 @@ export function grading(grid: Grid, store: Store, people: Entity[], x: number, y
     for (const w of store.works ?? []) keep.push({ from: w.x - 1, to: w.x + 18, level: w.floor });
     for (const g of store.graves ?? []) keep.push({ from: g.x - 2, to: g.x + 2, level: g.floor });
     if (store.cemetery) keep.push({ from: store.cemetery.x - 1, to: store.cemetery.x + store.cemetery.wide, level: store.cemetery.floor });
+    if (store.grove) keep.push({ from: store.grove.x - 1, to: store.grove.x + store.grove.wide, level: store.grove.floor });
     if (store.field) keep.push({ from: store.field.x - 1, to: store.field.x + 30, level: store.field.floor });
     return { ground: { from: road.x0, to: road.x1, level: road.floor }, keep };
   }
@@ -561,6 +579,7 @@ export function grading(grid: Grid, store: Store, people: Entity[], x: number, y
   for (const w of store.works ?? []) keep.push({ from: w.x - 1, to: w.x + 18, level: floorOf(grid, w.x, y - 8) });
   for (const g of store.graves ?? []) keep.push({ from: g.x - 2, to: g.x + 2, level: floorOf(grid, g.x, y - 8) });
   if (store.cemetery) keep.push({ from: store.cemetery.x - 1, to: store.cemetery.x + store.cemetery.wide, level: store.cemetery.floor });
+    if (store.grove) keep.push({ from: store.grove.x - 1, to: store.grove.x + store.grove.wide, level: store.grove.floor });
   if (store.field) keep.push({ from: store.field.x - 1, to: store.field.x + 30, level: floorOf(grid, store.field.x, y - 8) });
   // a gallery mouth opens on the ground as it was found
   for (const o of store.bores ?? []) keep.push({ from: Math.min(o.x, o.x + o.dir * o.floors.length), to: Math.max(o.x, o.x + o.dir * o.floors.length), level: o.base });

@@ -57,7 +57,8 @@ export function fellTree(grid: Grid, rng: XorShift32, start: number): number {
   const cells = new Map<number, number>(old?.cells);
   for (const i of shape) cells.set(i, grid.seed[i]);
   store.stumps = (store.stumps ?? []).filter((s) => s !== old);
-  store.stumps.push({ x: cx, wait: REGROW_WAIT, cells: [...cells].sort((p, q) => q[0] - p[0]) });
+  // once timber is farmed, a felled tree is not left to shoot again
+  if (!store.grove) store.stumps.push({ x: cx, wait: REGROW_WAIT, cells: [...cells].sort((p, q) => q[0] - p[0]) });
   for (const i of found) {
     grid.eraseCell(i % w, (i / w) | 0);
     grid.wakeCell(i % w, (i / w) | 0);

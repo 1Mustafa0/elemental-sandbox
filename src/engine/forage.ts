@@ -6,6 +6,7 @@ import { MAT, type Entity } from '../types/sandbox';
 import type { Grid } from './grid';
 import { storeOf } from './humanTown';
 import { DAY_TICKS } from './dayTicks';
+import { young } from './forestry';
 
 /** How long a picked tree takes to bear again. */
 const RIPENS = DAY_TICKS / 2;
@@ -45,6 +46,8 @@ const KEPT = 2;
 /** Whether the tree at column x is one of the last few, to be picked and not felled. */
 export function spared(grid: Grid, x: number): boolean {
   const store = storeOf(grid);
+  // with a tree farm every wild tree is for felling, and only the farm's young ones are left
+  if (store.grove) return young(grid, store.grove, x) ?? false;
   // a village short of timber takes what there is
   if (!store.roofed || (store.wood ?? 0) + (store.logs ?? 0) < 12) return false;
   const trees = orchard(grid);

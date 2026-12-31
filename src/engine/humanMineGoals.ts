@@ -134,7 +134,7 @@ export function miningGoals(task: Task): Outcome | undefined {
     const raw = (b.seeking ?? 'wood') as Raw;
     const want = raw === 'wood' ? isTimber : open(raw === 'stone' ? isRock : isSeam(raw));
     const pile = storeOf(grid);
-    if (raw === 'wood' && (pile.logs ?? 0) >= 2 && Math.abs(x - (pile.logAt ?? -99)) <= 6) {
+    if (raw === 'wood' && (pile.logs ?? 0) >= 2 && Math.abs(x - (pile.logAt ?? -99)) <= 6 && Math.abs(b.to - (pile.logAt ?? -99)) <= 8) {
       // cut timber is shouldered and carried to the camp
       const n = Math.min(pile.logs!, 2 + (b.metal ?? 0) + 3 * known(pile, 'wheel'));
       pile.logs! -= n;

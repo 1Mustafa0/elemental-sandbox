@@ -7,6 +7,7 @@ import { isTinder } from './humanGround';
 import { layPlank, nextPlank, storeOf } from './humanTown';
 import { mendJob, mendStroke } from './humanCollapse';
 import { onSite, wantsWork } from './humanWorks';
+import { heightAt, plantSapling } from './forestry';
 import { orderStroke } from './humanChief';
 
 export function buildingGoals(task: Task): Outcome | undefined {
@@ -14,6 +15,21 @@ export function buildingGoals(task: Task): Outcome | undefined {
   if (goal === 'raise') {
     if (!storeOf(grid).works?.some((w) => wantsWork(w) && onSite(w, b.to))) b.goal = undefined;
     else b.act = 'work';
+    return 'stay';
+  }
+  if (goal === 'forest') {
+    const farm = storeOf(grid).grove;
+    const spot = farm?.spots.find((s) => Math.abs(s - 2 - b.to) <= 1);
+    if (!farm || spot === undefined || heightAt(grid, farm, spot)) {
+      b.goal = undefined;
+      return 'stay';
+    }
+    b.act = 'work';
+    if (beat % workBeat(b, 'green', 24) === 0) {
+      plantSapling(grid, rng, farm, spot);
+      practise(b, 'green', 0.2);
+      b.goal = undefined;
+    }
     return 'stay';
   }
   if (goal === 'order') {

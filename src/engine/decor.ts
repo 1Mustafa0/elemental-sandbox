@@ -462,6 +462,25 @@ export function drawHearth(c: Ctx, store: Store, tick: number, sx: number, sy: n
 }
 
 /** A headstone over a mound of fresh earth, with a flower left on it. */
+/** The tree farm: a low rail fence, a stake at each planting place and a sign. */
+export function drawGrove(ctx: CanvasRenderingContext2D, store: Pick<Store, 'grove'>, sx: number, sy: number): void {
+  const g = store.grove;
+  if (!g) return;
+  ctx.save();
+  ctx.scale(sx, sy);
+  const f = g.floor;
+  ctx.fillStyle = '#8b6a45';
+  for (let x = g.x; x <= g.x + g.wide; x += 3.5) ctx.fillRect(x, f - 2.4, 0.5, 2.4);
+  ctx.fillRect(g.x, f - 1.9, g.wide, 0.35);
+  // each sapling is tied to a stake
+  for (const s of g.spots) ctx.fillRect(s - 0.9, f - 4, 0.35, 4);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 2.6px sans-serif';
+  ctx.fillStyle = 'rgba(255,244,214,0.92)';
+  ctx.fillText('مزرعة الشجر', g.x + g.wide / 2, f + 4);
+  ctx.restore();
+}
+
 export function drawGraves(ctx: CanvasRenderingContext2D, grid: Grid, store: Pick<Store, 'graves' | 'cemetery'>, sx: number, sy: number): void {
   const c = store.cemetery;
   if (c) {

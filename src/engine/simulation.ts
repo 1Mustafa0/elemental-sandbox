@@ -5,7 +5,7 @@ import { drawFarm, drawWheat } from './farmDraw';
 import { drawRopes } from './ropeDraw';
 import { addLight, drawNight } from './nightDraw';
 import { cartStep, drawMineCarts } from './mineCart';
-import { drawRoad, drawLamps, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawBores, drawFruit, drawOrePile, drawMine, drawGraves, drawHouses, drawMill, drawHearth } from './decor';
+import { drawRoad, drawLamps, drawEngine, drawTrain, drawStation, drawFeast, drawCarpentry, drawLogPile, drawDig, drawBores, drawFruit, drawOrePile, drawMine, drawGraves, drawGrove, drawHouses, drawMill, drawHearth } from './decor';
 import { Sky, WeatherMode, climate, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawSky } from './weatherDraw';
 import { drawCreature } from './creatureRender';
@@ -1529,6 +1529,7 @@ export class SandboxSimulation {
       drawStation(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawWorks(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawHouses(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
+      drawGrove(ctx, storeOf(this.grid), scaleX, scaleY);
       drawGraves(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawMine(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawDig(ctx, this.grid, this.tickCount, scaleX, scaleY);

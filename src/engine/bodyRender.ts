@@ -535,7 +535,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
     // which tool's workmanship it is, and what it looks like in use
     const [made, shape]: [Tool | undefined, ToolShape] =
       job === 'dig' || job === 'grade' ? ['shovel', 'shovel']
-      : job === 'farm' || job === 'plant' || job === 'clear' || job === 'sow' ? ['hoe', 'hoe']
+      : job === 'farm' || job === 'plant' || job === 'forest' || job === 'clear' || job === 'sow' ? ['hoe', 'hoe']
       : job === 'reap' || job === 'harvest' ? ['hoe', 'sickle']
       : job === 'mine' || job === 'tunnel' || job === 'bore' ? ['pick', 'pick']
       : job === 'wood' ? (b.quarry ? ['pick', 'pick'] : ['axe', 'axe'])

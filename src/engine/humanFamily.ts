@@ -13,6 +13,8 @@ import { invent, WELL_SPRING, WELL_DEPTH } from './humanInvent';
 import { ELDER_AGE, lifespan, note, personName } from './humanCivic';
 import { collapse } from './humanCollapse';
 import { ageOrders } from './humanChief';
+import { claimGrove } from './humanWorks';
+import { growGrove } from './forestry';
 
 /**
  * What concerns the village as a whole: raising the alarm when something threatens the houses,
@@ -162,6 +164,8 @@ export function villageStep(
   store.need = townNeed(grid, people);
   civicStep(entities, grid, tick);
   regrow(grid, rng);
+  claimGrove(store, grid, people);
+  growGrove(grid, rng);
   ageOrders(grid);
   for (const text of collapse(entities, grid, rng)) note(store, tick, `🏚️ ${text}`);
   store.x = -1;

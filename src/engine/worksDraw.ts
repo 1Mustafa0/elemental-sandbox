@@ -344,18 +344,49 @@ const awning = (c: Ctx, x: number, y: number, w: number, colour: string) => {
  * taken for somebody's house.
  */
 const GRAND: Partial<Record<WorkKind, Grand>> = {
-  // a flat white hospital with a great red cross on its roof
+  // a white hospital: two wards of tall windows either side of a raised middle that carries the
+  // red cross, a canopy over glass doors, and a red lamp that burns all night
   healer(c, x, f, w, tick, steam) {
-    const h = steam ? 13 : 11;
-    walls(c, '#eef1f4', x, f, w, h);
-    box(c, '#c3ccd6', x - 0.6, f - h - 1, w + 1.2, 1.2);
-    for (let wx = x + 1; wx + 2.4 < x + w; wx += 3.6) box(c, isNight(tick) ? '#ffd27a' : '#7fb8e0', wx, f - h + 1.4, 2.4, 2.8);
-    box(c, '#d8402f', x, f - 7, w, 0.7);
-    box(c, '#7fb8e0', x + w / 2 - 2.5, f - 5.6, 5, 5.6);
-    line(c, '#eef1f4', 0.3, x + w / 2, f - 5.6, x + w / 2, f);
-    dot(c, '#ffffff', x + w / 2, f - h - 4.6, 3.6);
-    box(c, '#d8402f', x + w / 2 - 0.8, f - h - 7.2, 1.6, 5.2);
-    box(c, '#d8402f', x + w / 2 - 2.6, f - h - 5.4, 5.2, 1.6);
+    const lit = isNight(tick);
+    const h = steam ? 14 : 11.5;
+    const mid = x + w / 2;
+    walls(c, '#f3f1ea', x - 1, f, w + 2, h);
+    box(c, '#b9c2cc', x - 1.6, f - h - 0.9, w + 3.2, 1); // parapet
+    box(c, '#b9c2cc', x - 1, f - h / 2 - 0.5, w + 2, 0.45); // the line between floors
+    box(c, '#9aa3ae', x - 1.4, f - 0.9, w + 2.8, 0.9); // plinth
+    const window = (wx: number, wy: number, tall: number) => {
+      box(c, '#5f7f9c', wx - 0.25, wy - 0.25, 2.3, tall + 0.5);
+      box(c, lit ? '#ffd98a' : '#9fd2ee', wx, wy, 1.8, tall);
+      box(c, '#f3f1ea', wx + 0.8, wy, 0.2, tall);
+      box(c, '#b9c2cc', wx - 0.45, wy + tall + 0.25, 2.7, 0.35);
+    };
+    for (const wx of [x, x + w - 1.8]) {
+      window(wx, f - h + 1.3, 2.8);
+      window(wx, f - 4.6, 2.8);
+    }
+    // the middle stands a little proud and higher than the wards
+    box(c, '#ffffff', mid - 3.6, f - h - 3.2, 7.2, h + 2.3);
+    box(c, '#dfe3e8', mid + 2.9, f - h - 3.2, 0.7, h + 2.3);
+    poly(c, '#c0463a', mid - 4.2, f - h - 3.2, mid, f - h - 6, mid + 4.2, f - h - 3.2);
+    dot(c, '#ffffff', mid, f - h - 0.6, 2.3);
+    box(c, '#d8402f', mid - 0.55, f - h - 2.4, 1.1, 3.6);
+    box(c, '#d8402f', mid - 1.8, f - h - 1.15, 3.6, 1.1);
+    if (steam) for (const wx of [mid - 2.6, mid + 0.8]) window(wx, f - 9.2, 2);
+    // the way in
+    box(c, '#2f6f5e', mid - 3.4, f - 6.4, 6.8, 0.9);
+    for (const px of [mid - 3, mid + 2.6]) box(c, '#8b929c', px, f - 5.5, 0.4, 4.6);
+    box(c, '#5f7f9c', mid - 2.2, f - 5.3, 4.4, 4.4);
+    box(c, lit ? '#ffe6ac' : '#b7def2', mid - 1.9, f - 5, 3.8, 4.1);
+    box(c, '#5f7f9c', mid - 0.12, f - 5, 0.24, 4.1);
+    box(c, '#c9ced6', mid - 3.2, f - 0.9, 6.4, 0.45);
+    box(c, '#c9ced6', mid - 3.8, f - 0.45, 7.6, 0.45);
+    if (lit) dot(c, 'rgba(255,90,80,0.28)', mid, f - 7.4, 2.2);
+    dot(c, lit ? '#ff6a5a' : '#c0463a', mid, f - 7.4, 0.6);
+    // clipped shrubs at the corners
+    for (const bx of [x - 1.9, x + w + 1.9]) {
+      dot(c, '#3f8a4a', bx, f - 1.2, 1.3);
+      dot(c, '#57a760', bx - 0.3, f - 1.6, 0.6);
+    }
   },
   // a round brick kiln with its chimney, and the jars set out beside it
   potter(c, x, f, w, tick) {
@@ -452,7 +483,9 @@ export function drawWorks(c: Ctx, grid: Grid, store: Store, tick: number, sx: nu
   // names under their feet, dropped a line where neighbours would run into each other
   const ends = [-Infinity, -Infinity, -Infinity];
   for (const w of [...store.works].sort((p, q) => p.x + WORKS[p.kind].wide / 2 - q.x - WORKS[q.kind].wide / 2)) {
-    const { ar, wide } = WORKS[w.kind];
+    const { wide } = WORKS[w.kind];
+    // from the iron age the healer's hut is a hospital, and is called one
+    const ar = w.kind === 'healer' && age >= iron && w.done >= 1 ? 'المستشفى' : WORKS[w.kind].ar;
     const mid = w.x + wide / 2;
     const half = c.measureText(ar).width / 2;
     let row = ends.findIndex((end) => mid - half > end + 1);

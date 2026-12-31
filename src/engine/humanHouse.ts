@@ -130,6 +130,8 @@ export function buildingPlot(grid: Grid, x: number, y: number, wide = WIDE, tall
   if (floor < tall + 2 || reserved(grid, x, x + wide)) return -1;
   const rest = storeOf(grid).cemetery;
   if (rest && x - yard < rest.x + rest.wide + 2 && x + wide + yard > rest.x - 2) return -1;
+  const farm = storeOf(grid).grove;
+  if (farm && x - yard < farm.x + farm.wide + 2 && x + wide + yard > farm.x - 2) return -1;
   if (storeOf(grid).graves?.some((g) => g.x > x - yard - 3 && g.x < x + wide + yard + 3)) return -1;
   // never on a bridge: there is nothing under the planks
   for (let cx = Math.max(0, x - yard); cx <= Math.min(grid.width - 1, x + wide + yard); cx++) {
