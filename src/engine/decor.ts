@@ -805,6 +805,14 @@ export function drawMine(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
   c.save();
   c.scale(sx, sy);
   const { x0, x1, floor } = m;
+  // inside the mountain it is dark rock behind, held by timber sets, as in any gallery
+  for (let x = x0; x < x1; x++) {
+    let roof = floor - 1;
+    while (roof > floor - 40 && roof >= 0 && grid.type[roof * grid.width + x] === MAT.EMPTY) roof--;
+    if (roof <= floor - 40 || roof < 0) continue;
+    for (let y = roof + 1; y < floor; y++) box(c, (x * 5 + y * 3) % 13 === 0 ? '#3a2c30' : (x + y * 7) % 9 === 0 ? '#22181a' : '#2a1e1f', x, y, 1.05, 1.05);
+    if ((x - x0) % 9 === 2 && x > x0 + 6) timberSet(c, x, roof + 1, floor - roof - 1);
+  }
   for (let x = x0; x < x1; x += 2) box(c, '#6b4a2e', x, floor - 0.2, 0.9, 0.5);
   line(c, '#b9bec9', 0.25, x0, floor - 0.35, x1, floor - 0.35);
   // the portal
@@ -814,15 +822,36 @@ export function drawMine(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
   const span = Math.max(1, x1 - x0 - 14);
   const t = (tick % 1200) / 600;
   const at = x0 + 4 + span * (t < 1 ? t : 2 - t);
-  box(c, '#4b4f5a', at, floor - 3.2, 4.4, 2.2);
-  box(c, '#8d8891', at + 0.5, floor - 3.9, 3.4, 0.8);
-  dot(c, '#22252c', at + 1, floor - 0.8, 0.6);
-  dot(c, '#22252c', at + 3.4, floor - 0.8, 0.6);
-  for (let x = x0 + 10; x < x1; x += 16) {
-    dot(c, 'rgba(255,200,90,0.22)', x, floor - 12, 3.4);
-    dot(c, tick % 50 < 25 ? '#ffd166' : '#ffe29a', x, floor - 12, 0.8);
-  }
+  oreTub(c, at, floor);
+  for (let x = x0 + 16; x < x1; x += 18) lantern(c, x, floor - 15.4, tick);
   c.restore();
+}
+
+/** A set of timber: a post against the wall and a braced cap under the roof. */
+function timberSet(c: Ctx, x: number, top: number, high: number): void {
+  box(c, '#8a6239', x, top, 1.2, high);
+  box(c, '#6b4a2e', x + 0.8, top, 0.4, high);
+  box(c, '#a87b47', x - 2, top, 5.2, 1.2);
+  const brace = Math.min(4, high / 2);
+  line(c, '#8a6239', 0.5, x + 1, top + brace, x + 3, top + 1.2);
+  line(c, '#8a6239', 0.5, x + 0.2, top + brace, x - 1.8, top + 1.2);
+}
+
+/** A lamp hung from the roof, with its glow. */
+function lantern(c: Ctx, x: number, top: number, tick: number): void {
+  line(c, '#4b4f5a', 0.2, x + 0.5, top, x + 0.5, top + 2.4);
+  dot(c, 'rgba(255,190,80,0.16)', x + 0.5, top + 3.4, 5.5);
+  dot(c, 'rgba(255,200,90,0.3)', x + 0.5, top + 3.4, 2.4);
+  box(c, '#2b2e36', x - 0.2, top + 2.4, 1.4, 1.9);
+  box(c, tick % 50 < 25 ? '#ffd166' : '#ffe29a', x + 0.1, top + 2.8, 0.8, 1.2);
+}
+
+/** A tub of ore on the rails. */
+function oreTub(c: Ctx, x: number, floor: number): void {
+  box(c, '#4b4f5a', x, floor - 3.2, 4.4, 2.2);
+  box(c, '#8d8891', x + 0.5, floor - 3.9, 3.4, 0.8);
+  dot(c, '#22252c', x + 1, floor - 0.8, 0.6);
+  dot(c, '#22252c', x + 3.4, floor - 0.8, 0.6);
 }
 
 /** Galleries in drawn rock: dark behind, timber sets, lamps, and a track along the floor. */
@@ -840,24 +869,17 @@ export function drawBores(c: Ctx, grid: Grid, store: Store, tick: number, sx: nu
       while (roof < floor && open(x, roof)) roof++;
       for (let y = roof; y < floor; y++) if (open(x, y)) box(c, (x * 5 + y * 3) % 13 === 0 ? '#3a2c30' : (x + y * 7) % 9 === 0 ? '#22181a' : '#2a1e1f', x, y, 1.05, 1.05);
       const top = floor - BORE_HIGH;
-      if (k % 9 === 2) {
-        // a set of timber: a post against the wall and a cap under the roof
-        box(c, '#8a6239', x, top, 1.2, BORE_HIGH);
-        box(c, '#6b4a2e', x + 0.8, top, 0.4, BORE_HIGH);
-        box(c, '#a87b47', x - 2, top, 5.2, 1.2);
-        line(c, '#8a6239', 0.5, x + 1, top + 4, x + 3, top + 1.2);
-        line(c, '#8a6239', 0.5, x + 0.2, top + 4, x - 1.8, top + 1.2);
-      }
-      if (k % 18 === 11) {
-        line(c, '#4b4f5a', 0.2, x + 0.5, top, x + 0.5, top + 2.4);
-        dot(c, 'rgba(255,190,80,0.16)', x + 0.5, top + 3.4, 5.5);
-        dot(c, 'rgba(255,200,90,0.3)', x + 0.5, top + 3.4, 2.4);
-        box(c, '#2b2e36', x - 0.2, top + 2.4, 1.4, 1.9);
-        box(c, tick % 50 < 25 ? '#ffd166' : '#ffe29a', x + 0.1, top + 2.8, 0.8, 1.2);
-      }
+      if (k % 9 === 2) timberSet(c, x, top, BORE_HIGH);
+      if (k % 18 === 11) lantern(c, x, top, tick);
       if (k % 2 === 0) box(c, '#6b4a2e', x, floor - 0.25, 1, 0.55);
       box(c, '#b9bec9', x, floor - 0.45, 1.05, 0.22);
     });
+    // a tub runs to and fro along a gallery long enough to need one
+    if (bore.floors.length > 14) {
+      const t = (tick % 1200) / 600;
+      const k = Math.round(2 + (bore.floors.length - 8) * (t < 1 ? t : 2 - t));
+      oreTub(c, bore.x + bore.dir * k - 2, bore.floors[k]);
+    }
     // the timbered mouth
     const mouth = bore.x - (bore.dir > 0 ? 1.4 : -1);
     if (bore.floors.length) {
@@ -885,17 +907,29 @@ export function drawFruit(c: Ctx, grid: Grid, sx: number, sy: number): void {
 }
 
 /** The cut-away mine reads as dark rock behind, held up by timber, not as open sky. */
-export function drawDig(c: Ctx, grid: Grid, sx: number, sy: number): void {
+export function drawDig(c: Ctx, grid: Grid, tick: number, sx: number, sy: number): void {
   const cut = incline(grid);
   if (!cut) return;
   c.save();
   c.scale(sx, sy);
+  const open = (x: number, y: number): boolean => y < grid.height && grid.type[y * grid.width + x] === MAT.EMPTY;
   for (let k = 0; k < cut.long; k++) {
     const x = cut.x + k;
     for (let y = cut.floor; y < Math.min(grid.height, cut.floor + depthAt(k)); y++) {
-      if (grid.type[y * grid.width + x] !== MAT.EMPTY) continue;
-      box(c, k % 9 === 4 ? 'rgba(122,86,50,0.85)' : (x * 5 + y * 3) % 11 ? '#2a1e1c' : '#35272a', x, y, 1.05, 1.05);
+      if (!open(x, y)) continue;
+      box(c, (x * 5 + y * 3) % 13 === 0 ? '#3a2c30' : (x + y * 7) % 9 === 0 ? '#22181a' : '#2a1e1f', x, y, 1.05, 1.05);
     }
+  }
+  // the same timber, lamps and rails as any gallery, as far as it has been cut
+  for (let k = 0; k < cut.long; k++) {
+    const x = cut.x + k;
+    const deep = depthAt(k);
+    const floor = cut.floor + deep;
+    if (!open(x, floor - 1)) continue;
+    if (deep >= 6 && k % 9 === 2) timberSet(c, x, cut.floor, deep);
+    if (deep >= 9 && k % 18 === 11) lantern(c, x, cut.floor, tick);
+    if (k % 2 === 0) box(c, '#6b4a2e', x, floor - 0.25, 1, 0.55);
+    box(c, '#b9bec9', x, floor - 0.45, 1.05, 0.22);
   }
   c.restore();
 }

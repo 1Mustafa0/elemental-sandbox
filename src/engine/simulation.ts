@@ -1528,7 +1528,7 @@ export class SandboxSimulation {
       drawHouses(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
       drawGraves(ctx, storeOf(this.grid), scaleX, scaleY);
       drawMine(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
-      drawDig(ctx, this.grid, scaleX, scaleY);
+      drawDig(ctx, this.grid, this.tickCount, scaleX, scaleY);
       drawBores(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawOrePile(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);
       drawLogPile(ctx, this.grid, storeOf(this.grid), scaleX, scaleY);

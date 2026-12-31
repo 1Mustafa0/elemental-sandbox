@@ -324,47 +324,116 @@ function one(c: Ctx, grid: Grid, w: Work, tick: number): void {
 }
 
 /** From the iron age the village rebuilds its public houses in two floors, with steam in three. */
-const TALL: Partial<Record<WorkKind, { sign: string; trim: string }>> = {
-  healer: { sign: '✚', trim: '#d8402f' },
-  potter: { sign: '🏺', trim: '#c7784f' },
-  bakery: { sign: '🍞', trim: '#d9a94a' },
-  market: { sign: '⚖', trim: '#3f7d6b' },
-  smithy: { sign: '⚒', trim: '#4b4f5a' },
-  school: { sign: '📖', trim: '#35699c' },
+type Grand = (c: Ctx, x: number, f: number, w: number, tick: number, steam: boolean) => void;
+
+const chimney = (c: Ctx, x: number, top: number, tall: number, tick: number) => {
+  box(c, '#8a4a3c', x, top - tall, 2.2, tall);
+  box(c, '#5f342a', x - 0.3, top - tall - 0.7, 2.8, 0.9);
+  smoke(c, x + 1, top - tall - 1.5, tick);
+};
+const awning = (c: Ctx, x: number, y: number, w: number, colour: string) => {
+  for (let k = 0; k < w; k += 2) {
+    box(c, k % 4 ? '#f4ead2' : colour, x + k, y, Math.min(2, w - k), 2);
+    dot(c, k % 4 ? '#f4ead2' : colour, x + k + 1, y + 2, 0.9);
+  }
 };
 
-function tall(c: Ctx, kind: WorkKind, x: number, f: number, tick: number, steam: boolean): void {
-  const wide = WORKS[kind].wide;
-  const { sign, trim } = TALL[kind]!;
-  const floors = steam ? 3 : 2;
-  const top = f - floors * 7;
-  walls(c, steam ? '#a5513e' : '#b3b0ba', x, f, wide, floors * 7, steam ? '#7c382c' : '#8d8a96');
-  for (let n = 1; n < floors; n++) {
-    box(c, '#d8cfbc', x - 0.5, f - n * 7 - 0.5, wide + 1, 0.8);
-    for (let wx = x + 1.5; wx + 2.5 < x + wide; wx += 4) {
-      box(c, '#efe6d0', wx - 0.3, f - n * 7 - 5.8, 3.1, 4.6);
-      box(c, isNight(tick) ? '#ffd27a' : '#8fb4cf', wx, f - n * 7 - 5.5, 2.5, 4);
-      box(c, '#efe6d0', wx, f - n * 7 - 3.6, 2.5, 0.3);
+/**
+ * From the iron age on each public building has a shape of its own, so that none of them can be
+ * taken for somebody's house.
+ */
+const GRAND: Partial<Record<WorkKind, Grand>> = {
+  // a flat white hospital with a great red cross on its roof
+  healer(c, x, f, w, tick, steam) {
+    const h = steam ? 13 : 11;
+    walls(c, '#eef1f4', x, f, w, h);
+    box(c, '#c3ccd6', x - 0.6, f - h - 1, w + 1.2, 1.2);
+    for (let wx = x + 1; wx + 2.4 < x + w; wx += 3.6) box(c, isNight(tick) ? '#ffd27a' : '#7fb8e0', wx, f - h + 1.4, 2.4, 2.8);
+    box(c, '#d8402f', x, f - 7, w, 0.7);
+    box(c, '#7fb8e0', x + w / 2 - 2.5, f - 5.6, 5, 5.6);
+    line(c, '#eef1f4', 0.3, x + w / 2, f - 5.6, x + w / 2, f);
+    dot(c, '#ffffff', x + w / 2, f - h - 4.6, 3.6);
+    box(c, '#d8402f', x + w / 2 - 0.8, f - h - 7.2, 1.6, 5.2);
+    box(c, '#d8402f', x + w / 2 - 2.6, f - h - 5.4, 5.2, 1.6);
+  },
+  // a round brick kiln with its chimney, and the jars set out beside it
+  potter(c, x, f, w, tick) {
+    chimney(c, x + 4, f - 8, 9, tick);
+    poly(c, '#b8643f', x, f, x, f - 6, x + 1.4, f - 9.4, x + 5, f - 11, x + 8.6, f - 9.4, x + 10, f - 6, x + 10, f);
+    for (let r = 2; r < 10; r += 2) line(c, '#8f4a2e', 0.25, x + 0.4, f - r, x + 9.6, f - r);
+    dot(c, '#2b1c14', x + 5, f - 3, 2.2);
+    dot(c, '#ff8a2a', x + 5, f - 2.6, 1.3 + Math.sin(tick / 7) * 0.2);
+    for (const [dx, r] of [[11.6, 1.5], [13.2, 1], [12.4, 0.9]] as const) {
+      const dy = r === 0.9 ? 3.6 : r;
+      dot(c, '#c7784f', x + dx, f - dy, r);
+      box(c, '#8f4a2e', x + dx - r * 0.4, f - dy - r - 0.5, r * 0.8, 0.7);
     }
-  }
-  // the ground floor: a wide door and a striped awning
-  door(c, x + wide / 2 - 1.5, f);
-  for (let k = 0; k < wide; k += 2) box(c, k % 4 ? '#f4ead2' : trim, x + k, f - 9.5, Math.min(2, wide - k), 1.8);
-  if (steam) {
-    // a parapet, a pediment and a chimney
-    box(c, '#8a4a3c', x + wide - 3, top - 5, 2, 5);
-    smoke(c, x + wide - 2, top - 6, tick);
-    box(c, '#d8cfbc', x - 0.7, top - 1.2, wide + 1.4, 1.4);
-    poly(c, '#d8cfbc', x + wide / 2 - 4, top - 1, x + wide / 2, top - 4.5, x + wide / 2 + 4, top - 1);
-  } else {
-    poly(c, '#4f5d78', x - 1.5, top, x + wide / 2, top - 5, x + wide + 1.5, top);
-    gable(c, x - 1.5, x + wide + 1.5, top, top - 5);
-  }
-  box(c, '#2b2226', x + wide / 2 - 2, top + 0.4, 4, 3.2);
-  c.fillStyle = '#f4ead2';
-  c.font = 'bold 2.6px sans-serif';
-  c.fillText(sign, x + wide / 2, top + 3);
-}
+    line(c, '#6b4a2e', 0.5, x + 10.2, f - 7, x + w, f - 7);
+  },
+  // a low shop with a giant loaf on its roof and the oven glowing in the window
+  bakery(c, x, f, w, tick) {
+    walls(c, '#e9c98f', x, f, w, 9);
+    box(c, '#9a6a3a', x - 0.6, f - 10, w + 1.2, 1.2);
+    chimney(c, x + w - 3, f - 10, 5, tick);
+    dot(c, '#b97a32', x + 3.2, f - 12, 2.2);
+    box(c, '#b97a32', x + 3.2, f - 14.2, 5, 4.4);
+    dot(c, '#b97a32', x + 8.2, f - 12, 2.2);
+    for (const k of [3.6, 5.6, 7.6]) line(c, '#f3d9a0', 0.6, x + k - 0.6, f - 13.4, x + k + 0.6, f - 11.2);
+    awning(c, x, f - 8.4, w, '#d8602f');
+    box(c, '#3a2418', x + 1, f - 5, 6, 4);
+    dot(c, '#ff9d2e', x + 4, f - 2.4, 1.3 + Math.sin(tick / 6) * 0.2);
+    door(c, x + w - 4.5, f);
+  },
+  // an open hall on posts under a long striped roof, with full stalls
+  market(c, x, f, w) {
+    for (let k = 0.3; k < w; k += (w - 1.2) / 3) box(c, '#7a5533', x + k, f - 9, 0.7, 9);
+    for (let k = 0; k < 8; k++) {
+      const at = (i: number) => x - 1 + ((w + 2) * i) / 8;
+      const up = (i: number) => x + 2 + ((w - 4) * i) / 8;
+      poly(c, k % 2 ? '#f4ead2' : '#3f7d6b', at(k), f - 8.6, up(k), f - 12, up(k + 1), f - 12, at(k + 1), f - 8.6);
+      dot(c, k % 2 ? '#f4ead2' : '#3f7d6b', (at(k) + at(k + 1)) / 2, f - 8.6, (w + 2) / 16);
+    }
+    for (const [i, fruit] of ['#e0483a', '#f2a62b', '#7fae4c'].entries()) {
+      const sx = x + 1.4 + i * ((w - 2) / 3);
+      box(c, '#a5793f', sx, f - 3, 3.6, 3);
+      for (let k = 0; k < 4; k++) dot(c, fruit, sx + 0.5 + k * 0.85, f - 3.3, 0.6);
+      dot(c, fruit, sx + 1.4, f - 4.1, 0.6);
+      dot(c, fruit, sx + 2.3, f - 4.1, 0.6);
+    }
+  },
+  // an open forge: glowing hearth under a slanted iron roof, and the anvil out front
+  smithy(c, x, f, w, tick) {
+    box(c, '#2f2a2e', x, f - 9, w, 9);
+    box(c, '#5d626e', x, f - 9, 1, 9);
+    box(c, '#5d626e', x + w - 1, f - 9, 1, 9);
+    chimney(c, x + 2.5, f - 10, 8, tick);
+    poly(c, '#596070', x - 1, f - 8.6, x - 1, f - 12.5, x + w + 1, f - 10, x + w + 1, f - 8.6);
+    box(c, '#8a4a3c', x + 1.5, f - 4.5, 4.5, 4.5);
+    dot(c, '#ff7a1a', x + 3.7, f - 4.6, 1.5 + Math.sin(tick / 5) * 0.25);
+    dot(c, '#ffe07a', x + 3.7, f - 4.6, 0.6);
+    box(c, '#6b4a2e', x + 9, f - 2, 2.4, 2);
+    poly(c, '#b9bec9', x + 7.4, f - 3.8, x + 12.6, f - 3.8, x + 11.4, f - 2.8, x + 11, f - 2, x + 9.4, f - 2, x + 9, f - 2.8);
+    if (tick % 60 < 12) for (const [dx, dy] of [[-1, -1.4], [0.4, -2], [1.6, -1]]) dot(c, '#ffd166', x + 10 + dx, f - 4 + dy, 0.3);
+  },
+  // columns, a pediment with an open book, and a bell cupola above
+  school(c, x, f, w) {
+    box(c, '#c9c3b4', x - 1, f - 1.4, w + 2, 1.4);
+    box(c, '#e6dfcc', x + 0.5, f - 10, w - 1, 8.6);
+    door(c, x + w / 2 - 1.5, f - 1.4);
+    for (let k = 0; k < 4; k++) {
+      const px = x + 1 + (k * (w - 3.4)) / 3;
+      box(c, '#fbf7ea', px, f - 10, 1.4, 8.6);
+      box(c, '#c9c3b4', px - 0.3, f - 10, 2, 0.6);
+    }
+    box(c, '#c9c3b4', x - 0.6, f - 11.2, w + 1.2, 1.2);
+    poly(c, '#35699c', x - 0.6, f - 11.2, x + w / 2, f - 16, x + w + 0.6, f - 11.2);
+    poly(c, '#fbf7ea', x + w / 2 - 2.4, f - 12, x + w / 2, f - 12.8, x + w / 2 + 2.4, f - 12, x + w / 2 + 2.4, f - 13.6, x + w / 2, f - 14.2, x + w / 2 - 2.4, f - 13.6);
+    box(c, '#fbf7ea', x + w / 2 - 1.6, f - 19, 0.6, 3.6);
+    box(c, '#fbf7ea', x + w / 2 + 1, f - 19, 0.6, 3.6);
+    dot(c, '#e2b84e', x + w / 2, f - 17.2, 0.9);
+    poly(c, '#35699c', x + w / 2 - 2.2, f - 19, x + w / 2, f - 21.5, x + w / 2 + 2.2, f - 19);
+  },
+};
 
 export function drawWorks(c: Ctx, grid: Grid, store: Store, tick: number, sx: number, sy: number): void {
   if (!store.works?.length) return;
@@ -375,7 +444,7 @@ export function drawWorks(c: Ctx, grid: Grid, store: Store, tick: number, sx: nu
   const age = AGES.indexOf(ageOf(store));
   const iron = AGES.indexOf('Iron age');
   for (const w of store.works) {
-    if (age >= iron && w.done >= 1 && !w.hurt && TALL[w.kind]) tall(c, w.kind, w.x, w.floor, tick, age > iron);
+    if (age >= iron && w.done >= 1 && !w.hurt && GRAND[w.kind]) GRAND[w.kind]!(c, w.x, w.floor, WORKS[w.kind].wide, tick, age > iron);
     else one(c, grid, w, tick);
   }
   // names under their feet, dropped a line where neighbours would run into each other
