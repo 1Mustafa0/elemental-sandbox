@@ -143,9 +143,11 @@ const OUTFITS = {
   firefighter: { shirt: '#b3261e', pants: '#2b2b33', hat: '#d8402f' },
   gatherer: { shirt: '#4d7c3a', pants: '#6b4a2e', hat: '#4d9a57' },
   miner: { shirt: '#2f4a7a', pants: '#27324d', hat: '#e5e7eb' },
+  lumber: { shirt: '#a8322a', pants: '#3a4a5c', hat: '#7a4a25' },
+  mason: { shirt: '#8c8f96', pants: '#55504a', hat: '#e9e2d0' },
 } as const;
 const roleOf = (b: BodyState): keyof typeof OUTFITS | undefined =>
-  b.size !== undefined ? undefined : b.healer ? 'healer' : b.miner && b.job === 'gatherer' ? 'miner' : b.job;
+  b.size !== undefined ? undefined : b.healer ? 'healer' : b.job === 'gatherer' && b.speciality ? b.speciality : b.job;
 const SHIRTS = ['#ef5b5b', '#4aa3ff', '#58c47a', '#f2b63d', '#a07cf0'];
 const PANTS = ['#2e3a59', '#3b3b4f', '#4a3a2a', '#26433a', '#3a2c4d'];
 const SKIN = ['#ffd9b3', '#f1c08f', '#c68a5b', '#8d5a3a', '#ffe0c8'];
@@ -358,6 +360,15 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
       ctx.fillStyle = '#e7d3a1';
       ctx.fillRect(cx - s * 0.7, cy - s * 0.6, s * 0.3, s * 2);
       ctx.fillRect(cx + s * 0.4, cy - s * 0.6, s * 0.3, s * 2);
+    } else if (role === 'lumber') {
+      // a checked shirt
+      ctx.fillStyle = '#2b1a16';
+      ctx.fillRect(cx - s * 1.1, cy - s * 0.1, s * 2.2, s * 0.25);
+      ctx.fillRect(cx - s * 0.15, cy - s * 0.8, s * 0.3, s * 1.9);
+    } else if (role === 'mason') {
+      // a leather apron
+      ctx.fillStyle = '#8a5a33';
+      ctx.fillRect(cx - s * 0.8, cy - s * 0.1, s * 1.6, s * 2.1);
     } else if (role === 'gatherer') {
       dot(ctx, cx - dir * s * 1.5, cy, s * 0.95, '#a5793f', ink * 0.7);
     } else dot(ctx, cx, cy + s * 0.4, s * 0.35, '#d9a93a', ink * 0.5);
@@ -538,12 +549,13 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
       : job === 'farm' || job === 'plant' || job === 'forest' || job === 'clear' || job === 'sow' ? ['hoe', 'hoe']
       : job === 'reap' || job === 'harvest' ? ['hoe', 'sickle']
       : job === 'mine' || job === 'tunnel' || job === 'bore' ? ['pick', 'pick']
+      : job === 'post' ? (b.speciality === 'miner' || b.speciality === 'mason' ? ['pick', 'pick'] : b.speciality === 'lumber' ? ['axe', 'axe'] : b.job === 'farmer' ? ['hoe', 'hoe'] : b.job === 'builder' ? ['axe', 'hammer'] : [undefined, 'axe'])
       : job === 'wood' ? (b.quarry ? ['pick', 'pick'] : ['axe', 'axe'])
       : job === 'build' || job === 'repair' || job === 'renovate' || job === 'raise' || job === 'rig' || job === 'lay' || job === 'invent' || job === 'project' || job === 'mill' || job === 'bridge' ? ['axe', 'hammer']
       : job === 'craft' && b.making ? [b.making, b.making]
       : [undefined, 'axe'];
     // a seam can be worked with a borrowed wooden pick
-      const level = made ? (b[made] ?? (job === 'mine' || job === 'tunnel' || job === 'bore' || job === 'grade' ? 1 : 0)) : 0;
+      const level = made ? (b[made] ?? (job === 'mine' || job === 'tunnel' || job === 'bore' || job === 'grade' || job === 'post' ? 1 : 0)) : 0;
     if (level > 0) {
       const hand = P[H_R_HAND];
       // swung while they work, carried over the shoulder on the way there
@@ -585,7 +597,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   }
   // what this person is up to
   // danger shows before anything else, so there is time to help
-  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.expecting !== undefined && !b.goal ? '🤰' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', forage: '🍊', fish: '🎣', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', feast: '🎉', repair: '🔨', renovate: '🏗️', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', pave: '🧱', raise: '🏗️', mend: '🕳️', drop: '⛏️', cart: '🛒', rig: '🛒', lay: '🛤️', order: '👑', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', tunnel: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.expecting !== undefined && !b.goal ? '🤰' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', forage: '🍊', fish: '🎣', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', feast: '🎉', repair: '🔨', renovate: '🏗️', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', cure: '🏥', post: '', forest: '🌱', pave: '🧱', raise: '🏗️', mend: '🕳️', drop: '⛏️', cart: '🛒', rig: '🛒', lay: '🛤️', order: '👑', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', tunnel: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
   if (!dead && icon && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';

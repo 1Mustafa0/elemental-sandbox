@@ -3,6 +3,7 @@ import type { SandboxSimulation } from '../engine/simulation';
 import { JOBS, storeOf, type Job } from '../engine/humanTown';
 import { personName } from '../engine/humanCivic';
 import { appoint, JOB_AR, openings, rankOf } from '../engine/employment';
+import { CRAFT_AR } from '../engine/worksites';
 import { seasonOf } from '../engine/weather';
 
 /** The village's posts: what each does, how many are needed and filled, and who holds them. */
@@ -57,7 +58,7 @@ export function JobsBoard({ sim }: { sim: () => SandboxSimulation | null }) {
                 <li key={e.id} className="flex items-center justify-between gap-2">
                   <span>
                     {b.chief ? '👑 ' : ''}{b.healer ? '🩹 ' : ''}<span dir="ltr">{personName(e.id)}</span>
-                    <span className="text-[10px] opacity-70"> · {b.job ? rankOf(b, b.job) : ''}</span>
+                    <span className="text-[10px] opacity-70"> · {b.job ? rankOf(b, b.job) : ''}{b.speciality ? ` ${CRAFT_AR[b.speciality]}` : ''}</span>
                   </span>
                   <select
                     value={b.pinned ? b.job : ''}

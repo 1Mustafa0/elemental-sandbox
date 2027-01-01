@@ -19,6 +19,7 @@ import { grown, heightAt, wildTree } from './forestry';
 import { foot, isWild, levelPlot } from './frontier';
 import { mendJob } from './humanCollapse';
 import { onWork, wantsWork } from './humanWorks';
+import { hospitalDoor, takesOn, workPost } from './worksites';
 import { patientOf } from './humanSurvival';
 
 /** Choose what to do next, by what matters most. */
@@ -48,6 +49,10 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   // out in the winter: stay in until properly warm, under a neighbour's roof if they have none
   const freezing = (b.cold ?? 0) > 70 || (b.goal === 'sleep' && (b.cold ?? 0) > 15);
   const roof = door >= 0 || !freezing ? door : neighbourDoor(people, x);
+
+  // the hurt make their way to the hospital, and stay until they have mended
+  const hospital = hospitalDoor(storeOf(grid));
+  if (hospital >= 0 && !b.healer && b.alarm === undefined && thirst < 75 && hunger < 75 && (b.health < 65 || (b.goal === 'cure' && b.health < 85)) && canWalk(grid, x, hospital, y) && pick('cure', hospital)) return;
 
   if (b.size !== undefined) {
     if (freezing && roof >= 0 && b.alarm === undefined && thirst < 75 && hunger < 75 && pick('sleep', roof)) return;
@@ -190,7 +195,12 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   // the healer goes to whoever is worst off
   if (b.healer && thirst < 75 && hunger < 75) {
     const patient = patientOf(people, ent);
-    if (patient && pick('heal', Math.round(patient.body!.pts[2].x))) return;
+    const at = patient ? Math.round(patient.body!.pts[2].x) : -1;
+    if (built && hospital >= 0 && canWalk(grid, x, hospital, y)) {
+      // the doctor stays at the hospital, and only goes out to someone who cannot come in
+      if (patient && (Math.abs(at - hospital) <= 9 || patient.body!.health < 25 || !canWalk(grid, at, hospital, y)) && pick('heal', at)) return;
+      if ((patient || !b.night) && thirst <= 45 && hunger <= 45 && (b.tired ?? 0) <= 70 && pick('post', hospital)) return;
+    } else if (patient && pick('heal', at)) return;
   }
   // fish in the water are there to be caught, before anyone is starving
   if (b.size === undefined && !b.night && hunger > 25 && thirst < 70 && (b.food ?? 0) < 2 && pick('fish', fishBank(grid, people, x, (to) => canWalk(grid, x, to, y)))) return;
@@ -349,13 +359,13 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
     }
   }
   // once iron is known a miner puts together a cart to run the ore out on rails
-  if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && canRig(store) && !people.some((e) => e.id !== ent.id && e.body?.goal === 'rig')) {
+  if (takesOn(b, people, 'miner') && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && canRig(store) && !people.some((e) => e.id !== ent.id && e.body?.goal === 'rig')) {
     const gallery = store.bores?.find((o) => o.floors.length);
     const stand = store.mine && has(store, 'mining') ? store.mine.x0 + 7 : gallery ? gallery.x - gallery.dir * 4 : -1;
     if (stand >= 0 && canWalk(grid, x, stand, y) && pick('rig', stand)) return;
   }
   // no timber for the cart itself: a miner goes for it
-  if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && has(store, 'iron') && !cartReady(store) && (store.mats?.wood ?? 0) < CART_COST.wood && !people.some((e) => e.id !== ent.id && e.body?.supplying)) {
+  if (takesOn(b, people, 'miner') && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && has(store, 'iron') && !cartReady(store) && (store.mats?.wood ?? 0) < CART_COST.wood && !people.some((e) => e.id !== ent.id && e.body?.supplying)) {
     const tree = (store.logs ?? 0) >= 2 ? store.logAt ?? x : seek(grid, x, y, skip, isTimber, grid.width);
     b.seeking = 'wood';
     if (tree >= 0 && pick('mine', tree)) {
@@ -365,7 +375,7 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   }
   // with more than one miner, one sees to the cart's road: lays the rails, and fetches the timber
   // for them when the store has none
-  if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && cartReady(store) && !people.some((e) => e.id !== ent.id && (e.body?.goal === 'lay' || e.body?.supplying))) {
+  if (takesOn(b, people, 'miner') && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && cartReady(store) && !people.some((e) => e.id !== ent.id && (e.body?.goal === 'lay' || e.body?.supplying))) {
     const site = railSite(grid, store);
     if (site) {
       if ((store.mats?.wood ?? 0) >= 1) {
@@ -383,7 +393,7 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   b.supplying = undefined;
   // the tree farm: empty places are planted, the wild woods cleared and the grown trees felled
   const farm = store.grove;
-  if (farm && (b.job === 'gatherer' || b.job === 'builder') && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && (b.tired ?? 0) <= 60) {
+  if (farm && (takesOn(b, people, 'lumber') || b.job === 'builder') && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && (b.tired ?? 0) <= 60) {
     const bare = farm.spots.find((s) => !heightAt(grid, farm, s));
     if (bare !== undefined && !people.some((e) => e.id !== ent.id && e.body?.goal === 'forest') && canWalk(grid, x, bare - 2, y) && pick('forest', bare - 2)) return;
     // one person at a time goes felling
@@ -398,7 +408,7 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
     }
   }
   // digging: the step wanted next needs ore, and none lies open, so it has to be cut for
-  if (b.job === 'gatherer' && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 2) {
+  if (takesOn(b, people, 'miner') && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 2) {
     const ore = openSteps(store).some((t) => ORES.some((r) => short(store, t, r) > (store.pile?.[r] ?? 0) && seek(grid, x, y, skip, open(isSeam(r)), grid.width) < 0));
     // once there is an engine to feed and a train to fill, the mine is worked on to its end
     const k = ore || cartReady(store) || has(store, 'steam') ? face(grid) : -1;
@@ -431,7 +441,9 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
         return (at[raw] = found);
       };
       const next = nextTech(store, store.marks?.season ?? '', (raw) => find(raw) >= 0);
-      const want = next && RAWS.find((r) => short(store, next, r) > 0);
+      // each fetches what belongs to their craft first
+      const own = (r: Raw) => (b.speciality === 'lumber' ? r === 'wood' : b.speciality === 'mason' ? r === 'stone' || r === 'clay' : r === 'coal' || r === 'copper' || r === 'iron');
+      const want = next && (RAWS.find((r) => own(r) && short(store, next, r) > 0 && find(r) >= 0) ?? RAWS.find((r) => short(store, next, r) > 0));
       if (want) {
         b.seeking = want;
         if (pick('mine', find(want))) return;
@@ -525,6 +537,11 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
       if (b.job === 'gatherer' && store.food < foodRoom(store, STORE_LIMIT.food) / 2 && (b.food ?? 0) < 2 && gather()) return;
     }
     if (b.home !== undefined && !isPurpose(b.goal) && pick('farm', garden(grid, b.home, x, y, skip))) return;
+    // with nothing pressing they are to be found at their place of work
+    if (thirst <= 45 && hunger <= 45 && !b.night && (b.tired ?? 0) <= 60 && (Math.floor((store.now ?? 0) / 1200) + ent.id) % 3 !== 0) {
+      const post = workPost(store, b);
+      if (post >= 0 && canWalk(grid, x, post, y) && pick('post', post)) return;
+    }
     // everything needed is there: now for what makes a life
     if (thirst <= 45 && hunger <= 45 && choosePurpose(grid, ent, b, x, y, people, pick)) return;
   }

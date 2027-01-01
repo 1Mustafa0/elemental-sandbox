@@ -3,7 +3,7 @@ import { BodyState, Entity } from '../types/sandbox';
 import { Grid } from './grid';
 import { XorShift32 } from './rng';
 
-export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order' | 'renovate' | 'feast' | 'assist' | 'bore' | 'grade' | 'forage' | 'fish' | 'rig' | 'lay' | 'forest';
+export type Goal = 'sow' | 'reap' | 'mill' | 'grind' | 'bread' | 'drink' | 'eat' | 'wood' | 'build' | 'farm' | 'sleep' | 'shelter' | 'visit' | 'help' | 'project' | 'plant' | 'repair' | 'follow' | 'flee' | 'douse' | 'dig' | 'invent' | 'clear' | 'craft' | 'store' | 'harvest' | 'bridge' | 'mine' | 'haul' | 'heal' | 'warm' | 'bury' | 'mourn' | 'pave' | 'tunnel' | 'climb' | 'drop' | 'cart' | 'raise' | 'deliver' | 'mend' | 'order' | 'renovate' | 'feast' | 'assist' | 'bore' | 'grade' | 'forage' | 'fish' | 'rig' | 'lay' | 'forest' | 'post' | 'cure';
 
 /** Two kinds of know-how: working timber, and growing things. */
 export type Craft = 'craft' | 'green';

@@ -377,6 +377,8 @@ export interface BodyState {
   cart?: boolean;
   /** Off to fetch timber for the mine's rails. */
   supplying?: boolean;
+  /** a gatherer's own line of work */
+  speciality?: import('../engine/worksites').Craft;
   /** Ticks left standing still for the healer. */
   treated?: number;
   /** Bouts of searching done at the rock face. */

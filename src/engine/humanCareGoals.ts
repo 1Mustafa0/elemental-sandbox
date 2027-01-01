@@ -21,6 +21,17 @@ export function careGoals(task: Task): Outcome | undefined {
     b.act = 'work';
     return 'stay';
   }
+  if (goal === 'cure') {
+    // lying up at the hospital mends even before the doctor gets to them
+    b.health = Math.min(100, b.health + 0.02);
+    if (b.health >= 85) b.goal = undefined;
+    return 'stay';
+  }
+  if (goal === 'post') {
+    // at their bench: a spell of work, then a breather
+    if (!b.healer && (ent.timer + ent.id * 97) % 400 < 240) b.act = 'work';
+    return 'stay';
+  }
   if (goal === 'warm') {
     const h = storeOf(grid).hearth;
     if (h && h.lit <= 0 && (b.wood ?? 0) > 0) {

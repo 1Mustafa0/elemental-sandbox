@@ -73,6 +73,48 @@ const door = (c: Ctx, x: number, floor: number) => {
 };
 
 const DRAW: Record<WorkKind, (c: Ctx, x: number, f: number, tick: number) => void> = {
+  // a red-doored shed with a bell, and water butts beside it
+  station(c, x, f) {
+    walls(c, '#d9c3a8', x, f, 9, 8);
+    poly(c, '#b3261e', x - 0.6, f - 7.8, x + 4.5, f - 12, x + 9.6, f - 7.8);
+    box(c, '#d8402f', x + 1.4, f - 5.6, 5, 5.6);
+    line(c, '#7d1d16', 0.3, x + 3.9, f - 5.6, x + 3.9, f);
+    dot(c, '#e2b84e', x + 4.5, f - 9.2, 0.9);
+    box(c, '#6b4a2e', x + 9.4, f - 3, 1.8, 3);
+    box(c, '#38bdf8', x + 9.6, f - 3.2, 1.4, 0.6);
+  },
+  // a lean-to over a work bench, with sawn planks stacked
+  carpentry(c, x, f) {
+    for (const k of [0.4, 7]) box(c, '#6b4a2e', x + k, f - 7.5, 0.7, 7.5);
+    poly(c, '#c98a3c', x - 0.6, f - 7, x + 0.4, f - 9.6, x + 8.4, f - 8.6, x + 8.6, f - 7);
+    box(c, '#8b6a45', x + 1.4, f - 3, 5, 0.6);
+    for (const k of [1.8, 5.4]) box(c, '#6b4a2e', x + k, f - 2.4, 0.5, 2.4);
+    for (let k = 0; k < 4; k++) box(c, k % 2 ? '#d9a566' : '#c28a4e', x + 8.4, f - 0.8 - k * 0.8, 3, 0.75);
+    line(c, '#565a63', 0.35, x + 2.4, f - 3.4, x + 5, f - 4.6);
+  },
+  // a log cabin with an axe in the chopping block
+  lodge(c, x, f) {
+    for (let k = 0; k < 7; k++) {
+      box(c, k % 2 ? '#8a5a33' : '#9c6a3e', x, f - k - 1, 8, 0.95);
+      dot(c, '#d9a566', x + 0.2, f - k - 0.5, 0.42);
+      dot(c, '#d9a566', x + 7.8, f - k - 0.5, 0.42);
+    }
+    poly(c, '#4d6b3a', x - 0.8, f - 6.8, x + 4, f - 10, x + 8.8, f - 6.8);
+    door(c, x + 2.4, f);
+    box(c, '#8a5a33', x + 9.2, f - 1.8, 2, 1.8);
+    line(c, '#6b4a2e', 0.4, x + 10.2, f - 1.6, x + 11.4, f - 4.4);
+    poly(c, '#b9bec9', x + 9.6, f - 2.4, x + 11, f - 1.7, x + 10.4, f - 1.2);
+  },
+  // a canvas shade, dressed blocks and a rough boulder
+  stoneyard(c, x, f) {
+    for (const k of [0.4, 6.4]) box(c, '#6b4a2e', x + k, f - 7, 0.6, 7);
+    poly(c, '#c9b79a', x - 0.6, f - 6.4, x + 3.6, f - 8.6, x + 7.8, f - 6.4);
+    for (const [dx, dy] of [[1.4, 0], [3.8, 0], [2.6, 1.6]]) {
+      box(c, '#a6a09a', x + dx, f - 1.6 - dy, 2.2, 1.5);
+      box(c, '#c4beb6', x + dx, f - 1.6 - dy, 2.2, 0.35);
+    }
+    poly(c, '#8f8a86', x + 7.8, f, x + 8.4, f - 2.8, x + 10, f - 3.6, x + 11.4, f - 1.8, x + 11.6, f);
+  },
   tent: (c, x, f, tick) => {
     poly(c, '#b08252', x, f, x + 6, f - 10, x + 12, f);
     poly(c, '#3b261a', x + 4.2, f, x + 6, f - 6, x + 7.8, f);

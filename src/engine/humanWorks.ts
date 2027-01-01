@@ -13,7 +13,7 @@ import { has, type TechId } from './techTree';
 import { findGrove } from './forestry';
 import { canWalk } from './humanGround';
 
-export type WorkKind = 'tent' | 'rack' | 'healer' | 'granary' | 'potter' | 'bakery' | 'market' | 'smithy' | 'school' | 'tower' | 'factory';
+export type WorkKind = 'tent' | 'rack' | 'healer' | 'granary' | 'potter' | 'bakery' | 'market' | 'smithy' | 'school' | 'tower' | 'factory' | 'station' | 'carpentry' | 'lodge' | 'stoneyard';
 
 export interface Work {
   kind: WorkKind;
@@ -37,6 +37,11 @@ export const WORKS: Record<WorkKind, { tech: TechId; name: string; ar: string; w
   school: { tech: 'writing', name: 'Scribe house', ar: 'دار الكتابة', wide: 15, tall: 16, does: 'الأفكار تيجي أسرع' },
   tower: { tech: 'iron', name: 'Watchtower', ar: 'برج المراقبة', wide: 8, tall: 26, does: 'وقت الإنذار الناس تجري أسرع' },
   factory: { tech: 'factory', name: 'Factory', ar: 'المصنع', wide: 20, tall: 22, does: 'حمولة أكبر من الخشب والحجر' },
+  // where each trade is based; listed last so that the houses of the common good come first
+  station: { tech: 'fire', name: 'Fire station', ar: 'المطافي', wide: 11, tall: 12, does: 'مكان الإطفائيين' },
+  carpentry: { tech: 'stonework', name: 'Builders yard', ar: 'ورشة البنّائين', wide: 11, tall: 10, does: 'مكان البنّائين' },
+  lodge: { tech: 'stonework', name: 'Woodcutters lodge', ar: 'كوخ الحطّابين', wide: 11, tall: 10, does: 'مكان الحطّابين' },
+  stoneyard: { tech: 'stonework', name: 'Stone yard', ar: 'ورشة الحجّارين', wide: 11, tall: 9, does: 'مكان الحجّارين' },
 };
 
 /** Village steps to raise one. */
