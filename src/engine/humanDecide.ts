@@ -1,4 +1,6 @@
 /** Choosing what to do next. The order of the checks is the order of priority. */
+import { CYCLE, dayLength } from './dayTicks';
+import { jarOf } from './household';
 import { BodyState, Entity, MAT } from '../types/sandbox';
 import { COST, nextTool, woodLoad } from './humanTools';
 import { DOOR_X, EAVE, HOUSE_COST, WIDE, beside, brokenRow, brush, buildingPlot, garden, homesOf, houseJob, houseRow, material, neighbourDoor, ownerOf, timberWallRow, wellNear } from './humanHouse';
@@ -10,7 +12,7 @@ import { PART } from './plantShape';
 import { RAWS, type Raw, built as builtWork, foodRoom, has, isSeam, nextTech, openSteps, short } from './techTree';
 import { STORE_LIMIT, Store, nextPlank, storeOf } from './humanTown';
 import { type Span, boreFor, boreStand, gradeColumn, inBore, isSettled, ponds } from './settle';
-import { choosePurpose, isPurpose } from './humanPurpose';
+import { hallDone, choosePurpose, isPurpose } from './humanPurpose';
 import { CART_COST, canRig, cartReady, railSite, cartStand } from './mineCart';
 import { face, inMine, incline, mineHead, piled, porterLoad, openVein } from './humanDig';
 import { farmWork, millDone } from './humanFarm';
@@ -208,7 +210,7 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
     } else if (patient && pick('heal', at)) return;
   }
   // fish in the water are there to be caught, before anyone is starving
-  if (b.size === undefined && !b.night && hunger > 25 && thirst < 70 && (b.food ?? 0) < 2 && pick('fish', fishBank(grid, people, x, (to) => canWalk(grid, x, to, y)))) return;
+  if (b.size === undefined && !b.night && hunger > 25 && thirst < 70 && (b.food ?? 0) < 2 && !b.lunch && pick('fish', fishBank(grid, people, x, (to) => canWalk(grid, x, to, y)))) return;
   // the village hearth: warm up at it, and feed it when it has gone out
   const hearth = store.hearth;
   if (hearth && b.winter && thirst < 75 && hunger < 75) {
@@ -235,6 +237,17 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   }
   if (hunger > 45 && (pick('eat', seek(grid, x, y, skip, reachable(isFood))) || gather())) return;
   if (thirst > 45 && pick('drink', seek(grid, x, y, skip, reachable(isDrink)))) return;
+  // somebody in each house keeps the water jar filled, before it runs dry
+  if (built && b.home !== undefined && door >= 0 && !b.haul) {
+    if (b.pail && pick('pour', door)) return;
+    const jar = jarOf(store, b.home);
+    const evening = (store.now ?? 0) % CYCLE > dayLength(store.now ?? 0) * 0.75;
+    const sent = people.some((e) => e.id !== ent.id && e.body?.home === b.home && (e.body?.goal === 'draw' || e.body?.pail));
+    if (!sent && !b.night && thirst < 70 && (jar <= 0 || (evening && jar <= 2))) {
+      const water = seek(grid, x, y, skip, reachable(isDrink));
+      if (water >= 0 && canWalk(grid, x, water, y) && pick('draw', water)) return;
+    }
+  }
   // no pavilion store yet: the bread is at the mill
   const town = storeOf(grid);
   if (hunger > 45 && town.food > 0 && millDone(town) && pick('bread', town.mill!.x + 5)) return;
@@ -330,7 +343,7 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
     }
   }
   // sand heaped or water lying on the street is shovelled off and drained
-  if (store.road && b.size === undefined && !b.haul && !b.cargo && thirst <= 65 && hunger <= 65 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'grade').length < 3) {
+  if (store.road && (b.job === 'builder' || builders.length === 0) && b.size === undefined && !b.haul && !b.cargo && thirst <= 65 && hunger <= 65 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'grade').length < 3) {
     const plan = grading(grid, store, people, x, y)!;
     const cx = gradeColumn(grid, x, plan.ground, plan.keep);
     if (cx >= 0 && canWalk(grid, x, cx + (cx > x ? -3 : 3), y) && pick('grade', cx)) return;
@@ -544,8 +557,11 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
       if (b.job === 'gatherer' && store.food < foodRoom(store, STORE_LIMIT.food) / 2 && (b.food ?? 0) < 2 && gather()) return;
     }
     if (b.home !== undefined && !isPurpose(b.goal) && pick('farm', garden(grid, b.home, x, y, skip))) return;
-    // with nothing pressing they are to be found at their place of work
-    if (thirst <= 45 && hunger <= 45 && !b.night && (b.tired ?? 0) <= 60 && (Math.floor((store.now ?? 0) / 1200) + ent.id) % 3 !== 0) {
+    // through working hours they are to be found at their place of work; the evening is their own
+    // (one spell in three is left free while the pavilion is going up, or when they miss company)
+    const spare = (!hallDone(grid, b) || (b.company ?? 100) <= 60) && (Math.floor((store.now ?? 0) / 1200) + ent.id) % 3 === 0;
+    const working = !spare && (store.now ?? 0) % CYCLE < dayLength(store.now ?? 0) * 0.6;
+    if (thirst <= 45 && hunger <= 45 && !b.night && (b.tired ?? 0) <= 60 && working && !isPurpose(b.goal)) {
       const post = workPost(store, b);
       if (post >= 0 && canWalk(grid, x, post, y) && pick('post', post)) return;
     }

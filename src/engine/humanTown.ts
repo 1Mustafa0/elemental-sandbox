@@ -1,4 +1,4 @@
-import { DAY_TICKS, NIGHT_TICKS } from './dayTicks';
+import { CYCLE, DAY_TICKS, NIGHT_TICKS, dayLength } from './dayTicks';
 import { isPassablePlant } from './humanLife';
 import { BodyState, Entity, MAT } from '../types/sandbox';
 import { PART } from './plantShape';
@@ -10,17 +10,18 @@ import type { XorShift32 } from './rng';
 // ---- day and night ----
 
 export { DAY_TICKS, NIGHT_TICKS };
-const DUSK = 600;
+const DUSK = 900;
 
 /** 0 in daylight, rising to 1 in the dead of night. */
 export function darkness(tick: number): number {
-  const t = tick % (DAY_TICKS + NIGHT_TICKS);
+  const t = tick % CYCLE;
+  const day = dayLength(tick);
   if (t < DUSK && tick > DUSK) return 1 - t / DUSK;
-  if (t < DAY_TICKS - DUSK) return 0;
-  if (t < DAY_TICKS) return (t - (DAY_TICKS - DUSK)) / DUSK;
+  if (t < day - DUSK) return 0;
+  if (t < day) return (t - (day - DUSK)) / DUSK;
   return 1;
 }
-export const isNight = (tick: number): boolean => tick % (DAY_TICKS + NIGHT_TICKS) >= DAY_TICKS;
+export const isNight = (tick: number): boolean => tick % CYCLE >= dayLength(tick);
 
 // ---- the village store ----
 
@@ -99,6 +100,8 @@ export interface Store {
   /** The vein being worked under a finished incline, and how many have been opened. */
   vein?: import('./humanDig').Vein;
   veins?: number;
+  /** Water kept in each house, by its left post: mornings' worth. */
+  jars?: Record<number, number>;
   /** Where buildings fell: the wreckage still lying there, cell by cell. */
   ruins?: Array<{ x0: number; x1: number; floor: number; cells: number[] }>;
   ideas?: number;
@@ -110,7 +113,7 @@ export interface Store {
   marks?: { gentle?: boolean; field?: boolean; mill?: boolean; fire?: boolean; season?: string };
 }
 export type TownNeed = 'none' | 'water' | 'food' | 'shelter' | 'mill';
-export const emptyStore = (): Store => ({ drawn: false, bores: [], grade: -1, ponds: undefined, picked: {}, carts: [], rig: 0, rails: {}, cemetery: undefined, vein: undefined, veins: 0, grove: undefined, groveBeat: 0, roofed: false, tentDown: false, wood: 0, logs: 0, stumps: [], works: [], stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {}, mats: {}, tech: [] });
+export const emptyStore = (): Store => ({ drawn: false, bores: [], grade: -1, ponds: undefined, picked: {}, carts: [], rig: 0, rails: {}, cemetery: undefined, jars: {}, vein: undefined, veins: 0, grove: undefined, groveBeat: 0, roofed: false, tentDown: false, wood: 0, logs: 0, stumps: [], works: [], stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {}, mats: {}, tech: [] });
 export const STORE_LIMIT = { wood: 40, stone: 40, food: 20 };
 const stores = new WeakMap<Grid, Store>();
 export function storeOf(grid: Grid): Store {

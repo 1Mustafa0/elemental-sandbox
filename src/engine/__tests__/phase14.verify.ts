@@ -56,9 +56,11 @@ for (const size of ['medium', 'small'] as const) {
   for (let y = floor - 3; y < floor + 14; y++) for (let x = x0; x <= x1; x++) sim.setCell(x, y, MAT.EMPTY);
   for (let x = x0; x <= x1; x++) sim.setCell(x, floor + 14, MAT.STONE);
   const count = () => Array.from({ length: x1 - x0 + 1 }, (_, k) => sim.grid.seed[floor * sim.width + x0 + k]).filter((d) => d === PART.PLANK).length;
-  // nothing on the far side is missed while there is water by the houses: no bridge for its own sake
+  // nothing on the far side is missed while there is water by the houses and bread in the store:
+  // no bridge for its own sake
   const spring = () => {
     for (let x = x1 + 60; x < x1 + 70; x++) sim.setCell(x, floor - 1, MAT.WATER);
+    storeOf(sim.grid).food = Math.max(storeOf(sim.grid).food, 20);
   };
   for (let t = 0; t < 6000; t++) {
     if (t % 100 === 0) spring();
@@ -67,6 +69,9 @@ for (const size of ['medium', 'small'] as const) {
   assert.equal(count(), 0, 'no bridge without a need');
   // now the only water lies over the trench
   const parch = () => {
+    // and what was put by in the houses is gone
+    storeOf(sim.grid).jars = {};
+    for (const b of bodies(sim)) b.flask = 0;
     // the wells on this side fail too: their springs stop
     for (let i = 0; i < sim.grid.type.length; i++) if (sim.grid.type[i] === MAT.STONE && sim.grid.data[i] === WELL_SPRING && i % sim.width > x1) sim.grid.data[i] = 0;
     for (let i = 0; i < sim.grid.type.length; i++) if (sim.grid.type[i] === MAT.WATER && i % sim.width > x1) sim.grid.eraseCell(i % sim.width, (i / sim.width) | 0);

@@ -1,3 +1,5 @@
+import { storeOf } from './humanTown';
+import { isEvening } from './dayTicks';
 import { reserved } from './humanFarm';
 import { bondWith } from './humanBonds';
 import { BodyState, Entity, MAT, type MatId } from '../types/sandbox';
@@ -54,7 +56,7 @@ export const isPurpose = (goal: string | undefined): boolean =>
 /** Each person leans to one kind of work, and gets good at it. */
 export const isBuilder = (ent: Entity): boolean => ent.id % 2 === 0;
 
-const hallDone = (grid: Grid, b: BodyState): boolean =>
+export const hallDone = (grid: Grid, b: BodyState): boolean =>
   b.hallX !== undefined && b.hallY !== undefined && hallBuilt(grid, b.hallX, b.hallY) >= HALL_ROWS;
 
 /** The three wants fade, faster for some people than others, so characters differ. */
@@ -76,7 +78,8 @@ const unhoused = (o: Entity): boolean => (o.body!.built ?? 0) < HOUSE_COST;
 /** Where the pavilion goes: wherever it was started, else level ground near home. */
 export function hallSite(grid: Grid, b: BodyState, people: Entity[], y: number): boolean {
   // homes come first: no public building while a neighbour still needs the ground for one
-  if (people.some((o) => o.kind === 'walker' && o.body?.alive && (o.body.built ?? 0) < HOUSE_COST)) return false;
+  // (children live under their parents' roof)
+  if (people.some((o) => o.kind === 'walker' && o.body?.alive && o.body.size === undefined && (o.body.built ?? 0) < HOUSE_COST)) return false;
   if (b.hallX !== undefined && b.hallY !== undefined) {
     if (hallBuilt(grid, b.hallX, b.hallY) > 0 || buildingPlot(grid, b.hallX, y, HALL_WIDE, HALL_ROWS, HALL_YARD, true) >= 0) return true;
     b.hallX = undefined;
@@ -157,9 +160,12 @@ function flowerSpot(grid: Grid, x: number, y: number): number {
 }
 
 /** Replant the grove first; otherwise brighten the village. */
-const plantingSpot = (grid: Grid, x: number, y: number): number => {
+const plantingSpot = (grid: Grid, x: number, y: number, people: Entity[]): number => {
   const shoot = shootSpot(grid, x, y);
-  return shoot >= 0 ? shoot : flowerSpot(grid, x, y);
+  const spot = shoot >= 0 ? shoot : flowerSpot(grid, x, y);
+  // nothing goes in the ground that has been set aside for the pavilion
+  const set = (o: Entity) => o.body?.hallX !== undefined && spot >= o.body.hallX - HALL_YARD - 2 && spot <= o.body.hallX + HALL_WIDE + HALL_YARD + 2;
+  return people.some(set) ? -1 : spot;
 };
 
 /** Pick the want they are shortest of that can actually be acted on. */
@@ -176,8 +182,11 @@ export function choosePurpose(
     if ((b.wood ?? 0) < 1 && !takeLogs(grid, b)) return pick('wood', seek(grid, x, y, b.avoid, isTimber));
     return pick('project', b.hallX! + 5);
   };
+  // work done, the evening is for sitting together
+  const now = storeOf(grid).now ?? 0;
+  const evening = isEvening(now) && !b.night;
   const wants: Array<['company' | 'worth' | 'growth', number]> = [
-    ['company', b.company ?? 100], ['worth', b.worth ?? 100], ['growth', b.growth ?? 100],
+    ['company', evening ? Math.min(60, b.company ?? 100) : b.company ?? 100], ['worth', b.worth ?? 100], ['growth', b.growth ?? 100],
   ];
   wants.sort((p, q) => p[1] - q[1]);
   for (const [want, level] of wants) {
@@ -208,7 +217,7 @@ export function choosePurpose(
     } else if (want === 'worth') {
       // gardeners look to the green things first, builders to the timber
       if (!isBuilder(ent) && !others(ent, people).some(unhoused)) {
-        const green = plantingSpot(grid, x, y);
+        const green = plantingSpot(grid, x, y, people);
         if (green >= 0 && pick('plant', green)) return true;
       }
       const needy = others(ent, people).find(unhoused);
@@ -221,12 +230,12 @@ export function choosePurpose(
       } else {
         // nobody needs a house: do something everyone benefits from
         if (raiseHall()) return true;
-        const spot = plantingSpot(grid, x, y);
+        const spot = plantingSpot(grid, x, y, people);
         if (spot >= 0 && pick('plant', spot)) return true;
       }
     } else {
       if (raiseHall()) return true;
-      const spot = plantingSpot(grid, x, y);
+      const spot = plantingSpot(grid, x, y, people);
       if (spot >= 0 && pick('plant', spot)) return true;
     }
   }
@@ -274,7 +283,8 @@ export function doPurpose(grid: Grid, ent: Entity, b: BodyState, people: Entity[
       h.friend = ent.id;
       h.to = Math.round(h.pts[2].x);
     }
-    return b.company >= 95 ? done() : 'stay';
+    // nobody hurries away from an evening's talk
+    return b.company >= 95 && !isEvening(storeOf(grid).now ?? 0) ? done() : 'stay';
   }
 
   b.act = 'work';

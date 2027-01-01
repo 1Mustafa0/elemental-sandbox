@@ -1,4 +1,5 @@
 /** Night falls over the village, and whatever burns or shines holds it back. */
+import { moonLight, moonPhase } from './dayTicks';
 import type { Grid } from './grid';
 import { MAT } from '../types/sandbox';
 
@@ -68,7 +69,11 @@ export function drawNight(c: CanvasRenderingContext2D, grid: Grid, tick: number,
   sky.addColorStop(0, `rgba(3,5,24,${(dark * 0.74).toFixed(3)})`);
   sky.addColorStop(1, `rgba(6,10,36,${(dark * 0.66).toFixed(3)})`);
   s.fillStyle = sky;
+  // a bright moon takes the edge off the dark
+  const phase = moonPhase(tick);
+  s.globalAlpha = 1 - 0.22 * moonLight(phase);
   s.fillRect(0, 0, sw, sh);
+  s.globalAlpha = 1;
   s.globalCompositeOperation = 'destination-out';
   for (const l of lights) {
     const g = s.createRadialGradient(l.x / 2, l.y / 2, 0, l.x / 2, l.y / 2, l.r / 2);
@@ -113,13 +118,27 @@ export function drawNight(c: CanvasRenderingContext2D, grid: Grid, tick: number,
   }
   const mx = w * 0.82;
   const my = h * 0.13;
-  if (open(mx, my)) {
-    c.globalAlpha = dark;
-    c.fillStyle = '#eef0d8';
-    c.beginPath();
-    c.arc(mx, my, 4, -Math.PI * 0.5, Math.PI * 0.5);
-    c.ellipse(mx, my, 2, 4, 0, Math.PI * 0.5, -Math.PI * 0.5, true);
-    c.fill();
-  }
+  if (open(mx, my)) drawMoon(c, mx, my, 4, phase, dark);
+  c.restore();
+}
+
+/** The moon as it stands tonight: lit from the right while it waxes, from the left as it wanes. */
+function drawMoon(c: CanvasRenderingContext2D, x: number, y: number, r: number, phase: number, dark: number): void {
+  c.save();
+  c.globalAlpha = dark;
+  c.translate(x, y);
+  // the unlit face is only just there
+  c.fillStyle = 'rgba(110,118,160,0.35)';
+  c.beginPath();
+  c.arc(0, 0, r, 0, Math.PI * 2);
+  c.fill();
+  if (phase > 0.5) c.scale(-1, 1);
+  // how far the edge of the shadow bulges: to the right for a crescent, to the left past half
+  const edge = Math.cos(2 * Math.PI * phase);
+  c.fillStyle = '#eef0d8';
+  c.beginPath();
+  c.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
+  c.ellipse(0, 0, Math.abs(edge) * r, r, 0, Math.PI / 2, -Math.PI / 2, edge > 0);
+  c.fill();
   c.restore();
 }

@@ -1,4 +1,5 @@
 /** A person's everyday life: thirst, hunger and tiredness, and what they do about them. This file runs the goal in hand; choosing it is in humanDecide. */
+import { morning, provisions } from './household';
 import { type Axes, type Goal, type Task, give, practise, workBeat } from './humanBasics';
 import { BUCKET_CELLS, DRINK_CELLS, WATERING_CELLS, canWalk, drawWater, fellTree, floorOf, inColumn, isDrink, isFood, isStone, isTimber, seek, standingAt, takeLogs, throwWater } from './humanGround';
 import { BodyState, Entity, MAT } from '../types/sandbox';
@@ -47,6 +48,11 @@ export function liveLife(
   const urgent = b.alarm !== undefined && b.goal !== 'douse' && b.goal !== 'dig' && b.goal !== 'flee' && b.goal !== 'shelter';
   const duty = (b.goal === 'bury' || b.goal === 'mourn') && b.alarm === undefined && (b.thirst ?? 0) < 85 && (b.hunger ?? 0) < 90;
   if (!duty && beat % (b.size !== undefined || urgent ? 10 : 30) === 0 && !(b.goal === 'sleep' && (b.tired ?? 0) > 5 && b.alarm === undefined)) decide(grid, ent, b, x, y, people);
+  // getting up from their own bed in the daytime: breakfast, and something to take along
+  if (b.abed && b.goal !== 'sleep') {
+    b.abed = false;
+    if (!b.night) morning(storeOf(grid), b);
+  }
   const goal = b.goal as Goal | undefined;
   if (!goal || b.to === undefined) return 'free';
 
@@ -131,6 +137,7 @@ export function liveLife(
   if (goal !== 'sleep') ent.dir = dx >= 0 ? 1 : -1;
   if (goal === 'shelter') {
     b.indoors = atHome;
+    if (atHome) b.abed = true;
     if (!b.chilled && !b.storm && b.alarm === undefined) b.goal = undefined;
     return 'stay';
   }
@@ -143,6 +150,7 @@ export function liveLife(
 
   if (goal === 'sleep') {
     b.indoors = atHome;
+    if (atHome) b.abed = true;
     b.tired = Math.max(0, (b.tired ?? 0) - 0.07);
     if (b.indoors) b.health = Math.min(100, b.health + 0.03);
     if (b.tired <= 1 && !b.night && !((b.cold ?? 0) > 15) && (b.health >= 80 || (b.thirst ?? 0) > 60 || (b.hunger ?? 0) > 60)) b.goal = undefined;
@@ -275,6 +283,7 @@ export function feelNeeds(ent: Entity, b: BodyState, grid: Grid): void {
   const spent = b.act === 'sleep' ? 0.35 : 1;
   b.thirst = Math.min(100, (b.thirst ?? 20 + ((ent.id * 29) % 30)) + 0.008 * own * spent * (b.hot ? 1.25 : 1));
   b.hunger = Math.min(100, (b.hunger ?? 15 + ((ent.id * 53) % 30)) + 0.006 * own * spent);
+  provisions(b);
   if (b.act !== 'sleep') b.tired = Math.min(100, (b.tired ?? (ent.id * 17) % 25) + 0.0045 * own * (has(storeOf(grid), 'electricity') ? 0.8 : 1));
   if (b.size !== undefined) {
     b.size += GROWTH_PER_TICK;

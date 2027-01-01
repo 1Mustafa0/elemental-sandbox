@@ -1,4 +1,6 @@
 /** Carrying out the goals of health, warmth, food and crafts. */
+import { JAR } from './household';
+import { drawWater } from './humanGround';
 import { COST, tier } from './humanTools';
 import { HOUSE_COST, brokenRow, buildingPlot, claimed, houseRow } from './humanHouse';
 import { LOG_BURNS, patientOf, tend } from './humanSurvival';
@@ -19,6 +21,17 @@ export function careGoals(task: Task): Outcome | undefined {
     }
     patient.treated = 30;
     b.act = 'work';
+    return 'stay';
+  }
+  if (goal === 'draw') {
+    for (let r = 0; r <= 5 && !b.pail; r++) b.pail = drawWater(grid, b.to! + r, y, 1) > 0 || drawWater(grid, b.to! - r, y, 1) > 0;
+    b.goal = undefined;
+    return 'stay';
+  }
+  if (goal === 'pour') {
+    if (b.pail && b.home !== undefined) (storeOf(grid).jars ??= {})[b.home] = JAR;
+    b.pail = false;
+    b.goal = undefined;
     return 'stay';
   }
   if (goal === 'cure') {

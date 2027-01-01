@@ -377,6 +377,15 @@ export interface BodyState {
   cart?: boolean;
   /** Off to fetch timber for the mine's rails. */
   supplying?: boolean;
+  /** draughts left in the water skin and meals packed, both filled at home in the morning */
+  flask?: number;
+  lunch?: number;
+  /** ticks left showing that they are drinking or eating on the job */
+  sip?: number;
+  /** slept under their own roof and has not yet left it for the day */
+  abed?: boolean;
+  /** carrying a pail of water home */
+  pail?: boolean;
   /** a gatherer's own line of work */
   speciality?: import('../engine/worksites').Craft;
   /** Ticks left standing still for the healer. */
