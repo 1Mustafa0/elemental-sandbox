@@ -12,7 +12,7 @@ import { STORE_LIMIT, Store, nextPlank, storeOf } from './humanTown';
 import { type Span, boreFor, boreStand, gradeColumn, inBore, isSettled, ponds } from './settle';
 import { choosePurpose, isPurpose } from './humanPurpose';
 import { CART_COST, canRig, cartReady, railSite } from './mineCart';
-import { face, inMine, incline, mineHead, piled, porterLoad } from './humanDig';
+import { face, inMine, incline, mineHead, piled, porterLoad, openVein } from './humanDig';
 import { farmWork, millDone } from './humanFarm';
 import { fishBank, fishable, fruitTree } from './forage';
 import { grown, heightAt, wildTree } from './forestry';
@@ -411,7 +411,9 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   if (takesOn(b, people, 'miner') && !b.haul && b.size === undefined && thirst <= 45 && hunger <= 45 && !b.night && people.filter((e) => e.id !== ent.id && e.body?.goal === 'tunnel').length < 2) {
     const ore = openSteps(store).some((t) => ORES.some((r) => short(store, t, r) > (store.pile?.[r] ?? 0) && seek(grid, x, y, skip, open(isSeam(r)), grid.width) < 0));
     // once there is an engine to feed and a train to fill, the mine is worked on to its end
-    const k = ore || cartReady(store) || has(store, 'steam') ? face(grid) : -1;
+    let k = ore || cartReady(store) || has(store, 'steam') ? face(grid) : -1;
+    // the incline is finished: on to the veins beneath it
+    if (k < 0 && has(store, 'mining')) k = openVein(grid)?.k ?? -1;
     if (k >= 0) {
       // two at most, and the second keeps a pace behind so they are not on top of each other
       const stand = incline(grid)!.x + k - 2 - (people.some((e) => e.id !== ent.id && e.body?.goal === 'tunnel') ? 3 : 0);

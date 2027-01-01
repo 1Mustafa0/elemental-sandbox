@@ -5,7 +5,7 @@ import { type Raw, isSeam, known, record } from './techTree';
 import { boreFor, boreStand, boreStroke, gradeStroke } from './settle';
 import { deposit, isWild } from './frontier';
 import { canRig, cartTake, layRail, railSite, rigStroke } from './mineCart';
-import { face, incline, porterLoad, strike } from './humanDig';
+import { face, incline, openVein, porterLoad, strike, strikeVein } from './humanDig';
 import { fellTree, inColumn, isEarth, isRock, isTimber, open } from './humanGround';
 import { grading, oresWanted } from './humanDecide';
 import { storeOf } from './humanTown';
@@ -62,7 +62,9 @@ export function miningGoals(task: Task): Outcome | undefined {
     return 'stay';
   }
   if (goal === 'tunnel') {
-    const k = face(grid);
+    let k = face(grid);
+    const vein = k < 0 ? openVein(grid) : undefined;
+    if (vein) k = vein.k;
     // the face has moved on, or there is nothing left to cut
     if (k < 0 || Math.abs(incline(grid)!.x + k - 2 - x) > 5) {
       b.goal = undefined;
@@ -71,7 +73,7 @@ export function miningGoals(task: Task): Outcome | undefined {
     b.act = 'work';
     if (beat % workBeat(b, 'craft', 16) === 0) {
       practise(b, 'craft', 0.1);
-      if (strike(grid, rng, b, k)) {
+      if (vein ? strikeVein(grid, b, vein) : strike(grid, rng, b, k)) {
         // with a cart waiting the basket goes in it and the digging goes on
         if (b.haul && cartTake(grid, storeOf(grid), -1, { [b.haul.kind]: b.haul.n })) {
           b.haul = undefined;

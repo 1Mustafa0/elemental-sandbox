@@ -481,6 +481,27 @@ export function drawGrove(ctx: CanvasRenderingContext2D, store: Pick<Store, 'gro
   ctx.restore();
 }
 
+/** The vein being worked under the incline: lumps of ore in the rock, fewer as it is taken out. */
+export function drawVein(ctx: CanvasRenderingContext2D, grid: Grid, store: Pick<Store, 'vein'>, sx: number, sy: number): void {
+  const v = store.vein;
+  const cut = incline(grid);
+  if (!v || v.left <= 0 || !cut) return;
+  ctx.save();
+  ctx.scale(sx, sy);
+  const x = cut.x + v.k;
+  const y = cut.floor + depthAt(v.k) + 3;
+  const colour: Record<string, string> = { coal: '#25252c', copper: '#d98a54', iron: '#b0684f' };
+  for (let i = 0; i < Math.ceil(v.left / 3); i++) {
+    const dx = ((i * 5) % 11) - 5;
+    const dy = ((i * 3) % 7) - 2;
+    ctx.fillStyle = colour[v.raw] ?? '#888';
+    ctx.fillRect(x + dx, y + dy, 1.6, 1.4);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(x + dx, y + dy, 0.6, 0.5);
+  }
+  ctx.restore();
+}
+
 export function drawGraves(ctx: CanvasRenderingContext2D, grid: Grid, store: Pick<Store, 'graves' | 'cemetery'>, sx: number, sy: number): void {
   const c = store.cemetery;
   if (c) {

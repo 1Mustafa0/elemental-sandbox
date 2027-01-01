@@ -46,6 +46,36 @@ export function face(grid: Grid): number {
   return -1;
 }
 
+/**
+ * A finished incline does not finish the mine: further veins are found in the rock under it. Each
+ * is worked from the incline floor above, and the hole is packed with spoil, so the way stays sound.
+ */
+export interface Vein { k: number; raw: Raw; left: number }
+const VEIN = 40;
+
+/** The vein in hand once the incline is cut, opening the next one when it is spent. */
+export function openVein(grid: Grid): Vein | undefined {
+  const cut = incline(grid);
+  if (!cut || face(grid) >= 0) return undefined;
+  const store = storeOf(grid);
+  if (store.vein && store.vein.left > 0) return store.vein;
+  // whichever ore the village has least of; the miners never run out of work
+  const raw = (['coal', 'copper', 'iron'] as Raw[]).sort((a, b) => (store.mats?.[a] ?? 0) - (store.mats?.[b] ?? 0))[0];
+  store.veins = (store.veins ?? 0) + 1;
+  return (store.vein = { k: 10 + ((store.veins * 17) % Math.max(1, cut.long - 16)), raw, left: VEIN });
+}
+
+/** One blow at a vein. True when the basket is ready to be carried up. */
+export function strikeVein(grid: Grid, b: BodyState, vein: Vein): boolean {
+  // one kind to a basket: another sort waits for the next trip
+  if (b.haul && b.haul.kind !== vein.raw) return true;
+  const n = Math.min(vein.left, 2 + (b.metal ?? 0));
+  vein.left -= n;
+  b.haul = { kind: vein.raw, n: (b.haul?.n ?? 0) + n };
+  b.mined = true;
+  return vein.left <= 0 || b.haul.n >= 8 + 2 * (b.metal ?? 0);
+}
+
 /** Down in the working, below the level of the gallery. */
 export function inMine(grid: Grid, x: number, feet: number): boolean {
   const cut = incline(grid);
