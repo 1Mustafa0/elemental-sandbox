@@ -14,9 +14,11 @@ export const TRAIN_LOAD = 40;
 
 /** The ends of the line, store first. Undefined where there is nowhere to run. */
 export function line(store: Store): { from: number; to: number; floor: number } | undefined {
-  if (!has(store, 'railway') || !store.mine || store.x < 0) return undefined;
+  if (!has(store, 'railway') || !store.mine) return undefined;
   const to = store.mine.x0 - 2;
-  return to - store.x > 40 ? { from: store.x, to, floor: store.mine.floor } : undefined;
+  // the station stands by the store; with no store, or one hard by the mine, at the head of the street
+  const from = store.x >= 0 && to - store.x > 40 ? store.x : store.road ? store.road.x0 + 36 : -1;
+  return from >= 0 && to - from > 40 ? { from, to, floor: store.mine.floor } : undefined;
 }
 
 /** Where the front of the train is, and what it is doing. It is worked out from the clock alone. */
