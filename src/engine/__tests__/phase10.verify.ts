@@ -38,7 +38,8 @@ for (const size of ['medium', 'small'] as const) {
     }
     return n;
   };
-  assert.equal(stoneCells(), 0);
+  // some may already be in, if they have quarried it themselves
+  const before = stoneCells();
   let pile = 0;
   for (let x = Math.floor(sim.width * 0.2); x < sim.width - 8 && pile < 120; x++) {
     if (bodies().some((b) => b.home !== undefined && x > b.home - 4 && x < b.home + 21)) continue;
@@ -49,7 +50,7 @@ for (const size of ['medium', 'small'] as const) {
   }
   run(20000);
   console.log(size, 'stone in walls', stoneCells(), 'pile', pile);
-  assert.ok(stoneCells() > 40, `${size}: stone walls`);
+  assert.ok(stoneCells() > before + 40, `${size}: stone walls`);
 
   // fire at a house: alarm, water carried to it, and it is put out without anyone dying
   const b = bodies().find((q) => q.size === undefined && q.home !== undefined)!;

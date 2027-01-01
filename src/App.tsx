@@ -463,6 +463,31 @@ export default function App() {
     let lowRes = false;
     let lowResAt = 0;
     let flatAge = 2;
+    // zoomed out, the sky carries on above the map and the earth below it
+    let frames = 0;
+    let backed = false;
+    const edge = document.createElement('canvas');
+    edge.width = 1;
+    edge.height = 2;
+    const edgeCtx = edge.getContext('2d', { willReadFrequently: true })!;
+    const backdrop = (world: HTMLCanvasElement[], box: HTMLElement) => {
+      const v = viewRef.current;
+      if (v.s >= 0.999) {
+        if (backed) box.style.background = '';
+        backed = false;
+        return;
+      }
+      if (frames++ % 8 !== 0) return;
+      edgeCtx.clearRect(0, 0, 1, 2);
+      for (const c of world) {
+        edgeCtx.drawImage(c, 0, 0, c.width, 2, 0, 0, 1, 1);
+        edgeCtx.drawImage(c, 0, c.height - 2, c.width, 2, 0, 1, 1, 1);
+      }
+      const d = edgeCtx.getImageData(0, 0, 1, 2).data;
+      const seam = Math.round(v.ty) + 1;
+      box.style.background = `linear-gradient(rgb(${d[0]},${d[1]},${d[2]}) ${seam}px, rgb(${d[4]},${d[5]},${d[6]}) ${seam}px)`;
+      backed = true;
+    };
     let drawTick = 0;
 
     const frame = (now: number) => {
@@ -644,6 +669,8 @@ export default function App() {
         sim.renderOverlays(overlayCtx, scaleX, scaleY);
         drawPresetLabels(overlayCtx, sim, scaleX, scaleY);
       }
+
+      backdrop(glFailedRef.current ? [overlayCanvas] : [glCanvas, overlayCanvas], container);
 
       // Draw subtle brush preview cursor when hovering
       const hg = hoverGridRef.current;

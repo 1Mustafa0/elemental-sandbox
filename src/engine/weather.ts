@@ -1,3 +1,4 @@
+import { dayLength } from './dayTicks';
 import { MAT } from '../types/sandbox';
 import type { Grid } from './grid';
 import type { XorShift32 } from './rng';
@@ -100,7 +101,8 @@ export function climate(grid: Grid, tick: number, lived: boolean): Climate {
       }
       out.cloud = Math.max(out.cloud, clamp(Math.min(t - (from - 600), to + 500 - t) / 500));
       out.wet = Math.max(out.wet, t >= from && t < to ? clamp((t - from) / 700) : t >= to ? clamp(1 - (t - to) / 1800) : 0);
-      if (t >= to && t < to + 700 && !storm) out.bow = Math.max(out.bow, clamp(Math.min(t - to, to + 700 - t) / 200));
+      // a rainbow needs the sun: none after dusk sets in
+      if (t >= to && t < to + 700 && !storm && t < dayLength(tick) - 900) out.bow = Math.max(out.bow, clamp(Math.min(t - to, to + 700 - t) / 200));
     }
   }
   if (out.storm) out.wind = (gust >= 0 ? 1 : -1) * (0.75 + Math.abs(gust) * 0.3);
