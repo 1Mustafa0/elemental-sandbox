@@ -11,7 +11,7 @@ import { storeOf } from '../engine/humanTown';
 export { personName };
 
 const DOING: Record<string, string> = {
-  post: 'At their place of work', cure: 'Being treated at the hospital', forest: 'Planting on the tree farm', lay: 'Laying mine rails', load: 'Loading the mine cart', draw: 'Fetching water for the house', pour: 'Taking water home',
+  post: 'At their place of work', cure: 'Being treated at the hospital', forest: 'Planting on the tree farm', lay: 'Laying mine rails', load: 'Loading the mine cart', draw: 'Fetching water for the house', pour: 'Taking water home', rope: 'Pulling someone up with a rope',
   drink: 'Going for water', eat: 'Looking for food', wood: 'Gathering material', build: 'Building a house',
   farm: 'Farming', sleep: 'Sleeping', shelter: 'Taking shelter', visit: 'Visiting a friend', help: 'Helping a neighbour',
   project: 'Raising the pavilion', plant: 'Planting', repair: 'Repairing the house', follow: 'Staying by a parent',

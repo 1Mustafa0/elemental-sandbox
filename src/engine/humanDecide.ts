@@ -113,6 +113,8 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   if (b.chilled && door >= 0 && pick('shelter', door)) return;
   // nobody with a roof stays out in a storm unless they must
   if (b.storm && door >= 0 && (b.thirst ?? 0) < 70 && (b.hunger ?? 0) < 70 && pick('shelter', door)) return;
+  // somebody is waiting on the end of a rope
+  if (b.saving !== undefined && b.to !== undefined && pick('rope', b.to)) return;
   const store = storeOf(grid);
   // nobody goes hungry at the bottom of the mine: up and out first
   if ((thirst > 45 || hunger > 55 || b.night) && !b.haul && inMine(grid, x, y)) {

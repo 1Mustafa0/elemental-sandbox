@@ -190,7 +190,7 @@ export function seek(grid: Grid, x: number, y: number, skip: number | undefined,
 }
 
 /** Something in the way at body height, too tall to step onto. */
-function isWall(grid: Grid, x: number, y: number): boolean {
+export function isWall(grid: Grid, x: number, y: number): boolean {
   if (x < 0 || x >= grid.width || y < 1) return true;
   const i = (y - 1) * grid.width + x;
   const id = grid.type[i];

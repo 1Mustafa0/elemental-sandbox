@@ -11,6 +11,7 @@ import { drawSky } from './weatherDraw';
 import { drawCreature } from './creatureRender';
 import { seasonOf } from './weather';
 import { has } from './techTree';
+import { drawRescueRopes } from './ropeRescue';
 import { drawBody, setAnimTime, setWardrobe } from './bodyRender';
 import { darkness, resetStore, storeOf, type Store } from './humanTown';
 import { HOUSE_COST } from './humanLife';
@@ -1571,6 +1572,7 @@ export class SandboxSimulation {
         addLight(b.home + 12, b.homeY - 7, 12, 0.14);
       }
     }
+    drawRescueRopes(ctx, this.entities, scaleX, scaleY);
     for (let i = 0; i < this.entities.length; i++) {
       const ent = this.entities[i];
       if (ent.body) {

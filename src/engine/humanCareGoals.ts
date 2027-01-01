@@ -23,6 +23,11 @@ export function careGoals(task: Task): Outcome | undefined {
     b.act = 'work';
     return 'stay';
   }
+  if (goal === 'rope') {
+    // braced at the edge until their neighbour is up
+    b.act = 'work';
+    return 'stay';
+  }
   if (goal === 'draw') {
     for (let r = 0; r <= 5 && !b.pail; r++) b.pail = drawWater(grid, b.to! + r, y, 1) > 0 || drawWater(grid, b.to! - r, y, 1) > 0;
     b.goal = undefined;

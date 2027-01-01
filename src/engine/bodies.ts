@@ -11,6 +11,7 @@ import {
 import { XorShift32 } from './rng';
 import { isSwimming, resetFall, thinkHuman } from './humanMind';
 import { endSwim, swimStep } from './humanSwim';
+import { ropeStep } from './ropeRescue';
 import { lookAfterOthers } from './humanSocial';
 import { poseHuman } from './humanPose';
 import { isDoorway } from './humanLife';
@@ -604,6 +605,15 @@ export function stepBodyEntity(
   if (b.kind === 'human') {
     let pace = thinkHuman(ent, b, grid, rng, { ux, uy, rx, ry }, hooks.entities);
     const awake = ent.kind === 'walker' && b.alive && !b.stun;
+    // on the end of a rope, nothing else moves them
+    if (awake && uy < -0.9 && hooks.entities && ropeStep(ent, b, grid, hooks.entities)) {
+      bodyCentroid(b, tmpC);
+      ent.x = tmpC.x;
+      ent.y = tmpC.y;
+      ent.vx = 0;
+      ent.vy = 0;
+      return true;
+    }
     // swimming is something a person does, under ordinary gravity
     if (awake && uy < -0.9 && swimStep(ent, b, grid)) {
       bodyCentroid(b, tmpC);

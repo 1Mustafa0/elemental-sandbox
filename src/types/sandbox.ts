@@ -386,6 +386,12 @@ export interface BodyState {
   abed?: boolean;
   /** carrying a pail of water home */
   pail?: boolean;
+  /** ticks spent stuck in a pit or out in deep water */
+  plight?: number;
+  /** the rope meant for them: where it is pegged, who holds it, and how far up they are */
+  rope?: { edge: number; top: number; side: 1 | -1; x0: number; y0: number; by?: number; p?: number };
+  /** whose rope they are running to hold */
+  saving?: number;
   /** a gatherer's own line of work */
   speciality?: import('../engine/worksites').Craft;
   /** Ticks left standing still for the healer. */

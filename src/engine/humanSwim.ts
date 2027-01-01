@@ -136,7 +136,7 @@ function backFloat(t: number): Pose {
 }
 
 /** Elbows on the edge, up onto the stomach, a knee, then stand. */
-function haul(p: number): Pose {
+export function haul(p: number): Pose {
   const lean = p < 0.5 ? p * 2 : (1 - p) * 2;
   const knee = p > 0.45 && p < 0.85 ? 1 : 0;
   return [
@@ -146,7 +146,7 @@ function haul(p: number): Pose {
   ];
 }
 
-function place(b: BodyState, grid: Grid, x: number, y: number, dir: number, pose: Pose, k: number, throughWalls: boolean): void {
+export function place(b: BodyState, grid: Grid, x: number, y: number, dir: number, pose: Pose, k: number, throughWalls: boolean): void {
   for (const [n, f, u] of pose) {
     const p = b.pts[n];
     const tx = x + f * dir;
