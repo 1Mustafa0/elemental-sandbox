@@ -214,7 +214,7 @@ export function doFarm(grid: Grid, b: BodyState, rng: XorShift32, water: () => b
         }
       }
     }
-    if (cut > 2) b.sheaf = (b.sheaf ?? 0) + (b.job === 'farmer' ? 2 : 1) + ((b.knows ?? 0) & 16 ? 1 : 0) + known(s, 'baskets', 'farming', 'plough', 'ironplough', 'tractor', 'tractor');
+    if (cut > 2) b.sheaf = (b.sheaf ?? 0) + (b.job === 'farmer' ? 2 : 1) + ((b.knows ?? 0) & 16 ? 1 : 0) + known(s, 'baskets', 'farming', 'plough', 'ironplough', 'tractor', 'tractor', 'irrigation');
     return done();
   }
   if (b.goal === 'deliver') {
@@ -239,7 +239,7 @@ export function doFarm(grid: Grid, b: BodyState, rng: XorShift32, water: () => b
   if (b.goal === 'grind') {
     if (!millDone(s) || s.grain <= 0 || s.food >= breadWanted(s)) return done();
     s.grain--;
-    s.food = Math.min(breadWanted(s), s.food + 2 + known(s, 'oven') + (built(s, 'bakery') ? 1 : 0));
+    s.food = Math.min(breadWanted(s), s.food + 2 + known(s, 'oven') + (built(s, 'bakery') ? 1 : 0) + (built(s, 'waterwheel') ? 1 : 0));
     return;
   }
   // bread eaten at the mill door

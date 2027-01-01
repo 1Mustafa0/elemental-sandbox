@@ -9,7 +9,9 @@ import { drawRoad, drawLamps, drawEngine, drawTrain, drawStation, drawFeast, dra
 import { Sky, WeatherMode, climate, setWeatherMode, skyAt, weatherMode } from './weather';
 import { drawSky } from './weatherDraw';
 import { drawCreature } from './creatureRender';
-import { drawBody, setAnimTime } from './bodyRender';
+import { seasonOf } from './weather';
+import { has } from './techTree';
+import { drawBody, setAnimTime, setWardrobe } from './bodyRender';
 import { darkness, resetStore, storeOf, type Store } from './humanTown';
 import { HOUSE_COST } from './humanLife';
 import { cloneEntity, createCrate, createHuman, impulseBody } from './bodies';
@@ -1523,6 +1525,7 @@ export class SandboxSimulation {
     const people = this.entities.some((e) => e.body?.kind === 'human' && e.body.alive);
     const dark = people ? darkness(this.tickCount) : 0;
     setAnimTime(this.tickCount);
+    setWardrobe({ winter: seasonOf(this.tickCount) === 'Winter', rain: this.sky() === 'rain', woven: people && has(storeOf(this.grid), 'weaving') });
     // trimmings go on first, so that night falls over them too
     if (people) {
       if (this.entities.some((e) => e.body)) drawFruit(ctx, this.grid, scaleX, scaleY);

@@ -72,7 +72,107 @@ const door = (c: Ctx, x: number, floor: number) => {
   dot(c, '#4a2c1c', x + 1.5, floor - 6, 1.5);
 };
 
+/** A goat or a hen, wandering its stretch of the pen. */
+const animal = (c: Ctx, hen: boolean, from: number, span: number, f: number, tick: number, seed: number) => {
+  const swing = Math.sin(tick / (hen ? 140 : 260) + seed);
+  const x = from + (swing + 1) * 0.5 * span;
+  const d = Math.cos(tick / (hen ? 140 : 260) + seed) >= 0 ? 1 : -1;
+  const peck = Math.sin(tick / 23 + seed * 5) > 0.5 ? 1 : 0;
+  if (hen) {
+    dot(c, '#f4ead2', x, f - 1.1, 0.8);
+    dot(c, '#f4ead2', x + d * 0.7, f - 1.9 + peck, 0.45);
+    box(c, '#d8402f', x + d * 0.7 - 0.2, f - 2.6 + peck, 0.4, 0.35);
+    line(c, '#c98a2a', 0.2, x, f - 0.5, x, f);
+  } else {
+    const hide = seed % 2 ? '#e8e0d0' : '#a9805a';
+    for (const k of [-1.2, -0.5, 0.6, 1.3]) line(c, '#4a3524', 0.35, x + k, f - 1.5, x + k, f);
+    box(c, hide, x - 1.7, f - 3.2, 3.4, 1.9);
+    dot(c, hide, x + d * 2.2, f - 3.4 + peck * 1.4, 0.85);
+    line(c, '#6b4a2e', 0.25, x + d * 2.2, f - 4 + peck * 1.4, x + d * 1.7, f - 4.9 + peck * 1.4);
+    dot(c, '#20150f', x + d * 2.5, f - 3.5 + peck * 1.4, 0.18);
+  }
+};
+
 const DRAW: Record<WorkKind, (c: Ctx, x: number, f: number, tick: number) => void> = {
+  pen(c, x, f, tick) {
+    walls(c, '#b98a5a', x, f, 6, 5);
+    poly(c, '#c9a24e', x - 0.8, f - 4.8, x + 3, f - 8.5, x + 6.8, f - 4.8);
+    box(c, '#3a2418', x + 1.8, f - 2.8, 2.4, 2.8);
+    animal(c, false, x + 8.5, 9, f, tick, 1);
+    animal(c, false, x + 9.5, 8, f, tick, 4);
+    animal(c, true, x + 7.5, 12, f, tick, 2);
+    animal(c, true, x + 8, 11, f, tick, 7);
+    for (const rail of [2.6, 1.3]) line(c, '#8a5e30', 0.35, x + 6.4, f - rail, x + 22, f - rail);
+    for (let k = 7; k <= 22; k += 3) line(c, '#8a5e30', 0.5, x + k, f, x + k, f - 3.2);
+  },
+  loom(c, x, f, tick) {
+    walls(c, '#d8c3a0', x, f, 11, 8);
+    poly(c, '#7a5a8a', x - 0.6, f - 7.8, x + 5.5, f - 11, x + 11.6, f - 7.8);
+    door(c, x + 1, f);
+    // the loom, its shuttle going to and fro
+    box(c, '#6b4a2e', x + 5, f - 6, 5, 0.5);
+    for (let k = 5.3; k < 10; k += 0.7) line(c, '#f4ead2', 0.2, x + k, f - 5.5, x + k, f - 1);
+    box(c, '#c8423a', x + 5, f - 2.6, 5, 1.6);
+    box(c, '#3a2418', x + 7 + Math.sin(tick / 9) * 2, f - 3.1, 1.2, 0.5);
+  },
+  waterwheel(c, x, f, tick) {
+    box(c, '#7d838f', x, f - 1.6, 13, 1.6);
+    box(c, '#4f8fd8', x + 0.6, f - 1.3, 11.8, 0.9);
+    line(c, '#6b4a2e', 0.7, x + 2, f, x + 6.5, f - 7, x + 11, f);
+    const turn = tick / 55;
+    c.strokeStyle = '#8a5e30';
+    c.lineWidth = 0.6;
+    for (const r of [5, 3.6]) {
+      c.beginPath();
+      c.arc(x + 6.5, f - 7, r, 0, Math.PI * 2);
+      c.stroke();
+    }
+    for (let k = 0; k < 8; k++) {
+      const a = turn + (k * Math.PI) / 4;
+      line(c, '#8a5e30', 0.4, x + 6.5, f - 7, x + 6.5 + Math.cos(a) * 5, f - 7 + Math.sin(a) * 5);
+      box(c, '#b86b45', x + 5.8 + Math.cos(a) * 5, f - 7.7 + Math.sin(a) * 5, 1.4, 1.4);
+    }
+    dot(c, '#3a2418', x + 6.5, f - 7, 0.8);
+  },
+  glassworks(c, x, f, tick) {
+    walls(c, '#b9a08a', x, f, 12, 9, '#8a7462');
+    poly(c, '#5a6a72', x - 0.6, f - 8.8, x + 6, f - 12.5, x + 12.6, f - 8.8);
+    box(c, '#6b4a3c', x + 9, f - 13, 2, 3);
+    smoke(c, x + 10, f - 13.5, tick);
+    door(c, x + 1, f);
+    box(c, '#bfe8f2', x + 5.4, f - 6, 5, 3.6);
+    line(c, '#ffffff', 0.3, x + 5.8, f - 3, x + 7.6, f - 5.6);
+    line(c, '#4a2c1c', 0.3, x + 7.9, f - 6, x + 7.9, f - 2.4);
+    dot(c, '#ff9d2e', x + 5, f - 1.4, 0.8 + Math.sin(tick / 6) * 0.15);
+  },
+  press(c, x, f) {
+    walls(c, '#e6dfcc', x, f, 13, 10);
+    gable(c, x - 0.6, x + 13.6, f - 9.8, f - 13.5);
+    poly(c, '#6b3a2e', x - 0.6, f - 9.8, x + 6.5, f - 13.5, x + 13.6, f - 9.8);
+    door(c, x + 1.2, f);
+    // the press: a screw over a bed, and the printed sheets
+    box(c, '#4a2c1c', x + 6, f - 6.5, 0.7, 6.5);
+    box(c, '#4a2c1c', x + 11, f - 6.5, 0.7, 6.5);
+    box(c, '#4a2c1c', x + 6, f - 7, 5.7, 0.8);
+    box(c, '#8a8f9c', x + 8.4, f - 6.4, 0.9, 2.6);
+    box(c, '#8a8f9c', x + 7, f - 3.8, 3.7, 0.9);
+    box(c, '#fbf7ea', x + 7.3, f - 2.6, 3, 0.4);
+    box(c, '#fbf7ea', x + 7.6, f - 1.4, 2.6, 0.4);
+  },
+  power(c, x, f, tick) {
+    walls(c, '#a8644c', x, f, 13, 11, '#7d4636');
+    box(c, '#5d626e', x - 0.5, f - 12, 14, 1.2);
+    box(c, '#8f4a3a', x + 1.5, f - 19, 2.4, 7);
+    smoke(c, x + 2.7, f - 19.5, tick);
+    for (const k of [1.2, 5]) box(c, '#ffe58a', x + k, f - 8.5, 2.4, 3);
+    door(c, x + 9, f);
+    // the pole that takes the current away, and a spark on it
+    line(c, '#5a3a24', 0.7, x + 16, f, x + 16, f - 15);
+    line(c, '#5a3a24', 0.5, x + 14.4, f - 14, x + 17.6, f - 14);
+    line(c, '#2b2b33', 0.25, x + 13, f - 11.6, x + 14.5, f - 14, x + 18, f - 13);
+    if (tick % 70 < 6) dot(c, 'rgba(150,220,255,0.9)', x + 17.4, f - 14.4, 0.8);
+    poly(c, '#ffd23f', x + 7.6, f - 10, x + 6.2, f - 7, x + 7.2, f - 7, x + 6.6, f - 4.6, x + 8.6, f - 7.8, x + 7.4, f - 7.8, x + 8.4, f - 10);
+  },
   // a red-doored shed with a bell, and water butts beside it
   station(c, x, f) {
     walls(c, '#d9c3a8', x, f, 9, 8);

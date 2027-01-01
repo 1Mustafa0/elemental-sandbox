@@ -77,7 +77,7 @@ export function invent(people: Entity[], grid: Grid): void {
     : !(known & CART) && known & TOOLS && built >= 80 ? CART
     : 0;
   if (!problem) return;
-  thinker.ponder = (thinker.ponder ?? 0) + (thinker.trait === 'curious' ? 60 : 30) * (has(storeOf(grid), 'writing') ? 2 : 1) * (storeOf(grid).works?.some((w) => w.kind === 'school' && w.done >= 1) ? 1.5 : 1);
+  thinker.ponder = (thinker.ponder ?? 0) + (thinker.trait === 'curious' ? 60 : 30) * (has(storeOf(grid), 'writing') ? 2 : 1) * (has(storeOf(grid), 'paper') ? 1.25 : 1) * (has(storeOf(grid), 'printing') ? 1.25 : 1) * (storeOf(grid).works?.some((w) => w.kind === 'school' && w.done >= 1) ? 1.5 : 1);
   if (thinker.ponder < PONDER) return;
   thinker.ponder = 0;
   thinker.knows = (thinker.knows ?? 0) | problem;

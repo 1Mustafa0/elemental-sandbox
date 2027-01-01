@@ -76,6 +76,7 @@ const LOOKS: Record<Age, { roof: string; wall: string; seam: string }> = {
   'Copper age': { roof: '#b5603f', wall: 'rgba(226,196,150,0.6)', seam: 'rgba(70,24,16,0.55)' },
   'Bronze age': { roof: '#a8433a', wall: 'rgba(196,112,78,0.6)', seam: 'rgba(60,20,16,0.55)' },
   'Iron age': { roof: '#4f5d78', wall: 'rgba(178,180,192,0.65)', seam: 'rgba(20,26,44,0.55)' },
+  'Medieval age': { roof: '#5b3a2e', wall: 'rgba(232,220,196,0.85)', seam: 'rgba(92,58,34,0.6)' },
   'Steam age': { roof: '#3f3d4a', wall: 'rgba(160,72,54,0.82)', seam: 'rgba(200,190,200,0.35)' },
   'Electric age': { roof: '#2f4a52', wall: 'rgba(214,208,196,0.82)', seam: 'rgba(60,80,90,0.35)' },
 };

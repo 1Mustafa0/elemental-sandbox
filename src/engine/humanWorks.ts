@@ -9,11 +9,11 @@ import type { Grid } from './grid';
 const MILL_WIDE = 11;
 import { undermined } from './humanCollapse';
 import type { Store } from './humanTown';
-import { has, type TechId } from './techTree';
+import { foodRoom, has, type TechId } from './techTree';
 import { findGrove } from './forestry';
 import { canWalk } from './humanGround';
 
-export type WorkKind = 'tent' | 'rack' | 'healer' | 'granary' | 'potter' | 'bakery' | 'market' | 'smithy' | 'school' | 'tower' | 'factory' | 'station' | 'carpentry' | 'lodge' | 'stoneyard';
+export type WorkKind = 'tent' | 'rack' | 'healer' | 'granary' | 'potter' | 'bakery' | 'market' | 'smithy' | 'school' | 'tower' | 'factory' | 'station' | 'carpentry' | 'lodge' | 'stoneyard' | 'pen' | 'loom' | 'waterwheel' | 'press' | 'glassworks' | 'power';
 
 export interface Work {
   kind: WorkKind;
@@ -37,6 +37,12 @@ export const WORKS: Record<WorkKind, { tech: TechId; name: string; ar: string; w
   school: { tech: 'writing', name: 'Scribe house', ar: 'دار الكتابة', wide: 15, tall: 16, does: 'الأفكار تيجي أسرع' },
   tower: { tech: 'iron', name: 'Watchtower', ar: 'برج المراقبة', wide: 8, tall: 26, does: 'وقت الإنذار الناس تجري أسرع' },
   factory: { tech: 'factory', name: 'Factory', ar: 'المصنع', wide: 20, tall: 22, does: 'حمولة أكبر من الخشب والحجر' },
+  pen: { tech: 'herding', name: 'Animal pen', ar: 'الحظيرة', wide: 22, tall: 9, does: 'أكل من الحيوانات' },
+  loom: { tech: 'weaving', name: "Weaver's shed", ar: 'بيت النسيج', wide: 11, tall: 11, does: 'هدوم للشتا' },
+  waterwheel: { tech: 'waterwheel', name: 'Water wheel', ar: 'الساقية', wide: 13, tall: 13, does: 'رغيف زيادة من كل شيلة قمح' },
+  glassworks: { tech: 'glass', name: 'Glassworks', ar: 'ورشة الزجاج', wide: 12, tall: 13, does: 'شبابيك زجاج' },
+  press: { tech: 'printing', name: 'Print house', ar: 'المطبعة', wide: 13, tall: 14, does: 'الأفكار تنتشر أسرع' },
+  power: { tech: 'generator', name: 'Power station', ar: 'محطة الكهرباء', wide: 18, tall: 20, does: 'كهربا للقرية' },
   // where each trade is based; listed last so that the houses of the common good come first
   station: { tech: 'fire', name: 'Fire station', ar: 'المطافي', wide: 11, tall: 12, does: 'مكان الإطفائيين' },
   carpentry: { tech: 'stonework', name: 'Builders yard', ar: 'ورشة البنّائين', wide: 11, tall: 10, does: 'مكان البنّائين' },
@@ -161,6 +167,8 @@ export function worksStep(store: Store, grid: Grid, people: Entity[]): void {
     if (site.done < 1) site.done = Math.min(1, site.done + hands / BUILD_STEPS);
     else site.hurt = Math.max(0, site.hurt! - (hands * 2) / BUILD_STEPS) || undefined;
   }
+  // milk and eggs, now and then, while there is room to keep them
+  if (standing(store, 'pen') && (store.herdBeat = ((store.herdBeat ?? 0) + 1) % 120) === 0 && store.food < foodRoom(store, 40)) store.food++;
   // as many sites at once as there are builders to stand on them
   const builders = people.filter((e) => e.body!.alive && e.body!.size === undefined && e.body!.job === 'builder').length;
   if (open.length >= Math.max(1, Math.min(MAX_SITES, builders))) return;

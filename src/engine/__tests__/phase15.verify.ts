@@ -8,7 +8,7 @@ import { TREE, learn, nextTech } from '../techTree';
 
 {
   // the tree itself: order is respected, and what cannot be had is passed over
-  const s = { mats: { wood: 99, stone: 99, clay: 99, coal: 99, copper: 99, iron: 99 }, tech: [] as string[], need: 'none' } as never as ReturnType<typeof storeOf>;
+  const s = { mats: { wood: 999, stone: 999, clay: 999, coal: 999, copper: 999, iron: 999 }, tech: [] as string[], need: 'none' } as never as ReturnType<typeof storeOf>;
   const order: string[] = [];
   for (let k = 0; k < TREE.length; k++) order.push(...learn(s).map((t) => t.id));
   assert.equal(order.length, TREE.length);

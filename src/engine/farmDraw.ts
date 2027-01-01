@@ -171,6 +171,14 @@ export function drawFarm(c: Ctx, grid: Grid, store: Store, tick: number, sx: num
     line(c, '#8a5e30', 0.55, x, floor, x, floor - 4.2);
     oval(c, '#b98a52', x, floor - 4.3, 0.42, 0.3);
   }
+  if (has(store, 'irrigation')) {
+    // the channel that brings water along the foot of the field
+    c.fillStyle = '#7d838f';
+    c.fillRect(left - 1, floor + 1, wide + 2, 1.5);
+    c.fillStyle = '#4f8fd8';
+    c.fillRect(left - 0.6, floor + 1.3, wide + 1.2, 0.8);
+    for (let k = 0; k < wide; k += 5) line(c, 'rgba(220,240,255,0.8)', 0.25, left + ((k + tick / 14) % wide), floor + 1.6, left + ((k + tick / 14) % wide) + 1.4, floor + 1.6);
+  }
   scarecrow(c, left + wide * 0.62, floor, Math.sin(tick * 0.03) * 0.25);
   // tilled rows: a mound where each tuft stands, a shaded furrow between
   c.fillStyle = 'rgba(52,30,14,0.55)';

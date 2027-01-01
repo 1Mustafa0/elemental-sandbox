@@ -15,10 +15,11 @@ export const RAWS: Raw[] = ['wood', 'stone', 'clay', 'coal', 'copper', 'iron'];
 export type TechId =
   | 'fire' | 'stonework' | 'baskets' | 'pottery' | 'charcoal'
   | 'farming' | 'herbs' | 'oven' | 'wheel' | 'props' | 'plough' | 'kiln' | 'bricks'
-  | 'copper' | 'iron' | 'ironplough' | 'steel' | 'bronze' | 'writing' | 'mining' | 'forestry' | 'paving' | 'steam' | 'railway' | 'factory' | 'electricity' | 'drill' | 'medicine' | 'tractor';
+  | 'copper' | 'iron' | 'ironplough' | 'steel' | 'bronze' | 'writing' | 'mining' | 'forestry' | 'paving' | 'steam' | 'railway' | 'factory' | 'electricity' | 'drill' | 'medicine' | 'tractor'
+  | 'herding' | 'weaving' | 'irrigation' | 'waterwheel' | 'paper' | 'printing' | 'glass' | 'generator' | 'engine';
 
-export type Age = 'Paleolithic' | 'Mesolithic' | 'Neolithic' | 'Copper age' | 'Bronze age' | 'Iron age' | 'Steam age' | 'Electric age';
-export const AGES: Age[] = ['Paleolithic', 'Mesolithic', 'Neolithic', 'Copper age', 'Bronze age', 'Iron age', 'Steam age', 'Electric age'];
+export type Age = 'Paleolithic' | 'Mesolithic' | 'Neolithic' | 'Copper age' | 'Bronze age' | 'Iron age' | 'Medieval age' | 'Steam age' | 'Electric age';
+export const AGES: Age[] = ['Paleolithic', 'Mesolithic', 'Neolithic', 'Copper age', 'Bronze age', 'Iron age', 'Medieval age', 'Steam age', 'Electric age'];
 
 /** The real ages: what each is called in Arabic, why, roughly when, and the step that opens it. */
 export const AGE_INFO: Record<Age, { ar: string; why: string; when: string; opens?: TechId }> = {
@@ -28,6 +29,7 @@ export const AGE_INFO: Record<Age, { ar: string; why: string; when: string; open
   'Copper age': { ar: 'العصر النحاسي', why: 'اسمه من أول معدن اتصهر، النحاس، مع استمرار أدوات الحجر.', when: 'من حوالي 5000 ق.م', opens: 'copper' },
   'Bronze age': { ar: 'العصر البرونزي', why: 'سُمّي على البرونز، سبيكة نحاس أصلب (أولها بالزرنيخ ثم بالقصدير). وظهرت فيه الكتابة.', when: 'من حوالي 3300 ق.م', opens: 'bronze' },
   'Iron age': { ar: 'العصر الحديدي', why: 'سُمّي على الحديد لما بقى هو معدن الأدوات والسلاح.', when: 'من حوالي 1200 ق.م', opens: 'iron' },
+  'Medieval age': { ar: 'العصور الوسطى', why: 'بين العصر القديم والحديث: قوة المية بقت تشتغل للإنسان، وانتشر الورق والزجاج وبعدها المطبعة.', when: 'من حوالي 500 إلى 1500 م', opens: 'waterwheel' },
   'Steam age': { ar: 'العصر البخاري', why: 'المحرك البخاري حوّل حرارة الفحم لحركة، فشغّل المضخات والمصانع والقطارات.', when: 'من القرن 18 الميلادي', opens: 'steam' },
   'Electric age': { ar: 'عصر الكهرباء', why: 'الكهرباء نقلت القوة بالسلك لأي مكان: نور بالليل، وحفارات، وطب حديث.', when: 'من أواخر القرن 19', opens: 'electricity' },
 };
@@ -51,6 +53,9 @@ export const TREE: Tech[] = [
   { id: 'farming', ar: 'الزراعة', age: 'Neolithic', name: 'Farming', needs: ['baskets'], cost: { wood: 4 }, gives: 'fields, a mill and bread' },
   { id: 'pottery', ar: 'الفخار', age: 'Neolithic', name: 'Pottery', needs: ['farming'], cost: { clay: 4, wood: 2 }, gives: 'jars keep more bread' },
   { id: 'oven', ar: 'فرن الخبز', age: 'Neolithic', name: 'Bread oven', needs: ['pottery'], cost: { clay: 4, stone: 4 }, gives: 'more bread from each sack' },
+  { id: 'herding', ar: 'تربية الحيوانات', age: 'Neolithic', name: 'Herding', needs: ['farming'], cost: { wood: 6 }, gives: 'a pen of animals that add to the food' },
+  { id: 'weaving', ar: 'الغزل والنسيج', age: 'Neolithic', name: 'Spinning and weaving', needs: ['farming'], cost: { wood: 5 }, gives: 'warm clothes against the winter' },
+  { id: 'irrigation', ar: 'الري', age: 'Neolithic', name: 'Irrigation', needs: ['farming'], cost: { clay: 3, wood: 3 }, gives: 'a water channel by the field: more grain' },
   { id: 'mining', ar: 'التعدين والتنقيب', age: 'Neolithic', name: 'Mining and prospecting', needs: ['farming'], cost: { wood: 6 }, gives: 'ore is searched for and dug' },
   { id: 'charcoal', ar: 'الفحم النباتي', age: 'Copper age', name: 'Charcoal', needs: ['pottery'], cost: { wood: 10 }, gives: 'wood baked into hotter fuel' },
   { id: 'kiln', ar: 'قمينة الحرق', age: 'Copper age', name: 'Kiln', needs: ['pottery'], cost: { clay: 8, wood: 4 }, gives: 'heat enough for metal' },
@@ -61,18 +66,24 @@ export const TREE: Tech[] = [
   { id: 'plough', ar: 'المحراث', age: 'Copper age', name: 'Plough', needs: ['farming', 'wheel'], cost: { wood: 8, stone: 2 }, gives: 'deeper furrows, more grain' },
   { id: 'props', ar: 'دعامات المنجم', age: 'Copper age', name: 'Mine props', needs: ['mining'], cost: { wood: 8, stone: 4 }, gives: 'safer digging, more ore' },
   { id: 'bronze', ar: 'صب البرونز', age: 'Bronze age', name: 'Bronze casting', needs: ['copper'], cost: { copper: 4, coal: 4 }, gives: 'harder tools: bigger loads' },
-  { id: 'writing', ar: 'الكتابة', age: 'Bronze age', name: 'Writing', needs: ['bronze'], cost: { clay: 4 }, gives: 'ideas come twice as fast' },
+  { id: 'writing', ar: 'الكتابة', age: 'Bronze age', name: 'Writing', needs: ['pottery'], cost: { clay: 4 }, gives: 'ideas come twice as fast' },
   { id: 'iron', ar: 'صهر الحديد', age: 'Iron age', name: 'Iron smelting', needs: ['bronze'], cost: { iron: 8, coal: 6 }, gives: 'iron tools: faster work' },
   { id: 'forestry', ar: 'مزارع الأشجار', age: 'Iron age', name: 'Tree farming', needs: ['iron'], cost: { wood: 8 }, gives: 'wild trees are cleared; timber is grown on a farm' },
   { id: 'ironplough', ar: 'المحراث الحديدي', age: 'Iron age', name: 'Iron plough', needs: ['iron', 'plough'], cost: { iron: 4, wood: 4 }, gives: 'the richest harvests' },
   { id: 'steel', ar: 'الفولاذ', age: 'Iron age', name: 'Steel', needs: ['iron'], cost: { iron: 6, coal: 8 }, gives: 'the strongest tools' },
-  { id: 'steam', ar: 'المحرك البخاري', age: 'Steam age', name: 'Steam engine', needs: ['steel'], cost: { iron: 8, coal: 10 }, gives: 'an engine at the mine: far bigger baskets' },
+  { id: 'waterwheel', ar: 'الساقية', age: 'Medieval age', name: 'Water wheel', needs: ['iron'], cost: { wood: 10, stone: 6 }, gives: 'water does the turning: more bread from each sack' },
+  { id: 'paper', ar: 'الورق', age: 'Medieval age', name: 'Paper', needs: ['writing', 'iron'], cost: { wood: 8 }, gives: 'ideas come faster' },
+  { id: 'glass', ar: 'الزجاج', age: 'Medieval age', name: 'Glass', needs: ['kiln', 'iron'], cost: { stone: 6, coal: 4 }, gives: 'glass windows: homes warm people sooner' },
+  { id: 'printing', ar: 'المطبعة', age: 'Medieval age', name: 'Printing press', needs: ['paper'], cost: { wood: 8, iron: 2 }, gives: 'ideas spread much faster' },
+  { id: 'steam', ar: 'المحرك البخاري', age: 'Steam age', name: 'Steam engine', needs: ['steel', 'printing', 'glass'], cost: { iron: 8, coal: 10 }, gives: 'an engine at the mine: far bigger baskets' },
   { id: 'railway', ar: 'القطار البخاري', age: 'Steam age', name: 'Steam railway', needs: ['steam', 'wheel'], cost: { iron: 8, coal: 6 }, gives: 'a train hauls the ore to the store' },
   { id: 'factory', ar: 'المصنع', age: 'Steam age', name: 'Factory', needs: ['steam', 'bricks'], cost: { clay: 8, coal: 6 }, gives: 'machine-made tools: bigger loads of wood and stone' },
-  { id: 'electricity', ar: 'الكهرباء', age: 'Electric age', name: 'Electricity', needs: ['factory'], cost: { copper: 10, coal: 8 }, gives: 'street lamps; people tire more slowly' },
+  { id: 'generator', ar: 'المولّد الكهربي', age: 'Steam age', name: 'Electric generator', needs: ['factory'], cost: { copper: 6, iron: 4 }, gives: 'a power station that makes current' },
+  { id: 'electricity', ar: 'الكهرباء', age: 'Electric age', name: 'Electricity', needs: ['generator'], cost: { copper: 10, coal: 8 }, gives: 'street lamps; people tire more slowly' },
   { id: 'drill', ar: 'الحفّار الآلي', age: 'Electric age', name: 'Power drill', needs: ['electricity'], cost: { iron: 8, copper: 4 }, gives: 'far faster digging' },
   { id: 'medicine', ar: 'الطب الحديث', age: 'Electric age', name: 'Modern medicine', needs: ['electricity', 'writing'], cost: { clay: 6, copper: 4 }, gives: 'the sick mend faster; longer lives' },
-  { id: 'tractor', ar: 'الجرّار الزراعي', age: 'Electric age', name: 'Tractor', needs: ['electricity'], cost: { iron: 8, coal: 6 }, gives: 'bigger sheaves at harvest' },
+  { id: 'engine', ar: 'محرك الاحتراق', age: 'Electric age', name: 'Combustion engine', needs: ['electricity'], cost: { iron: 6, coal: 4 }, gives: 'engines small enough to drive a wagon' },
+  { id: 'tractor', ar: 'الجرّار الزراعي', age: 'Electric age', name: 'Tractor', needs: ['engine'], cost: { iron: 8, coal: 6 }, gives: 'bigger sheaves at harvest' },
 ];
 
 /** One line of the village's book: what came into the store, or what a new skill used up. */
@@ -97,7 +108,9 @@ export const has = (store: Store, id: TechId): boolean => !!store.tech?.includes
 export const known = (store: Store, ...ids: TechId[]): number => ids.filter((id) => has(store, id)).length;
 export const openSteps = (store: Store): Tech[] => open(store);
 /** Side branches: worth having, but no age waits on them. */
-const SIDE_BRANCHES: ReadonlySet<TechId> = new Set(['herbs', 'oven', 'paving', 'plough', 'props', 'bricks', 'ironplough', 'forestry']);
+const SIDE_BRANCHES: ReadonlySet<TechId> = new Set(['herbs', 'oven', 'paving', 'plough', 'props', 'bricks', 'ironplough', 'forestry', 'herding', 'weaving', 'irrigation']);
+/** Taken up from what is left over: nobody goes digging for them while a main step is open. */
+const LEFTOVER: ReadonlySet<TechId> = new Set(['herding', 'weaving', 'irrigation']);
 /** The step that opens a new age waits until the ages before it are finished. */
 const ready = (store: Store, t: Tech): boolean =>
   !Object.values(AGE_INFO).some((a) => a.opens === t.id) ||
@@ -114,7 +127,7 @@ export function nextTech(store: Store, season: string, available: (raw: Raw) => 
   const first: TechId[] = [];
   if (store.need === 'food' || store.need === 'mill') first.push('stonework', 'fire', 'baskets', 'farming', 'pottery');
   if (season === 'Autumn' || season === 'Winter') first.push('fire', 'charcoal');
-  return can.find((t) => first.includes(t.id)) ?? can[0];
+  return can.find((t) => first.includes(t.id)) ?? can.find((t) => !LEFTOVER.has(t.id)) ?? can[0];
 }
 
 /** Pay for every step that is now affordable; returns the ones just learned. */

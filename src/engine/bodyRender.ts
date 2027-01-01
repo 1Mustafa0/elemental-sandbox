@@ -185,6 +185,13 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fil
 }
 
 /** Draws a Verlet body in screen space. */
+/** What the weather and the village's skills put on people's backs. */
+let wardrobe = { winter: false, rain: false, woven: false };
+export function setWardrobe(next: typeof wardrobe): void {
+  wardrobe = next;
+}
+const COATS = ['#6d4c41', '#455a64', '#5d4a78', '#4e6b52'];
+
 /** Animation clock in simulation milliseconds, so limbs speed up and freeze with the world. */
 let animMs = 0;
 export function setAnimTime(tick: number): void {
@@ -262,7 +269,9 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   }
 
   const role = roleOf(b);
-  const shirt: string = role ? OUTFITS[role].shirt : SHIRTS[ent.id % SHIRTS.length];
+  // in the cold everyone wraps up, once there is cloth to do it with
+  const wrapped = wardrobe.woven && wardrobe.winter && !!b.alive;
+  const shirt: string = role ? OUTFITS[role].shirt : wrapped ? COATS[ent.id % COATS.length] : SHIRTS[ent.id % SHIRTS.length];
   const pants: string = role ? OUTFITS[role].pants : PANTS[ent.id % PANTS.length];
   const skin = SKIN[(ent.id * 3) % SKIN.length];
   const dead = !b.alive;
@@ -273,7 +282,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
   const woman = ent.id % 2 === 0;
   // a short sleeve to the elbow, then bare forearm
   const sleeved = (arm: Array<{ x: number; y: number }>) => {
-    limb(ctx, [arm[1], arm[2]], lw * 0.68, skin, ink);
+    limb(ctx, [arm[1], arm[2]], lw * 0.68, wrapped ? shirt : skin, ink);
     limb(ctx, [arm[0], arm[1]], lw * 0.9, shirt, ink);
   };
   // back limbs first (the side away from the walking direction reads as "far")
@@ -595,6 +604,37 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
       ctx.fill();
     });
   }
+  if (!dead && !b.panic) {
+    const neck = P[H_NECK];
+    const head = P[H_HEAD];
+    const hip = P[H_PELVIS];
+    if (wrapped) {
+      limb(ctx, [{ x: neck.x - s * 0.9, y: neck.y }, { x: neck.x + s * 0.9, y: neck.y }], s * 0.9, ['#c8423a', '#e0a83a', '#3f8f8a'][ent.id % 3], ink * 0.5);
+      if (!role && !b.chief) {
+        dot(ctx, head.x, head.y - s * 1.35, s * 0.85, '#b3473f', ink * 0.6);
+        dot(ctx, head.x, head.y - s * 2.2, s * 0.35, '#f4ead2', ink * 0.4);
+      }
+    }
+    // what they packed at home hangs from the belt
+    if (b.flask) dot(ctx, hip.x - dir * s * 1.2, hip.y + s * 0.7, s * 0.7, '#8a5a32', ink * 0.6);
+    if (b.lunch) dot(ctx, hip.x + dir * s * 1.2, hip.y + s * 0.6, s * 0.65, '#d8c8a0', ink * 0.6);
+    // the old lean on a stick
+    if (stageOf(b) === 'Elder' && b.act !== 'work' && b.act !== 'sleep' && !pail) {
+      const hand = arms[1][2];
+      const foot = Math.max(P[8].y, P[10].y);
+      limb(ctx, [hand, { x: hand.x + dir * s * 0.8, y: foot }], s * 0.4, '#6b4a2e', ink * 0.6);
+    }
+    // out in the rain with something over their heads
+    if (wardrobe.rain && wardrobe.woven && b.act !== 'work' && b.act !== 'sleep' && !b.swim) {
+      const top = head.y - s * 4;
+      limb(ctx, [arms[1][2], { x: head.x, y: top }], s * 0.3, '#5a3a24', ink * 0.4);
+      ctx.fillStyle = ['#c8423a', '#35699c', '#3f7d6b', '#8a5aa0'][ent.id % 4];
+      ctx.beginPath();
+      ctx.arc(head.x, top, s * 3.2, Math.PI, 0);
+      ctx.fill();
+    }
+  }
+
   // what this person is up to
   // danger shows before anything else, so there is time to help
   const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.sip ? '🥪' : b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.expecting !== undefined && !b.goal ? '🤰' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', forage: '🍊', fish: '🎣', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', feast: '🎉', repair: '🔨', renovate: '🏗️', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', cure: '🏥', post: '', load: '🛒', draw: '🪣', pour: '🏠', forest: '🌱', pave: '🧱', raise: '🏗️', mend: '🕳️', drop: '⛏️', cart: '🛒', rig: '🛒', lay: '🛤️', order: '👑', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', tunnel: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);

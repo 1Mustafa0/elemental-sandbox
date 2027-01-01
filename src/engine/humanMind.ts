@@ -281,7 +281,7 @@ export function thinkHuman(
 
   // out in the winter the cold creeps in; a roof or a fire drives it out
   const sheltered = b.indoors || around > 30 || !b.winter || byHearth(grid, pelvis.x);
-  b.cold = Math.max(0, Math.min(100, (b.cold ?? 0) + (sheltered ? -0.15 : 0.035 * ((b.knows ?? 0) & 8 ? 0.45 : 1) * (b.trait === 'hardy' ? 0.6 : 1) * warmth(grid))));
+  b.cold = Math.max(0, Math.min(100, (b.cold ?? 0) + (sheltered ? (has(storeOf(grid), 'glass') ? -0.22 : -0.15) : 0.035 * (has(storeOf(grid), 'weaving') ? 0.65 : 1) * ((b.knows ?? 0) & 8 ? 0.45 : 1) * (b.trait === 'hardy' ? 0.6 : 1) * warmth(grid))));
   // left out in it long enough, the cold can kill
   if (b.cold > 95 && b.health > (mortal(storeOf(grid)) ? 0 : 70)) hurt += 0.004;
 
