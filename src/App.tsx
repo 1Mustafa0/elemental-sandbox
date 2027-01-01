@@ -134,6 +134,7 @@ export default function App() {
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const glRendererRef = useRef<WebGL2SandboxRenderer | null>(null);
+  const flatRef = useRef<HTMLCanvasElement | null>(null);
   const glFailedRef = useRef<boolean>(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -570,10 +571,22 @@ export default function App() {
       if (!glFailedRef.current) {
         if (!glRendererRef.current) {
           try {
-            glRendererRef.current = new WebGL2SandboxRenderer(glCanvas, sim.width, sim.height);
+            // (adding #2d to the address skips the graphics card altogether)
+            if (window.location.hash.includes('2d')) throw new Error('plain drawing asked for');
+            const made = new WebGL2SandboxRenderer(glCanvas, sim.width, sim.height);
+            if (!made.selfTest()) {
+              made.dispose();
+              throw new Error('WebGL2 draws nothing here');
+            }
+            glCanvas.addEventListener('webglcontextlost', () => {
+              glFailedRef.current = true;
+              glCanvas.style.visibility = 'hidden';
+            });
+            glRendererRef.current = made;
             forceFullUpload = true;
           } catch {
             glFailedRef.current = true;
+            glCanvas.style.visibility = 'hidden';
           }
         }
       }
@@ -610,9 +623,16 @@ export default function App() {
         sim.renderEntities(overlayCtx, scaleX, scaleY);
         drawPresetLabels(overlayCtx, sim, scaleX, scaleY);
       } else {
-        // Fallback 2D canvas path only if WebGL2 is unavailable
+        // Fallback 2D canvas path: the world is painted cell for cell, then stretched to fit
+        const flat = (flatRef.current ??= document.createElement('canvas'));
+        if (flat.width !== sim.width || flat.height !== sim.height) {
+          flat.width = sim.width;
+          flat.height = sim.height;
+        }
+        const flatCtx = flat.getContext('2d')!;
+        sim.renderToContext(flatCtx, viewModeRef.current);
         overlayCtx.imageSmoothingEnabled = false;
-        sim.renderToContext(overlayCtx, viewModeRef.current);
+        overlayCtx.drawImage(flat, 0, 0, targetW, targetH);
         sim.renderOverlays(overlayCtx, scaleX, scaleY);
         drawPresetLabels(overlayCtx, sim, scaleX, scaleY);
       }

@@ -830,6 +830,25 @@ export class WebGL2SandboxRenderer {
     this.allocateGridTextures(gridW, gridH);
   }
 
+  /**
+   * Some laptops hand out a WebGL2 context that then draws nothing. Draw a small empty world
+   * and read it back: it must come out in the night-blue of open air.
+   */
+  public selfTest(): boolean {
+    const gl = this.gl;
+    const size = 8;
+    this.allocateGridTextures(size, size);
+    this.uploadCellRows(new Uint8Array(size * size * 4), 0, size);
+    const none = { particles: [], flashes: [], tracers: [], arcs: [], lasers: [] } as unknown as EffectsSystem;
+    this.render(size, size, 'normal', 0, none, { arcs: [], tracers: [] } as unknown as ElectronicsSolver, undefined, false);
+    const px = new Uint8Array(4);
+    gl.readPixels(size / 2, size / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    // the real grid is sized afresh afterwards
+    this.gridW = 0;
+    this.gridH = 0;
+    return !gl.isContextLost() && gl.getError() === gl.NO_ERROR && px[2] > px[0] + 15 && px[2] > 40 && px[2] < 150;
+  }
+
   public allocateGridTextures(w: number, h: number): void {
     if (this.gridW === w && this.gridH === h) return;
     const gl = this.gl;
@@ -879,7 +898,8 @@ export class WebGL2SandboxRenderer {
     tickCount: number,
     effects: EffectsSystem,
     electronics: ElectronicsSolver,
-    scene?: Scene
+    scene?: Scene,
+    withEffects = true
   ): void {
     const gl = this.gl;
     const w = this.gridW;
@@ -934,7 +954,7 @@ export class WebGL2SandboxRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
     // Pass 3: Additive particle & energy overlays (sparks, embers, lightning, laser, explosion flash, tracers)
-    const vertCount = this.buildAdditiveFxVerts(effects, electronics);
+    const vertCount = withEffects ? this.buildAdditiveFxVerts(effects, electronics) : 0;
     if (vertCount > 0) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
