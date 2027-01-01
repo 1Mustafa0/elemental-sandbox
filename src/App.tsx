@@ -462,6 +462,7 @@ export default function App() {
     let frameAvg = 16;
     let lowRes = false;
     let lowResAt = 0;
+    let flatAge = 2;
     let drawTick = 0;
 
     const frame = (now: number) => {
@@ -551,7 +552,7 @@ export default function App() {
           steps++;
           // when the world is heavy, run it slower rather than let the picture stutter; the speed
           // button gives the world more of each frame, or it could never go faster on a phone
-          if (performance.now() - began > STEP_BUDGET_MS * rate) {
+          if (performance.now() - began > STEP_BUDGET_MS * Math.min(rate, 2)) {
             accumulatorMs = 0;
             break;
           }
@@ -563,9 +564,11 @@ export default function App() {
         accumulatorMs = 0;
       }
 
-      // still struggling: the world keeps full pace and the picture is drawn every other frame
+      // The picture gives way to the world: at top speed, without the graphics card, or on a
+      // struggling machine it is drawn every other frame (thirty a second is plenty)
       drawTick ^= 1;
-      if (lowRes && frameAvg > 24 && drawTick && !forceFullUpload) return;
+      const spare = speedRef.current >= 4 || glFailedRef.current || (lowRes && frameAvg > 24);
+      if (spare && drawTick && !forceFullUpload) return;
 
       // Primary path: WebGL2 dual-texture + multi-mode shader + additive FX overlays
       if (!glFailedRef.current) {
@@ -630,7 +633,12 @@ export default function App() {
           flat.height = sim.height;
         }
         const flatCtx = flat.getContext('2d')!;
-        sim.renderToContext(flatCtx, viewModeRef.current);
+        // repainting every cell is the dear part, so it is done less often than the people move
+        flatAge = (flatAge + 1) % 3;
+        if (flatAge === 0 || forceFullUpload) {
+          sim.renderToContext(flatCtx, viewModeRef.current);
+          forceFullUpload = false;
+        }
         overlayCtx.imageSmoothingEnabled = false;
         overlayCtx.drawImage(flat, 0, 0, targetW, targetH);
         sim.renderOverlays(overlayCtx, scaleX, scaleY);
