@@ -11,7 +11,7 @@ import { RAWS, type Raw, built as builtWork, foodRoom, has, isSeam, nextTech, op
 import { STORE_LIMIT, Store, nextPlank, storeOf } from './humanTown';
 import { type Span, boreFor, boreStand, gradeColumn, inBore, isSettled, ponds } from './settle';
 import { choosePurpose, isPurpose } from './humanPurpose';
-import { CART_COST, canRig, cartReady, railSite } from './mineCart';
+import { CART_COST, canRig, cartReady, railSite, cartStand } from './mineCart';
 import { face, inMine, incline, mineHead, piled, porterLoad, openVein } from './humanDig';
 import { farmWork, millDone } from './humanFarm';
 import { fishBank, fishable, fruitTree } from './forage';
@@ -127,13 +127,18 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   // the handcart is put away once there is a train to carry the loads
   b.cart = b.size === undefined && has(store, 'wheel') && !has(store, 'railway');
   // ore off the face is put down at the mine mouth, and the digger goes back to digging
-  if (b.haul && b.mined && pick('drop', mineHead(grid))) return;
+  if (b.haul && b.mined) {
+    // down in the working the basket goes into the cart, which is what carries it out
+    const cart = store.mine && x >= store.mine.x0 - 12 ? cartStand(grid, store) : undefined;
+    if (cart !== undefined && canWalk(grid, x, cart, y) && pick('load', cart)) return;
+    if (pick('drop', mineHead(grid))) return;
+  }
   // with no house yet, a basket is set down as the village's first stock where they stand
   const stores = store.x >= 0 ? store.x : door >= 0 ? door : isSettled(store) ? x : -1;
   if (b.haul && isSettled(store) && thirst < 70 && hunger < 70 && stores >= 0 && pick('haul', stores)) return;
   if (b.cargo && stores >= 0 && thirst < 70 && hunger < 70 && pick('haul', stores)) return;
   // the porter: one at a time takes the heap at the mine down to the store
-  if (b.size === undefined && !b.haul && !b.cargo && !has(store, 'railway') && stores >= 0 && thirst <= 45 && hunger <= 45 && !b.night && (piled(grid) >= porterLoad(!!b.cart) || (piled(grid) > 0 && !people.some((e) => e.body?.goal === 'tunnel'))) && !people.some((e) => e.id !== ent.id && (e.body?.goal === 'cart' || e.body?.cargo))) {
+  if (b.size === undefined && !b.haul && !b.cargo && !portersElse(b, people) && !has(store, 'railway') && stores >= 0 && thirst <= 45 && hunger <= 45 && !b.night && (piled(grid) >= porterLoad(!!b.cart) || (piled(grid) > 0 && !people.some((e) => e.body?.goal === 'tunnel'))) && !people.some((e) => e.id !== ent.id && (e.body?.goal === 'cart' || e.body?.cargo))) {
     if (canWalk(grid, x, mineHead(grid), y) && pick('cart', mineHead(grid))) return;
   }
   // what the chief has asked for: three hands at most, and none who cannot walk there
@@ -550,6 +555,10 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   b.goal = undefined;
   b.to = undefined;
 }
+
+/** A miner leaves the heap at the mouth to others while there is anyone else to carry it. */
+const portersElse = (b: BodyState, people: Entity[]): boolean =>
+  b.speciality === 'miner' && people.some((e) => e.body !== b && e.body?.alive && e.body.size === undefined && !e.body.healer && e.body.speciality !== 'miner');
 
 /** Which ores are worth driving after: those the store is not yet heaped with. */
 export function oresWanted(store: Store): Set<Raw> {

@@ -75,6 +75,13 @@ export function layRail(grid: Grid, store: Store): void {
 /** How far the cart can run: as far as there are rails. */
 const reachOf = (store: Store, bore: number, end: number): number => Math.min(end, store.rails?.[bore] ?? 0);
 
+/** Where to stand to tip a basket into the village mine's cart, if it has rails to wait on. */
+export function cartStand(grid: Grid, store: Store): number | undefined {
+  const laid = store.rails?.[-1] ?? 0;
+  const line = cartReady(store) && laid ? track(grid, store, -1) : undefined;
+  return line ? Math.round(line.at(reachOf(store, -1, line.end)).x) - 3 : undefined;
+}
+
 /** A miner tips a basket into the cart, if it is standing at the face to take it. */
 export function cartTake(grid: Grid, store: Store, bore: number, load: Partial<Record<string, number>>): boolean {
   if (!cartReady(store)) return false;
