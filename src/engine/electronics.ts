@@ -71,6 +71,19 @@ function isElectronic(id: MatId): boolean {
 export const LASER_DX = new Int8Array([1, 1, 0, -1, -1, -1, 0, 1]);
 export const LASER_DY = new Int8Array([0, 1, 1, 1, 0, -1, -1, -1]);
 
+/**
+ * The bus cell feeding a part from the left (step 1) or above (step one row), looking back
+ * through the rest of the part's own cells so that one drawn with a thick brush still works.
+ */
+function behind(grid: Grid, i: number, step: number, room: number): number {
+  const part = grid.type[i];
+  for (let k = 1; k <= room; k++) {
+    const j = i - k * step;
+    if (grid.type[j] !== part) return isBusPassable(grid.type[j]) ? j : -1;
+  }
+  return -1;
+}
+
 export class ElectronicsSolver {
   private size = 0;
 
@@ -760,8 +773,10 @@ export class ElectronicsSolver {
             if (scanned > 0) busVal |= scanned & 255;
           } else if (did === MAT.SHIFT_LEFT || did === MAT.SHIFT_RIGHT) {
             if (di === ci - 1 || di === ci - w) {
-              const inLeft = dx > 0 && isBusPassable(grid.type[di - 1]) ? grid.getBus(di - 1) : 0;
-              const inTop = dy > 0 && isBusPassable(grid.type[di - w]) ? grid.getBus(di - w) : 0;
+              const left = behind(grid, di, 1, dx);
+              const top = behind(grid, di, w, dy);
+              const inLeft = left >= 0 ? grid.getBus(left) : 0;
+              const inTop = top >= 0 ? grid.getBus(top) : 0;
               const inVal = inLeft || inTop;
               busVal |= did === MAT.SHIFT_LEFT ? (inVal << 1) & 255 : (inVal >> 1) & 255;
             }
@@ -770,9 +785,8 @@ export class ElectronicsSolver {
               const clkHigh =
                 (dy > 0 && grid.getVolt(di - w) >= LOGIC_HIGH_VOLT) ||
                 (dy < h - 1 && grid.getVolt(di + w) >= LOGIC_HIGH_VOLT);
-              if (clkHigh && dx > 0 && isBusPassable(grid.type[di - 1])) {
-                grid.setLatch(di, grid.getBus(di - 1));
-              }
+              const from = behind(grid, di, 1, dx);
+              if (clkHigh && from >= 0) grid.setLatch(di, grid.getBus(from));
               busVal |= grid.getLatch(di);
             }
           } else if (
@@ -783,8 +797,10 @@ export class ElectronicsSolver {
           ) {
             if (di === ci - 1 || di === ci - w) {
               let gCnt = 0;
-              if (dx > 0 && isBusPassable(grid.type[di - 1])) this.gateInputs[gCnt++] = grid.getBus(di - 1);
-              if (dy > 0 && isBusPassable(grid.type[di - w])) this.gateInputs[gCnt++] = grid.getBus(di - w);
+              const left = behind(grid, di, 1, dx);
+              const top = behind(grid, di, w, dy);
+              if (left >= 0) this.gateInputs[gCnt++] = grid.getBus(left);
+              if (top >= 0) this.gateInputs[gCnt++] = grid.getBus(top);
               if (gCnt > 0) {
                 if (did === MAT.GATE_OR) {
                   let r = 0;
