@@ -153,7 +153,7 @@ export const ageOf = (store: Store): Age =>
 
 /** 0 before metal, 1 copper, 2 iron. */
 export const metalAge = (store: Store): 0 | 1 | 2 => (has(store, 'iron') ? 2 : has(store, 'copper') ? 1 : 0);
-export const foodRoom = (store: Store, base: number): number => base + (has(store, 'pottery') ? 15 : 0) + (built(store, 'granary') ? 10 : 0) + (built(store, 'rack') ? 6 : 0) + (built(store, 'potter') ? 6 : 0);
+export const foodRoom = (store: Store, base: number): number => base + (has(store, 'pottery') ? 15 : 0) + (built(store, 'granary') ? 10 : 0) + (built(store, 'rack') ? 6 : 0) + (built(store, 'potter') ? 6 : 0) + ((store.stock?.salt ?? 0) > 0 ? 10 : 0);
 /** Whether a public building is finished and in use. */
 export const built = (store: Store, kind: string): boolean => !!store.works?.some((w) => w.kind === kind && w.done >= 1 && (w.hurt ?? 0) < 0.5);
 

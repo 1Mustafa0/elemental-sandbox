@@ -386,6 +386,8 @@ export interface BodyState {
   abed?: boolean;
   /** carrying a pail of water home */
   pail?: boolean;
+  /** Salt, ash or oil being carried to the store. */
+  sack?: { kind: 'salt' | 'ash' | 'oil'; n: number };
   /** ticks spent stuck in a pit or out in deep water */
   plight?: number;
   /** the rope meant for them: where it is pegged, who holds it, and how far up they are */

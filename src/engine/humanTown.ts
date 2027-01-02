@@ -102,6 +102,8 @@ export interface Store {
   canal?: number;
   /** Column the electric pump draws from. */
   pump?: number;
+  /** Salt, ash and oil laid by. */
+  stock?: Partial<Record<'salt' | 'ash' | 'oil', number>>;
   /** The vein being worked under a finished incline, and how many have been opened. */
   vein?: import('./humanDig').Vein;
   veins?: number;
@@ -118,7 +120,7 @@ export interface Store {
   marks?: { gentle?: boolean; field?: boolean; mill?: boolean; fire?: boolean; season?: string };
 }
 export type TownNeed = 'none' | 'water' | 'food' | 'shelter' | 'mill';
-export const emptyStore = (): Store => ({ drawn: false, bores: [], grade: -1, ponds: undefined, picked: {}, carts: [], rig: 0, rails: {}, cemetery: undefined, jars: {}, vein: undefined, veins: 0, grove: undefined, groveBeat: 0, herdBeat: 0, canal: undefined, pump: undefined, roofed: false, tentDown: false, wood: 0, logs: 0, stumps: [], works: [], stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {}, mats: {}, tech: [] });
+export const emptyStore = (): Store => ({ drawn: false, bores: [], grade: -1, ponds: undefined, picked: {}, carts: [], rig: 0, rails: {}, cemetery: undefined, jars: {}, vein: undefined, veins: 0, grove: undefined, groveBeat: 0, herdBeat: 0, canal: undefined, pump: undefined, stock: {}, roofed: false, tentDown: false, wood: 0, logs: 0, stumps: [], works: [], stone: 0, food: 0, x: -1, floor: -1, grain: 0, field: undefined, mill: undefined, need: 'none', chief: undefined, log: [], vacant: [], ideas: 0, marks: {}, mats: {}, tech: [] });
 export const STORE_LIMIT = { wood: 40, stone: 40, food: 20 };
 const stores = new WeakMap<Grid, Store>();
 export function storeOf(grid: Grid): Store {

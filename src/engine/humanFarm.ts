@@ -1,3 +1,4 @@
+import { spend } from './loose';
 import { built, has, known } from './techTree';
 /**
  * Wheat, the windmill and the order a town sees to its needs:
@@ -214,7 +215,7 @@ export function doFarm(grid: Grid, b: BodyState, rng: XorShift32, water: () => b
         }
       }
     }
-    if (cut > 2) b.sheaf = (b.sheaf ?? 0) + (b.job === 'farmer' ? 2 : 1) + ((b.knows ?? 0) & 16 ? 1 : 0) + known(s, 'baskets', 'farming', 'plough', 'ironplough', 'tractor', 'tractor', 'irrigation');
+    if (cut > 2) b.sheaf = (b.sheaf ?? 0) + (b.job === 'farmer' ? 2 : 1) + ((b.knows ?? 0) & 16 ? 1 : 0) + known(s, 'baskets', 'farming', 'plough', 'ironplough', 'tractor', 'tractor', 'irrigation') + spend(s, 'ash');
     return done();
   }
   if (b.goal === 'deliver') {

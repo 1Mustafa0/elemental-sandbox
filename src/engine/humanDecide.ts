@@ -1,4 +1,5 @@
 /** Choosing what to do next. The order of the checks is the order of priority. */
+import { isLoose } from './loose';
 import { pumped } from './waterworks';
 import { CYCLE, dayLength } from './dayTicks';
 import { jarOf } from './household';
@@ -256,6 +257,15 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   // no pavilion store yet: the bread is at the mill
   const town = storeOf(grid);
   if (hunger > 45 && town.food > 0 && millDone(town) && pick('bread', town.mill!.x + 5)) return;
+  // salt, ash or oil lying about is carried in, by one pair of hands at a time
+  if (b.size === undefined && !b.haul && !b.cargo && !b.night && thirst <= 45 && hunger <= 45) {
+    const put = store.x >= 0 ? store.x : door;
+    if (b.sack && put >= 0 && canWalk(grid, x, put, y) && pick('stow', put)) return;
+    if (!b.sack && put >= 0 && !people.some((e) => e.id !== ent.id && (e.body?.goal === 'gather' || e.body?.sack))) {
+      const heap = seek(grid, x, y, skip, isLoose);
+      if (heap >= 0 && canWalk(grid, x, heap, y) && pick('gather', heap)) return;
+    }
+  }
   // timber already felled is picked up before anyone thinks of felling more
   // a damaged home is mended before anything that can wait
   const stock = (b.wood ?? 0) + (b.stone ?? 0);

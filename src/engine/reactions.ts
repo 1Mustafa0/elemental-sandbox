@@ -40,8 +40,8 @@ LIQ_FAMILY[MAT.PARAFFIN] = 2;
 LIQ_FAMILY[MAT.LIQUID_WAX] = 2;
 const DX4_ACID = new Int8Array([0, -1, 1, 0]);
 const DY4_ACID = new Int8Array([1, 0, 0, -1]);
-const DX4_RUST = new Int8Array([0, -1, 1]);
-const DY4_RUST = new Int8Array([-1, 0, 0]);
+const DX4_RUST = new Int8Array([0, -1, 1, 0]);
+const DY4_RUST = new Int8Array([-1, 0, 0, 1]);
 
 const HEAT_45C_Q = celsiusToHeatQ(45);
 const HEAT_300C_Q = celsiusToHeatQ(300);
@@ -1020,6 +1020,12 @@ export function processSpecialReaction(
         if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.NITROGEN_GAS) n2++;
       }
       if (n2 >= 2) grid.data[i] = grid.data[i] > 4 ? grid.data[i] - 4 : 1;
+      // petrol gives off vapour: a flame that so much as touches it takes hold
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX4[d];
+        const ny = y + DY4[d];
+        if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.PETROL && rng.chance(0.2)) grid.setCell(nx, ny, MAT.BLUE_FIRE, rng, 700);
+      }
     }
     if (grid.data[i] <= 1) {
       if (id === MAT.FIRE && rng.chance(0.15)) {
@@ -1133,19 +1139,27 @@ export function processSpecialReaction(
           grid.wakeCell(nx, ny);
           return true;
         }
+        // salt lowers the melting point: ice and snow beside it turn to brine
+        if ((grid.type[ni] === MAT.ICE || grid.type[ni] === MAT.SNOW) && rng.chance(0.01)) {
+          grid.setCell(nx, ny, MAT.SALT_WATER, rng, -5);
+          if (rng.chance(0.5)) grid.eraseCell(x, y);
+          else grid.wakeCell(x, y);
+          return true;
+        }
+        if (grid.type[ni] === MAT.ICE || grid.type[ni] === MAT.SNOW) grid.wakeCell(x, y);
       }
     }
   } else if (id === MAT.METAL) {
-    if (rng.chance(0.002)) {
-      for (let d = 0; d < 3; d++) {
-        const nx = x + DX4_RUST[d];
-        const ny = y + DY4_RUST[d];
-        if (grid.inBounds(nx, ny) && grid.type[ny * w + nx] === MAT.SALT_WATER) {
-          grid.type[i] = MAT.RUST;
-          grid.wakeCell(x, y);
-          break;
-        }
-      }
+    // (drawn for every metal cell, wet or dry, so the random stream does not depend on the brine)
+    const pits = rng.chance(0.002);
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX4_RUST[d];
+      const ny = y + DY4_RUST[d];
+      if (!grid.inBounds(nx, ny) || grid.type[ny * w + nx] !== MAT.SALT_WATER) continue;
+      // iron standing in brine is always at work, however still the water is
+      grid.wakeCell(x, y);
+      if (pits) grid.type[i] = MAT.RUST;
+      break;
     }
   } else if (id === MAT.GOO) {
     if (y < h - 1 && grid.type[i + w] !== MAT.EMPTY && grid.type[i + w] !== MAT.GOO) {

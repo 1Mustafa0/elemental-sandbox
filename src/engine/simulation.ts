@@ -1,3 +1,4 @@
+import { drawLoose, looseStep } from './loose';
 import { remarkHouses } from './humanHouse';
 import type { Scene } from '../types/sandbox';
 import { drawWorks } from './worksDraw';
@@ -48,6 +49,7 @@ import {
   heatQToCelsius,
 } from './materialsTable';
 import { PART_MIN, isShapedPlant, partColor, stonePartColor } from './plantShape';
+import { grain } from './materialTexture';
 import { explodeGrid } from './reactions';
 import { WebGL2SandboxRenderer } from './rendererWebGL2';
 import { XorShift32 } from './rng';
@@ -635,6 +637,7 @@ export class SandboxSimulation {
     );
     this.effects.step(this.fxRng);
     if (this.tickCount % 10 === 0) irrigationStep(this.grid, this.tickCount, this.sky() === 'rain');
+    if (this.tickCount % 10 === 0) looseStep(this.grid, this.tickCount, darkness(this.tickCount) > 0.4);
     if (this.tickCount % 10 === 0) pumpStep(this.grid, this.entities, this.tickCount);
     if (this.blasts.length) this.stepBlasts();
     // the air cools by about a degree a second
@@ -1281,6 +1284,12 @@ export class SandboxSimulation {
           g = Math.max(0, Math.min(255, g + delta));
           b = Math.max(0, Math.min(255, b + delta));
         }
+        const pattern = seedArr[i] < PART_MIN ? grain(id, x, y) : 0;
+        if (pattern) {
+          r = Math.max(0, Math.min(255, r * (1 + pattern)));
+          g = Math.max(0, Math.min(255, g * (1 + pattern)));
+          b = Math.max(0, Math.min(255, b * (1 + pattern)));
+        }
 
         const cellVolt = this.grid.getVolt(i);
         const cellBus = this.grid.getBus(i);
@@ -1552,6 +1561,7 @@ export class SandboxSimulation {
       drawTrain(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawCarpentry(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
       drawIrrigation(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
+      drawLoose(ctx, this.grid, storeOf(this.grid), this.entities, dark > 0.4, scaleX, scaleY);
       drawWaterworks(ctx, this.grid, storeOf(this.grid), this.entities, this.tickCount, scaleX, scaleY);
       drawFarm(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawMill(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);

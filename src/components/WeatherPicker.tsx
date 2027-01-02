@@ -1,3 +1,4 @@
+import { LOOSE_AR, type Loose } from '../engine/loose';
 import { useEffect, useState } from 'react';
 import type { SandboxSimulation } from '../engine/simulation';
 import { isNight, storeOf, type TownNeed } from '../engine/humanTown';
@@ -86,6 +87,8 @@ export function WeatherPicker({ sim }: { sim: () => SandboxSimulation | null }) 
       if (laid) made.push([`🛣️ رصف ${laid}%`, 'المشي عليه أسرع، وعليه عواميد نور']);
       const waiting = RAWS.filter((r) => store.pile?.[r]).map((r) => `${store.pile![r]} ${RAW_AR[r]}`);
       if (waiting.length) made.push(['⛏️ عند المنجم', `${waiting.join('، ')} مستني النقل`]);
+      const kept = (Object.keys(LOOSE_AR) as Loose[]).filter((k) => store.stock?.[k]).map((k) => `${store.stock![k]} ${LOOSE_AR[k]}`);
+      if (kept.length) made.push(['🧺 اتلمّ', `${kept.join('، ')} (الملح يحفظ الأكل، الرماد سماد، الزيت للفوانيس)`]);
       if (has(store, 'wheel')) made.push(['🛒 عربية اليد', 'حمولة أكبر في النقل']);
       if (store.x >= 0) made.push(['⛺ السرادق', 'مكان المخزن وتجمّع القرية']);
       setBuilt((p) => (p.join() === made.join() ? p : made));
