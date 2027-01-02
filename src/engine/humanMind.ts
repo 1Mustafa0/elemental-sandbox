@@ -406,8 +406,9 @@ export function thinkHuman(
   // now and then people stop and look around
   if (!running && plan === 'free') {
     const phase = beat % 720;
-    if (phase > 620) {
-      if (phase === 660 && (ent.id + Math.floor(beat / 720)) % 2 === 0) ent.dir *= -1;
+    if (phase > 220) {
+      // with nothing to do they stroll a few steps and then stay put, instead of pacing up and down
+      if (phase === 470 && (ent.id + Math.floor(beat / 720)) % 2 === 0) ent.dir *= -1;
       return 0;
     }
   }

@@ -386,6 +386,10 @@ export interface BodyState {
   abed?: boolean;
   /** carrying a pail of water home */
   pail?: boolean;
+  /** Ticks with no job in hand. */
+  idle?: number;
+  /** What the last mouthful was, for the icon. */
+  drank?: boolean;
   /** Salt, ash or oil being carried to the store. */
   sack?: { kind: 'salt' | 'ash' | 'oil'; n: number };
   /** ticks spent stuck in a pit or out in deep water */

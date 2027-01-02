@@ -34,10 +34,12 @@ export function provisions(b: BodyState): void {
     b.thirst = b.thirst! - 40;
     b.flask!--;
     b.sip = 100;
+    b.drank = true;
   }
   if ((b.hunger ?? 0) > 45 && (b.lunch ?? 0) > 0) {
     b.hunger = b.hunger! - 45;
     b.lunch!--;
     b.sip = 100;
+    b.drank = false;
   }
 }

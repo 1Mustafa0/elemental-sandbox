@@ -53,17 +53,20 @@ for (const gentle of [false, true]) {
     s.grain = 0;
   };
   let warned = false;
+  let died = false;
   for (let t = 0; t < 40000; t++) {
     if (t % 20 === 0) bare();
     sim.step();
     warned ||= log(sim).some((l) => l.includes('is in danger'));
+    // noted as it happens: newcomers may have settled by the end of the run
+    died ||= bodies(sim).some((b) => !b.alive);
   }
   const alive = bodies(sim).filter((b) => b.alive).length;
   console.log('gentle', gentle, 'alive', alive, 'of', bodies(sim).length, log(sim).filter((l) => /died|danger/.test(l)).slice(-3).join(' | '));
   if (gentle) assert.equal(alive, bodies(sim).length);
   else {
     assert.ok(warned, 'danger is announced');
-    assert.ok(alive < bodies(sim).length, 'going without can kill');
+    assert.ok(died, 'going without can kill');
   }
 }
 console.log('PASS phase17');

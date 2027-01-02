@@ -19,6 +19,7 @@ export function atTap(b: NonNullable<Entity['body']>): void {
   b.thirst = 2;
   b.flask = 2;
   b.sip = 100;
+  b.drank = true;
 }
 
 /** The water nearest the houses: a pipe does not mind hills on the way. */

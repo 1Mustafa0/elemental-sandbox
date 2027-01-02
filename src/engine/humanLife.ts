@@ -54,7 +54,12 @@ export function liveLife(
     if (!b.night) morning(storeOf(grid), b);
   }
   const goal = b.goal as Goal | undefined;
-  if (!goal || b.to === undefined) return 'free';
+  if (!goal || b.to === undefined) {
+    // between one job and the next, stand a moment rather than stride off and have to come back
+    if (b.alarm === undefined && !b.submerged && (b.idle = (b.idle ?? 0) + 1) < 45) return 'stay';
+    return 'free';
+  }
+  b.idle = 0;
 
   const dx = b.to - x;
   const reach =

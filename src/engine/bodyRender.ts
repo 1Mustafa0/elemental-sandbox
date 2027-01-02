@@ -194,6 +194,8 @@ const COATS = ['#6d4c41', '#455a64', '#5d4a78', '#4e6b52'];
 
 /** Animation clock in simulation milliseconds, so limbs speed up and freeze with the world. */
 let animMs = 0;
+/** The last icon shown over each person, and until when it lingers (in ticks). */
+const lastIcon = new WeakMap<object, { icon: string; until: number }>();
 export function setAnimTime(tick: number): void {
   animMs = (tick * 1000) / 60;
 }
@@ -637,12 +639,20 @@ export function drawBody(ctx: CanvasRenderingContext2D, ent: Entity, sx: number,
 
   // what this person is up to
   // danger shows before anything else, so there is time to help
-  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.sip ? '🥪' : b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.expecting !== undefined && !b.goal ? '🤰' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', forage: '🍊', fish: '🎣', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', feast: '🎉', repair: '🔨', renovate: '🏗️', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', cure: '🏥', post: '', load: '🛒', draw: '🪣', pour: '🏠', rope: '🪢', forest: '🌱', pave: '🧱', raise: '🏗️', mend: '🕳️', drop: '⛏️', cart: '🛒', rig: '🛒', lay: '🛤️', order: '👑', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', tunnel: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
-  if (!dead && icon && !b.panic) {
+  const icon = b.help ? '🆘' : b.alarm !== undefined ? '🚨' : perilOf(b) ?? (b.goal === 'heal' ? '🩹' : b.goal === 'warm' ? '🔥' : undefined) ?? (b.sip ? (b.drank ? '💧' : '🥪') : b.gave ? '🎁' : (b.cold ?? 0) > 60 && !b.indoors ? '🥶' : b.expecting !== undefined && !b.goal ? '🤰' : b.grief && !b.goal ? '💔' : b.idea ? '💡' : b.teaching && b.act === 'talk' ? '📖' : b.swim ? '🏊' : b.act === 'sleep' ? '💤' : ({ drink: '💧', eat: '🍎', gather: '🧺', stow: '🧺', forage: '🍊', fish: '🎣', wood: '🪵', build: '🔨', farm: '🌱', sleep: '🛏️', shelter: '🏠', visit: '💬', help: '🤝', project: '🏛️', plant: '🎍', feast: '🎉', repair: '🔨', renovate: '🏗️', follow: '', flee: '🏃', douse: '🪣', dig: '⛏️', craft: '🛠️', store: '📦', harvest: '🌾', bridge: '🌉', invent: '⚒️', sow: '🌱', reap: '🌾', mill: '🔨', grind: '🌬️', bury: '⚰️', cure: '🏥', post: '', load: '🛒', draw: '🪣', pour: '🏠', rope: '🪢', forest: '🌱', pave: '🧱', raise: '🏗️', mend: '🕳️', drop: '⛏️', cart: '🛒', rig: '🛒', lay: '🛤️', order: '👑', deliver: '🌾', prospect: '🔦', mourn: '🕯️', mine: '⛏️', tunnel: '⛏️', haul: '🧺', bread: '🍞', clear: '✂️' } as Record<string, string>)[b.goal ?? '']);
+  // an icon stays up through the short gap between two spells of the same work, so it does not blink
+  const now = (animMs * 60) / 1000;
+  let shown = icon;
+  if (icon) lastIcon.set(b, { icon, until: now + 90 });
+  else {
+    const last = lastIcon.get(b);
+    if (last && now < last.until && last.until - now <= 90) shown = last.icon;
+  }
+  if (!dead && shown && !b.panic) {
     ctx.font = `${Math.max(9, s * 3)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(icon, hd.x, Math.min(hd.y, mid.y) - s * 5);
+    ctx.fillText(shown, hd.x, Math.min(hd.y, mid.y) - s * 5);
   }
   // health and breath bars, only when they matter
   const bar = (frac: number, color: string, row: number) => {
