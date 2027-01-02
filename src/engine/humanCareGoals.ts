@@ -42,6 +42,20 @@ export function careGoals(task: Task): Outcome | undefined {
     b.goal = undefined;
     return 'stay';
   }
+  if (goal === 'swat' || goal === 'catch') {
+    b.strike = goal;
+    b.act = 'work';
+    b.goal = undefined;
+    return 'stay';
+  }
+  if (goal === 'watch') {
+    // a good long look, then on with the day
+    if ((b.watched = (b.watched ?? 0) + 1) > (b.size === undefined ? 100 : 240)) {
+      b.watched = -3000;
+      b.goal = undefined;
+    }
+    return 'stay';
+  }
   if (goal === 'gather') {
     scoop(grid, b, b.to!, y);
     b.goal = undefined;

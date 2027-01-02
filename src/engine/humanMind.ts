@@ -1,3 +1,4 @@
+import { isMolten, isPlague } from './materialsTable';
 import { byHearth, mortal } from './humanSurvival';
 import { built, has } from './techTree';
 import { stageOf } from './humanCivic';
@@ -44,7 +45,7 @@ function at(grid: Grid, x: number, y: number): number {
 function isHazard(grid: Grid, i: number): boolean {
   const id = grid.type[i];
   if (id === MAT.EMPTY) return false;
-  if (id === MAT.FIRE || id === MAT.BLUE_FIRE || id === MAT.LAVA || id === MAT.ACID || id === MAT.LIGHTNING) return true;
+  if (id === MAT.FIRE || id === MAT.BLUE_FIRE || isMolten(id) || isPlague(id) || id === MAT.ACID || id === MAT.LIGHTNING) return true;
   if ((id === MAT.WATER || id === MAT.SALT_WATER) && grid.data[i] >= 40) return true;
   return MAT_STATE[id] !== STATE_GAS && heatQToCelsius(grid.heat[i]) > 120;
 }
@@ -79,7 +80,7 @@ function wayOut(grid: Grid, px: number, py: number): number {
     for (let r = 1; r <= 40; r++) {
       for (let dy = -6; dy <= 7; dy++) {
         const i = at(grid, px + r * side, py + dy);
-        if (i >= 0 && (grid.type[i] === MAT.FIRE || grid.type[i] === MAT.BLUE_FIRE || grid.type[i] === MAT.LAVA)) last = r;
+        if (i >= 0 && (grid.type[i] === MAT.FIRE || grid.type[i] === MAT.BLUE_FIRE || isMolten(grid.type[i]))) last = r;
       }
     }
     return last;
@@ -94,7 +95,7 @@ function flamesClose(grid: Grid, px: number, py: number): boolean {
   for (let dx = -4; dx <= 4; dx++) {
     for (let dy = -5; dy <= 7; dy++) {
       const i = at(grid, px + dx, py + dy);
-      if (i >= 0 && (grid.type[i] === MAT.FIRE || grid.type[i] === MAT.BLUE_FIRE || grid.type[i] === MAT.LAVA)) return true;
+      if (i >= 0 && (grid.type[i] === MAT.FIRE || grid.type[i] === MAT.BLUE_FIRE || isMolten(grid.type[i]))) return true;
     }
   }
   return false;
@@ -119,7 +120,7 @@ function waterSide(grid: Grid, px: number, py: number, a: Axes): number {
 function burningHere(grid: Grid, pts: BodyState['pts']): boolean {
   return pts.some((p) => {
     const i = at(grid, p.x, p.y);
-    return i >= 0 && (grid.type[i] === MAT.FIRE || grid.type[i] === MAT.BLUE_FIRE || grid.type[i] === MAT.LAVA);
+    return i >= 0 && (grid.type[i] === MAT.FIRE || grid.type[i] === MAT.BLUE_FIRE || isMolten(grid.type[i]));
   });
 }
 
@@ -258,7 +259,7 @@ export function thinkHuman(
     const i = at(grid, p.x, p.y);
     if (i < 0) continue;
     const id = grid.type[i];
-    if (id === MAT.FIRE || id === MAT.BLUE_FIRE || id === MAT.LAVA) b.onFire = 200;
+    if (id === MAT.FIRE || id === MAT.BLUE_FIRE || isMolten(id)) b.onFire = 200;
     if (grid.getVolt(i) > 1) shocked = true;
     coldest = Math.min(coldest, heatQToCelsius(grid.heat[i]));
     around = Math.min(around, heatQToCelsius(grid.heat[i]));

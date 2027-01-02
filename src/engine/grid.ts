@@ -35,6 +35,9 @@ import {
  * - 32x32 dirty-chunk sleep/wake tracking with neighbor boundary propagation
  */
 export class Grid {
+  /** Everything alive or loose in this world, so that people can see the other creatures. */
+  public creatures?: Entity[];
+
   public width = 0;
   public height = 0;
   public size = 0;

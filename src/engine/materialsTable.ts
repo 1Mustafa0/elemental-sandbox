@@ -106,6 +106,11 @@ export function heatQToCelsius(q: number): number {
 }
 
 // ======================== FLAT TYPED MATERIAL TABLES ========================
+/** Whatever is molten: it burns like lava. */
+export const isMolten = (id: number): boolean => id === MAT.LAVA || id === MAT.MOLTEN_METAL || id === MAT.MOLTEN_COPPER || id === MAT.MOLTEN_GLASS;
+/** Living filth that eats whatever it touches. */
+export const isPlague = (id: number): boolean => id === MAT.VIRUS || id === MAT.NANOBOTS || id === MAT.GOO;
+
 export const MAT_STATE = new Uint8Array(MAT_TABLE_SIZE);
 export const MAT_DENSITY = new Float32Array(MAT_TABLE_SIZE);
 export const MAT_VISCOSITY = new Uint8Array(MAT_TABLE_SIZE);

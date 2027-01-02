@@ -1,3 +1,4 @@
+import { isMolten, isPlague } from './materialsTable';
 import { SLOW_BURN_LIFE } from './materialsTable';
 import { civicStep } from './humanCivic';
 import { townNeed } from './humanFarm';
@@ -83,7 +84,9 @@ function threatsAt(grid: Grid, home: number, floor: number, out: Threat[]): void
     for (let x = x0; x <= x1 && out.length < MAX_THREATS; x++) {
       const id = grid.type[y * grid.width + x];
       if (ablaze(grid, y * grid.width + x)) out.push({ x, y, fire: true });
-      else if (id === MAT.LAVA || id === MAT.ACID) out.push({ x, y, fire: false });
+      // water quenches what is molten, so that is fought like a fire; acid and plague are fled from
+      else if (isMolten(id)) out.push({ x, y, fire: true });
+      else if (id === MAT.ACID || isPlague(id)) out.push({ x, y, fire: false });
     }
   }
 }
@@ -108,7 +111,7 @@ function wildfires(grid: Grid, people: Entity[], out: Threat[]): void {
   let found = 0;
   for (let y = Math.min(grid.height - 1, floor); y >= Math.max(0, floor - 45) && found < MAX_THREATS; y--) {
     for (let x = x0; x <= x1 && found < MAX_THREATS; x++) {
-      if (!ablaze(grid, y * grid.width + x)) continue;
+      if (!ablaze(grid, y * grid.width + x) && !isMolten(grid.type[y * grid.width + x])) continue;
       out.push({ x, y, fire: true });
       found++;
     }

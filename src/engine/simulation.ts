@@ -1,3 +1,4 @@
+import { wildlifeStep } from './wildlife';
 import { drawLoose, looseStep } from './loose';
 import { remarkHouses } from './humanHouse';
 import type { Scene } from '../types/sandbox';
@@ -638,6 +639,8 @@ export class SandboxSimulation {
     );
     this.effects.step(this.fxRng);
     if (this.tickCount % 10 === 0) irrigationStep(this.grid, this.tickCount, this.sky() === 'rain');
+    this.grid.creatures = this.entities;
+    wildlifeStep(this.grid, this.entities, this.tickCount);
     if (this.tickCount % 10 === 0) looseStep(this.grid, this.tickCount, darkness(this.tickCount) > 0.4);
     if (this.tickCount % 10 === 0) pumpStep(this.grid, this.entities, this.tickCount);
     if (this.blasts.length) this.stepBlasts();

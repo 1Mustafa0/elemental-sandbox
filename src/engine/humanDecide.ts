@@ -1,4 +1,5 @@
 /** Choosing what to do next. The order of the checks is the order of priority. */
+import { nearest } from './wildlife';
 import { isLoose } from './loose';
 import { pumped } from './waterworks';
 import { CYCLE, dayLength } from './dayTicks';
@@ -257,6 +258,23 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
   // no pavilion store yet: the bread is at the mill
   const town = storeOf(grid);
   if (hunger > 45 && town.food > 0 && millDone(town) && pick('bread', town.mill!.x + 5)) return;
+  // other living things: pests are dealt with, crabs caught, and a child stops to look at a frog
+  {
+    const all = grid.creatures ?? [];
+    const spider = nearest(all, ['spider'], x, y, b.size === undefined ? 70 : 30);
+    // frogs and fireflies are worth stopping for, now and then
+    const friend = !(b.watched! < 0) && !b.night && thirst <= 50 && hunger <= 50 ? nearest(all, ['frog', 'firefly'], x, y, b.size === undefined ? 24 : 60) : undefined;
+    if (b.size !== undefined) {
+      if (spider && pick('flee', Math.max(2, Math.min(grid.width - 3, x + (x >= spider.x ? 24 : -24))))) return;
+      if (friend && pick('watch', Math.round(friend.x))) return;
+    } else if (b.health > 45 && thirst <= 70 && hunger <= 75) {
+      if (spider && canWalk(grid, x, Math.round(spider.x), y) && pick('swat', Math.round(spider.x))) return;
+      if (store.pest !== undefined && canWalk(grid, x, store.pest, y) && pick('swat', store.pest)) return;
+      const crab = !b.night ? nearest(all, ['crab'], x, y, 70) : undefined;
+      if (crab && canWalk(grid, x, Math.round(crab.x), y) && pick('catch', Math.round(crab.x))) return;
+      if (friend && !spider && pick('watch', x)) return;
+    }
+  }
   // salt, ash or oil lying about is carried in, by one pair of hands at a time
   if (b.size === undefined && !b.haul && !b.cargo && !b.night && thirst <= 45 && hunger <= 45) {
     const put = store.x >= 0 ? store.x : door;

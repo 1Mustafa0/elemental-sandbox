@@ -1,3 +1,4 @@
+import { isMolten, isPlague } from './materialsTable';
 import { BodyLink, BodyPoint, BodyState, Entity, MAT } from '../types/sandbox';
 import { Grid } from './grid';
 import {
@@ -536,7 +537,8 @@ export function stepBodyEntity(
       dens = MAT_DENSITY[id];
       submerged++;
     }
-    if (id === MAT.LAVA) {
+    if (isPlague(id)) dmg += BODY_DMG_ACID;
+    if (isMolten(id)) {
       dmg += BODY_DMG_LAVA;
       touchesFireLava = true;
     } else if (id === MAT.FIRE) {

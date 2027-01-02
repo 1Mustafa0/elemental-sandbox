@@ -386,6 +386,12 @@ export interface BodyState {
   abed?: boolean;
   /** carrying a pail of water home */
   pail?: boolean;
+  /** Ticks before a spider can bite again. */
+  bitten?: number;
+  /** A blow at a pest or a catch, about to land. */
+  strike?: 'swat' | 'catch';
+  /** Ticks spent so far watching a creature. */
+  watched?: number;
   /** Ticks with no job in hand. */
   idle?: number;
   /** What the last mouthful was, for the icon. */
