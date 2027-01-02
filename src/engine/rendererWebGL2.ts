@@ -3,6 +3,7 @@ import { MAT, ViewMode } from '../types/sandbox';
 import { PART_COLOR, PART_MIN, TREE_PART_COLOR, WHEAT_PART_COLOR, STONE_BLOCK, STONE_MORTAR, STONE_QUOIN, PART } from './plantShape';
 import { EffectsSystem } from './effects';
 import { GRAIN_GLSL } from './materialTexture';
+import { GLYPH_GLSL } from './glyphs';
 import { ElectronicsSolver } from './electronics';
 import { buildPaletteTextureData } from './materialsTable';
 import {
@@ -78,7 +79,7 @@ float hash21(vec2 p) {
   p3 += dot(p3, p3.yzx + 33.33);
   return fract((p3.x + p3.y) * p3.z);
 }
-${GRAIN_GLSL}
+${GRAIN_GLSL}${GLYPH_GLSL}
 float valueNoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -443,6 +444,7 @@ void main() {
 
   // brickwork, planks, rock and glints (see materialTexture)
   if (uMode == 0 && elecByte < ${PART_MIN}) col *= 1.0 + grainOf(id, c);
+  if (uMode == 0) col *= 1.0 + glyphOf(id, c, dot(col, vec3(0.3, 0.6, 0.1)));
 
   // 2. Stable per-cell color variation from hash of cell index (+/- 6% luminance)
   float cellHash = hash11(cellIdx * 1.13 + 7.91) * 2.0 - 1.0;

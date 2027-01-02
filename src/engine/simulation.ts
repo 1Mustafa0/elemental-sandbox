@@ -50,6 +50,7 @@ import {
 } from './materialsTable';
 import { PART_MIN, isShapedPlant, partColor, stonePartColor } from './plantShape';
 import { grain } from './materialTexture';
+import { glyphShade } from './glyphs';
 import { explodeGrid } from './reactions';
 import { WebGL2SandboxRenderer } from './rendererWebGL2';
 import { XorShift32 } from './rng';
@@ -1284,7 +1285,7 @@ export class SandboxSimulation {
           g = Math.max(0, Math.min(255, g + delta));
           b = Math.max(0, Math.min(255, b + delta));
         }
-        const pattern = seedArr[i] < PART_MIN ? grain(id, x, y) : 0;
+        const pattern = (seedArr[i] < PART_MIN ? grain(id, x, y) : 0) || glyphShade(id, x, y, (r * 0.3 + g * 0.6 + b * 0.1) / 255);
         if (pattern) {
           r = Math.max(0, Math.min(255, r * (1 + pattern)));
           g = Math.max(0, Math.min(255, g * (1 + pattern)));
