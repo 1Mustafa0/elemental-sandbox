@@ -30,6 +30,8 @@ export function drawCreature(ctx: CanvasRenderingContext2D, ent: Entity, er: num
   if (ent.kind === 'frog') return drawFrog(ctx, ent, er);
   if (ent.kind === 'fish') return drawFish(ctx, ent, er);
   if (ent.kind === 'spider') return drawSpider(ctx, ent, er);
+  if (ent.kind === 'crab') return drawCrab(ctx, ent, er);
+  if (ent.kind === 'firefly') return drawFirefly(ctx, ent, er);
   return false;
 }
 
@@ -191,6 +193,99 @@ function drawSpider(ctx: CanvasRenderingContext2D, ent: Entity, er: number): boo
     ctx.arc(er * 0.68, -er * 0.05 + dy * er, er * 0.07, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
+  return true;
+}
+
+function drawCrab(ctx: CanvasRenderingContext2D, ent: Entity, er: number): boolean {
+  const speed = Math.min(1, Math.hypot(ent.vx, ent.vy));
+  const t = ent.timer * (0.15 + speed * 0.6) + ent.id;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#6e2408';
+  ctx.lineWidth = Math.max(1, er * 0.2);
+  // three walking legs a side, stepping in turn
+  for (const sd of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const lift = Math.max(0, Math.sin(t + i * 2.1 + (sd > 0 ? Math.PI : 0))) * er * 0.28 * Math.min(1, speed * 4);
+      ctx.beginPath();
+      ctx.moveTo(sd * er * 0.55, er * 0.15);
+      ctx.lineTo(sd * er * (1.0 + i * 0.22), er * (0.15 + i * 0.1) - lift);
+      ctx.lineTo(sd * er * (1.12 + i * 0.28), er * 0.8 - lift);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#ff7b1c';
+  // pincers that open and shut
+  const gape = 0.25 + (Math.sin(ent.timer * 0.08 + ent.id) + 1) * 0.2;
+  for (const sd of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(sd * er * 0.6, -er * 0.15);
+    ctx.lineTo(sd * er * 1.05, -er * 0.6);
+    ctx.stroke();
+    ctx.beginPath();
+    const a = sd > 0 ? -Math.PI / 3 : (-Math.PI * 2) / 3;
+    ctx.moveTo(sd * er * 1.15, -er * 0.85);
+    ctx.arc(sd * er * 1.15, -er * 0.85, er * 0.45, a + gape, a - gape + Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.ellipse(0, 0, er * 0.9, er * 0.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,210,150,0.55)';
+  ctx.beginPath();
+  ctx.ellipse(0, -er * 0.18, er * 0.55, er * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // eyes on stalks
+  for (const sd of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(sd * er * 0.25, -er * 0.45);
+    ctx.lineTo(sd * er * 0.32, -er * 0.88);
+    ctx.stroke();
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.arc(sd * er * 0.32, -er * 0.92, er * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  return true;
+}
+
+function drawFirefly(ctx: CanvasRenderingContext2D, ent: Entity, er: number): boolean {
+  const s = smooth(ent);
+  if (Math.abs(ent.vx) > 0.15) s.look += (Math.sign(ent.vx) - s.look) * 0.2;
+  const pulse = (Math.sin(ent.glow) + 1) * 0.5;
+  const flap = Math.sin(ent.timer * 1.3 + ent.id);
+  ctx.save();
+  ctx.scale(s.look >= 0 ? 1 : -1, 1);
+  // the lamp at its tail
+  const halo = ctx.createRadialGradient(-er * 0.5, er * 0.2, 0, -er * 0.5, er * 0.2, er * (2 + pulse * 1.4));
+  halo.addColorStop(0, `rgba(255, 250, 130, ${0.55 + pulse * 0.4})`);
+  halo.addColorStop(1, 'rgba(255, 250, 130, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(-er * 0.5, er * 0.2, er * (2 + pulse * 1.4), 0, Math.PI * 2);
+  ctx.fill();
+  // wings
+  ctx.fillStyle = 'rgba(215,235,255,0.6)';
+  for (const k of [0.15, -0.35]) {
+    ctx.beginPath();
+    ctx.ellipse(k * er, -er * (0.55 + flap * 0.25), er * 0.3, er * (0.6 + flap * 0.15), k * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = `rgb(255, ${225 + Math.round(pulse * 30)}, ${70 + Math.round(pulse * 90)})`;
+  ctx.beginPath();
+  ctx.ellipse(-er * 0.45, er * 0.18, er * 0.5, er * 0.38, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#3a2a16';
+  ctx.beginPath();
+  ctx.ellipse(er * 0.15, 0, er * 0.42, er * 0.32, 0, 0, Math.PI * 2);
+  ctx.arc(er * 0.6, -er * 0.08, er * 0.24, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
   return true;
 }
