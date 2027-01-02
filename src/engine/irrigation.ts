@@ -19,7 +19,7 @@ const idAt = (grid: Grid, x: number, y: number): number => (grid.inBounds(x, y) 
 const open = (id: number): boolean => id === MAT.EMPTY || id === MAT.SMOKE || id === MAT.STEAM;
 
 /** The row of the ground in column x, near the height of `floor`, or -1. */
-function surface(grid: Grid, x: number, floor: number): number {
+export function surface(grid: Grid, x: number, floor: number): number {
   for (let y = Math.max(1, floor - 8); y <= Math.min(grid.height - 1, floor + 8); y++) {
     const id = idAt(grid, x, y);
     if (id === MAT.SOIL || id === MAT.WET_SOIL || id === MAT.STONE || id === MAT.SAND || id === MAT.GRAVEL) return y;
@@ -28,7 +28,7 @@ function surface(grid: Grid, x: number, floor: number): number {
 }
 
 /** The topmost water in column x that a lift could reach, or -1. */
-function waterRow(grid: Grid, x: number, floor: number): number {
+export function waterRow(grid: Grid, x: number, floor: number): number {
   for (let y = Math.max(0, floor - 6); y <= Math.min(grid.height - 1, floor + 20); y++) {
     const id = idAt(grid, x, y);
     if (id === MAT.WATER) return y;
@@ -77,7 +77,8 @@ export function irrigationStep(grid: Grid, tick: number, raining: boolean): void
   if (store.canal === undefined || tick % 600 === 0) store.canal = findSource(grid, f);
   const from = store.canal;
   const turn = watering(tick);
-  if (from < 0) return; // nothing to draw on: the field is watered by hand, as before
+  // nothing to draw on and no pipe: the field is watered by hand, as before
+  if (from < 0 && !(has(store, 'pump') && (store.pump ?? -1) >= 0)) return;
   const wet = (x: number) => {
     if (idAt(grid, x, f.floor) !== MAT.SOIL) return;
     grid.type[f.floor * grid.width + x] = MAT.WET_SOIL;

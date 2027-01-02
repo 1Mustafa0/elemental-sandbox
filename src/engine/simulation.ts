@@ -12,6 +12,7 @@ import { drawCreature } from './creatureRender';
 import { seasonOf } from './weather';
 import { has } from './techTree';
 import { drawIrrigation, irrigationStep } from './irrigation';
+import { drawWaterworks, pumpStep } from './waterworks';
 import { drawRescueRopes } from './ropeRescue';
 import { drawBody, setAnimTime, setWardrobe } from './bodyRender';
 import { darkness, resetStore, storeOf, type Store } from './humanTown';
@@ -634,6 +635,7 @@ export class SandboxSimulation {
     );
     this.effects.step(this.fxRng);
     if (this.tickCount % 10 === 0) irrigationStep(this.grid, this.tickCount, this.sky() === 'rain');
+    if (this.tickCount % 10 === 0) pumpStep(this.grid, this.entities, this.tickCount);
     if (this.blasts.length) this.stepBlasts();
     // the air cools by about a degree a second
     if (this.restAmbient !== null && this.tickCount % 60 === 0) {
@@ -1550,6 +1552,7 @@ export class SandboxSimulation {
       drawTrain(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawCarpentry(ctx, this.grid, this.entities, this.tickCount, scaleX, scaleY);
       drawIrrigation(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
+      drawWaterworks(ctx, this.grid, storeOf(this.grid), this.entities, this.tickCount, scaleX, scaleY);
       drawFarm(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawMill(ctx, this.grid, storeOf(this.grid), this.tickCount, scaleX, scaleY);
       drawHearth(ctx, storeOf(this.grid), this.tickCount, scaleX, scaleY);

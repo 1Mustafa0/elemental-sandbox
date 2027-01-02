@@ -1,4 +1,5 @@
 /** Choosing what to do next. The order of the checks is the order of priority. */
+import { pumped } from './waterworks';
 import { CYCLE, dayLength } from './dayTicks';
 import { jarOf } from './household';
 import { BodyState, Entity, MAT } from '../types/sandbox';
@@ -230,6 +231,8 @@ export function decide(grid: Grid, ent: Entity, b: BodyState, x: number, y: numb
     const bed = door >= 0 ? door : x;
     if (pick('sleep', skip !== undefined && Math.abs(bed - skip) < 6 ? x : bed)) return;
   }
+  // with water piped to the house, home is the place to drink
+  if (thirst > 45 && door >= 0 && pumped(store) && Math.abs(door - x) < 120 && canWalk(grid, x, door, y) && pick('pour', door)) return;
   if (thirst > 45 && thirst >= hunger && pick('drink', seek(grid, x, y, skip, reachable(isDrink)))) return;
   // bread that is already baked comes before picking wild greens
   if (hunger > 45 && store.food > 0) {

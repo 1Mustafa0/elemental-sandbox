@@ -16,7 +16,7 @@ export type TechId =
   | 'fire' | 'stonework' | 'baskets' | 'pottery' | 'charcoal'
   | 'farming' | 'herbs' | 'oven' | 'wheel' | 'props' | 'plough' | 'kiln' | 'bricks'
   | 'copper' | 'iron' | 'ironplough' | 'steel' | 'bronze' | 'writing' | 'mining' | 'forestry' | 'paving' | 'steam' | 'railway' | 'factory' | 'electricity' | 'drill' | 'medicine' | 'tractor'
-  | 'herding' | 'weaving' | 'irrigation' | 'waterwheel' | 'paper' | 'printing' | 'glass' | 'generator' | 'engine';
+  | 'herding' | 'weaving' | 'irrigation' | 'waterwheel' | 'paper' | 'printing' | 'glass' | 'generator' | 'engine' | 'pump';
 
 export type Age = 'Paleolithic' | 'Mesolithic' | 'Neolithic' | 'Copper age' | 'Bronze age' | 'Iron age' | 'Medieval age' | 'Steam age' | 'Electric age';
 export const AGES: Age[] = ['Paleolithic', 'Mesolithic', 'Neolithic', 'Copper age', 'Bronze age', 'Iron age', 'Medieval age', 'Steam age', 'Electric age'];
@@ -80,6 +80,7 @@ export const TREE: Tech[] = [
   { id: 'factory', ar: 'المصنع', age: 'Steam age', name: 'Factory', needs: ['steam', 'bricks'], cost: { clay: 8, coal: 6 }, gives: 'machine-made tools: bigger loads of wood and stone' },
   { id: 'generator', ar: 'المولّد الكهربي', age: 'Steam age', name: 'Electric generator', needs: ['factory'], cost: { copper: 6, iron: 4 }, gives: 'a power station that makes current' },
   { id: 'electricity', ar: 'الكهرباء', age: 'Electric age', name: 'Electricity', needs: ['generator'], cost: { copper: 10, coal: 8 }, gives: 'street lamps; people tire more slowly' },
+  { id: 'pump', ar: 'مضخة المية', age: 'Electric age', name: 'Water pump', needs: ['electricity'], cost: { iron: 4, copper: 4 }, gives: 'piped water: a tap at every house and sprinklers in the field' },
   { id: 'drill', ar: 'الحفّار الآلي', age: 'Electric age', name: 'Power drill', needs: ['electricity'], cost: { iron: 8, copper: 4 }, gives: 'far faster digging' },
   { id: 'medicine', ar: 'الطب الحديث', age: 'Electric age', name: 'Modern medicine', needs: ['electricity', 'writing'], cost: { clay: 6, copper: 4 }, gives: 'the sick mend faster; longer lives' },
   { id: 'engine', ar: 'محرك الاحتراق', age: 'Electric age', name: 'Combustion engine', needs: ['electricity'], cost: { iron: 6, coal: 4 }, gives: 'engines small enough to drive a wagon' },

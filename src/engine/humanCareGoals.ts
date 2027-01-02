@@ -1,4 +1,5 @@
 /** Carrying out the goals of health, warmth, food and crafts. */
+import { atTap, pumped } from './waterworks';
 import { JAR } from './household';
 import { drawWater } from './humanGround';
 import { COST, tier } from './humanTools';
@@ -36,6 +37,7 @@ export function careGoals(task: Task): Outcome | undefined {
   if (goal === 'pour') {
     if (b.pail && b.home !== undefined) (storeOf(grid).jars ??= {})[b.home] = JAR;
     b.pail = false;
+    if (pumped(storeOf(grid))) atTap(b);
     b.goal = undefined;
     return 'stay';
   }
