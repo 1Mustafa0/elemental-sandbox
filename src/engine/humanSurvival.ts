@@ -42,7 +42,7 @@ export function perilOf(b: BodyState): string | undefined {
 /** The one who most needs tending, apart from the healer. */
 export function patientOf(people: Entity[], healer: Entity): Entity | undefined {
   return people
-    .filter((e) => e !== healer && e.body?.kind === 'human' && e.body.alive && (e.body.health < POORLY || (e.body.thirst ?? 0) > 95 || (e.body.hunger ?? 0) > 95))
+    .filter((e) => e !== healer && e.body?.kind === 'human' && e.body.alive && (e.body.health < POORLY || (!!e.body.treated && e.body.health < 85) || (e.body.thirst ?? 0) > 95 || (e.body.hunger ?? 0) > 95))
     .sort((a, b) => a.body!.health - b.body!.health)[0];
 }
 
@@ -54,7 +54,7 @@ export function tend(grid: Grid, patient: BodyState): boolean {
     store.food--;
     patient.hunger = Math.max(0, (patient.hunger ?? 0) - 45);
   }
-  patient.health = Math.min(100, patient.health + (has(store, 'herbs') ? 0.14 : 0.08) + (has(store, 'medicine') ? 0.12 : 0) + (store.works?.some((w) => w.kind === 'healer' && w.done >= 1) ? 0.04 : 0));
+  patient.health = Math.min(100, patient.health + (has(store, 'herbs') ? 0.06 : 0.04) + (has(store, 'medicine') ? 0.05 : 0) + (store.works?.some((w) => w.kind === 'healer' && w.done >= 1) ? 0.02 : 0));
   return patient.health < 85;
 }
 

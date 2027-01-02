@@ -151,6 +151,11 @@ export function liveLife(
     else b.act = 'cheer';
     return 'stay';
   }
+  // care and looking are counted tick by tick, not by the beat of a work stroke
+  if (goal === 'heal' || goal === 'cure' || goal === 'post' || goal === 'watch') {
+    b.act = undefined;
+    return careGoals({ ent, b, grid, rng, people, x, y, p, beat, goal } as Task)!;
+  }
   b.act = goal === 'sleep' ? 'sleep' : 'work';
 
   if (goal === 'sleep') {
